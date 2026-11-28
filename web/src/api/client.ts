@@ -91,8 +91,8 @@ export class LingqClient {
     return parse(value)
   }
 
-  private get<T>(path: string, parse: (value: unknown) => T, timeoutMs?: number) {
-    return this.request(path, parse, {}, timeoutMs)
+  private get<T>(path: string, parse: (value: unknown) => T, timeoutMs?: number, signal?: AbortSignal) {
+    return this.request(path, parse, { signal }, timeoutMs)
   }
 
   async login(username: string, password: string): Promise<string> {
@@ -119,22 +119,24 @@ export class LingqClient {
     return this.get(`/api/v2/languages/${query}`, parseLanguages)
   }
 
-  getShelf(language: string) {
-    return this.get(`/api/v3/${encodeURIComponent(language)}/shelves/?suppress=true`, parseShelves)
+  getShelf(language: string, signal?: AbortSignal) {
+    return this.get(`/api/v3/${encodeURIComponent(language)}/shelves/?suppress=true`, parseShelves, undefined, signal)
   }
 
-  async search(language: string, query: string | null, provider?: string | null): Promise<LessonSummary[]> {
+  async search(language: string, query: string | null, provider?: string | null, signal?: AbortSignal): Promise<LessonSummary[]> {
     const params = new URLSearchParams({ page: '1', page_size: '30', suppress: 'true' })
     if (query?.trim()) params.set('q', query.trim())
     if (provider) params.set('provider', provider)
     return this.get(
       `/api/v3/${encodeURIComponent(language)}/search/?${params.toString()}`,
       parseLessons,
+      undefined,
+      signal,
     )
   }
 
-  getProviders(language: string) {
-    return this.get(`/api/v3/${encodeURIComponent(language)}/providers/`, parseProviders)
+  getProviders(language: string, signal?: AbortSignal) {
+    return this.get(`/api/v3/${encodeURIComponent(language)}/providers/`, parseProviders, undefined, signal)
   }
 
   async getLesson(language: string, id: number): Promise<LessonDetail> {
