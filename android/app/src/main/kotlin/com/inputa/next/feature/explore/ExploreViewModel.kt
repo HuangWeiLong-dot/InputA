@@ -56,6 +56,8 @@ class ExploreViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private var providersJob: Job? = null
+    /** 当前 providers 对应的学习语言；切语言后必须重新加载。 */
+    private var providersLanguage: String? = null
     private var generation = 0
 
     /** 上一次加载用的学习语言；换语言后旧筛选条件全部作废。 */
@@ -109,6 +111,8 @@ class ExploreViewModel @Inject constructor(
         // 不清掉的话会带着上一个语言的 provider 去搜，页面就是空的。
         if (loadedLanguage != null && loadedLanguage != language) {
             providersJob?.cancel()
+            providersJob = null
+            providersLanguage = null
             _state.update {
                 it.copy(
                     query = "",
@@ -164,7 +168,8 @@ class ExploreViewModel @Inject constructor(
                 // 内容太少就再拉一页全部资源补在后面，避免「全部来源」只有几篇。
                 val total = mapped.sumOf { it.lessons.size }
                 if (total < MIN_SHELF_LESSONS) {
-                    val extra = fetch { api.searchLessons(language, pageSize = 40) }
+                    // 补充页也必须遵守当前等级，否则用户以为筛选生效却混进别的等级。
+                    val extra = fetch { api.searchLessons(language, level = appliedLevel, pageSize = 40) }
                         .getOrNull()
                         .orEmpty()
                         .map { it.withLocalCounts(language, words) }
@@ -254,7 +259,15 @@ class ExploreViewModel @Inject constructor(
 
     /** 来源胶囊单独加载；失败就只保留 All resources，不影响课程。 */
     private fun loadProviders(language: String) {
-        if (_state.value.providers.isNotEmpty() || providersJob?.isActive == true) return
+        // 同一个语言已经有结果或正在加载才跳过：否则切语言后旧的 job 还 active，
+        // 新语言的 provider 就永远不加载。
+        if (providersLanguage == language &&
+            (_state.value.providers.isNotEmpty() || providersJob?.isActive == true)
+        ) {
+            return
+        }
+        providersJob?.cancel()
+        providersLanguage = language
         providersJob = viewModelScope.launch {
             val providers = fetch { api.featuredProviders(language) }.getOrDefault(emptyList())
             if (providers.isNotEmpty() && session.language() == language) {
