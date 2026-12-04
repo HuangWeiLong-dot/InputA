@@ -66,7 +66,7 @@ There is intentionally no Room, Navigation-Compose, or Coil dependency; the app 
 - Vocabulary status, bookmarks, playlist, last lesson, reading settings, and the AI explanation cache stay on the device.
 - Passwords are only used to request a token and are not persisted.
 - AI requests go to the OpenAI-compatible endpoint **you** configure.
-- Translation sends the tapped word or long-pressed sentence to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`). It is on by default and can be turned off in Settings → Word Popup; after that, text stays on the device.
+- Translation sends the tapped word, long-pressed sentence, vocabulary card, or revealed review card to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`). It is on by default and can be turned off in Settings → Word Popup; after that, text stays on the device.
 
 Word statuses are local-first on purpose: the app does not write them back to LingQ, so the vocabulary and counts shown here can differ from your LingQ account stats.
 
