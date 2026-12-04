@@ -165,8 +165,8 @@ private val ZH: Map<String, String> = mapOf(
     "Translation" to "翻译",
     "Translate tapped words and long-pressed sentences into the language above." to
         "点选的单词和长按的句子都会翻译成上面选的语言。",
-    "Translation sends the selected word or sentence to Youdao (dict.youdao.com) or Bing (cn.bing.com). Turn it off to keep text on the device." to
-        "翻译会把选中的单词或句子发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）；关闭后文本只留在本机。",
+    "Translation also runs when you open a vocabulary card or reveal a review card. The selected text is sent to Youdao (dict.youdao.com) or Bing (cn.bing.com); turn it off to keep text on the device." to
+        "打开词库卡片或翻开复习卡时也会翻译。选中的文本会发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）；关闭后文本只留在本机。",
     "Translation is off" to "翻译已关闭",
     "Auto" to "自动",
     "Chinese" to "中文",

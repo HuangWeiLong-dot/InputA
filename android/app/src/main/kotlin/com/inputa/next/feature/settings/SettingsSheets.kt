@@ -270,7 +270,7 @@ fun WordPopupSheet(
         )
         Spacer(Modifier.height(LqSpace.sm))
         Text(
-            text = "Translation sends the selected word or sentence to Youdao (dict.youdao.com) or Bing (cn.bing.com). Turn it off to keep text on the device.",
+            text = "Translation also runs when you open a vocabulary card or reveal a review card. The selected text is sent to Youdao (dict.youdao.com) or Bing (cn.bing.com); turn it off to keep text on the device.",
             color = LqColors.muted,
             fontSize = 11.sp,
         )
