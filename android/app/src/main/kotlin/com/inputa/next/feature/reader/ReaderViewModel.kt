@@ -12,6 +12,7 @@ import com.inputa.next.core.data.ReaderSentence
 import com.inputa.next.core.data.ReaderToken
 import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.WordMeanings
+import com.inputa.next.core.data.WordTranslator
 import com.inputa.next.core.data.local.AiWordCacheStore
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
@@ -54,6 +55,8 @@ data class SentenceSheet(
     val loading: Boolean = true,
     /** 用户关掉了翻译开关：面板给出明确提示，而不是「暂无翻译」。 */
     val disabled: Boolean = false,
+    /** 句子超过分段上限：明确提示，而不是把半截译文当成完整译文。 */
+    val tooLong: Boolean = false,
 )
 
 @HiltViewModel
@@ -442,13 +445,38 @@ class ReaderViewModel @Inject constructor(
         // 翻译开关关着就不发请求，面板直接说明原因。
         if (!enabled) return
         viewModelScope.launch {
-            val translation = wordMeanings.sentence(language, sentence.text)
-            _state.update { state ->
-                val sheet = state.sentenceSheet
-                if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
-                    state.copy(sentenceSheet = sheet.copy(translation = translation, loading = false))
-                } else {
-                    state
+            when (val result = wordMeanings.sentenceResult(language, sentence.text)) {
+                is WordTranslator.SentenceResult.Translated -> _state.update { state ->
+                    val sheet = state.sentenceSheet
+                    if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
+                        state.copy(
+                            sentenceSheet = sheet.copy(translation = result.text, loading = false, tooLong = false),
+                        )
+                    } else {
+                        state
+                    }
+                }
+
+                WordTranslator.SentenceResult.TooLong -> _state.update { state ->
+                    val sheet = state.sentenceSheet
+                    if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
+                        state.copy(
+                            sentenceSheet = sheet.copy(translation = null, loading = false, tooLong = true),
+                        )
+                    } else {
+                        state
+                    }
+                }
+
+                WordTranslator.SentenceResult.Failed -> _state.update { state ->
+                    val sheet = state.sentenceSheet
+                    if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
+                        state.copy(
+                            sentenceSheet = sheet.copy(translation = null, loading = false, tooLong = false),
+                        )
+                    } else {
+                        state
+                    }
                 }
             }
         }

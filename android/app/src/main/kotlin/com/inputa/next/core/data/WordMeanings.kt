@@ -45,16 +45,16 @@ class WordMeanings @Inject constructor(
         }
     }
 
-    /** 整句翻译。和单词共用同一个开关与目标语言。 */
-    suspend fun sentence(language: String, text: String): String? {
-        if (!settings.autoTranslate.value) return null
+    /** 整句翻译。和单词共用同一个开关与目标语言；返回结果区分「太长」和「失败」。 */
+    suspend fun sentenceResult(language: String, text: String): WordTranslator.SentenceResult {
+        if (!settings.autoTranslate.value) return WordTranslator.SentenceResult.Failed
         val target = settings.effectiveTranslationLanguage()
         return try {
-            translator.translateSentence(text, target, language)
+            translator.translateSentenceResult(text, target, language)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            null
+            WordTranslator.SentenceResult.Failed
         }
     }
 }

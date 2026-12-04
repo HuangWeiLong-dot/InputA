@@ -57,19 +57,60 @@ class WordTranslator @Inject constructor(
     @Volatile
     private var session: BingSession? = null
 
+    /** 整句翻译的结果：把「太长」和「失败」分开，UI 才能给出准确提示。 */
+    sealed interface SentenceResult {
+        data class Translated(val text: String) : SentenceResult
+
+        /** 超过分段上限；没有做任何截断。 */
+        data object TooLong : SentenceResult
+
+        /** 请求失败或没有可用译文。 */
+        data object Failed : SentenceResult
+    }
+
     /** 把 [text] 翻译成 [target]（`zh` / `en` / `ja` / `ko`）；失败返回 null。 */
     suspend fun translate(text: String, target: String, source: String?): String? =
-        translateInternal(text, target, source, useDictionary = true)
+        translateWord(text, target, source)
 
-    /** 整句翻译：只走 Bing（词典查句子没意义），超长会按句子边界分段翻译。 */
-    suspend fun translateSentence(text: String, target: String, source: String?): String? =
-        translateInternal(text, target, source, useDictionary = false)
+    /**
+     * 整句翻译：只走 Bing（词典查句子没意义）。按句子边界分段，每段 ≤ [CHUNK_CHARS]；
+     * 段数超过 [MAX_CHUNKS] 时返回 [SentenceResult.TooLong]，由 UI 明确提示，绝不截断。
+     */
+    suspend fun translateSentenceResult(text: String, target: String, source: String?): SentenceResult =
+        withContext(Dispatchers.IO) {
+            val targetCode = normalize(target) ?: return@withContext SentenceResult.Failed
+            val sourceCode = normalize(source)
+            val input = text.trim().replace(WHITESPACE, " ")
+            if (input.isEmpty()) return@withContext SentenceResult.Failed
+            if (sourceCode == targetCode) return@withContext SentenceResult.Failed
 
-    private suspend fun translateInternal(
+            val key = cacheKey(KIND_SENTENCE, sourceCode, targetCode, input)
+            cacheGet(key)?.let { return@withContext SentenceResult.Translated(it) }
+
+            val chunks = if (input.length <= CHUNK_CHARS) listOf(input) else splitChunks(input, CHUNK_CHARS)
+            if (chunks.isEmpty()) return@withContext SentenceResult.Failed
+            if (chunks.size > MAX_CHUNKS) return@withContext SentenceResult.TooLong
+
+            val parts = ArrayList<String>(chunks.size)
+            for (chunk in chunks) {
+                val part = runCatching { bing(chunk, targetCode, sourceCode) }.getOrElse { error ->
+                    if (error is CancellationException) throw error
+                    null
+                } ?: return@withContext SentenceResult.Failed
+                parts += part
+            }
+            val value = parts.joinToString(" ").trim()
+            if (value.isEmpty() || value.equals(input, ignoreCase = true)) {
+                return@withContext SentenceResult.Failed
+            }
+            cachePut(key, value)
+            SentenceResult.Translated(value)
+        }
+
+    private suspend fun translateWord(
         text: String,
         target: String,
         source: String?,
-        useDictionary: Boolean,
     ): String? = withContext(Dispatchers.IO) {
         val targetCode = normalize(target) ?: return@withContext null
         val sourceCode = normalize(source)
@@ -78,13 +119,12 @@ class WordTranslator @Inject constructor(
         if (input.isEmpty()) return@withContext null
         if (sourceCode == targetCode) return@withContext null
 
-        val kind = if (useDictionary) KIND_WORD else KIND_SENTENCE
-        val key = cacheKey(kind, sourceCode, targetCode, input)
+        val key = cacheKey(KIND_WORD, sourceCode, targetCode, input)
         cacheGet(key)?.let { return@withContext it }
 
         // 有道词库（ec/jc/kc）返回的永远是中文释义，只有目标语言是中文时才能用；
         // 目标语言是英/日/韩时必须只走 Bing，否则会拼出「中文；English」这种混合内容。
-        val dictionary = if (useDictionary && targetCode == "zh") {
+        val dictionary = if (targetCode == "zh") {
             runCatching { youdao(input, sourceCode) }.getOrNull()
         } else {
             null
@@ -94,10 +134,7 @@ class WordTranslator @Inject constructor(
         val machine = if (dictionary != null && sourceCode == "en") {
             null
         } else {
-            runCatching {
-                if (useDictionary) bing(input, targetCode, sourceCode)
-                else bingLongText(input, targetCode, sourceCode)
-            }.getOrNull()
+            runCatching { bing(input, targetCode, sourceCode) }.getOrNull()
         }
         val result = merge(dictionary, machine)
 
@@ -227,18 +264,6 @@ class WordTranslator @Inject constructor(
             body = postTranslation(current, text, from, to)
         }
         return parseBing(body)
-    }
-
-    /**
-     * 长文本翻译：按句子边界切成 ≤ [CHUNK_CHARS] 的段，逐段翻译后再拼起来。
-     * 不做静默截断；任一段失败就整体失败（UI 显示「暂无翻译」而不是半截译文）。
-     */
-    private fun bingLongText(text: String, target: String, source: String?): String? {
-        if (text.length <= CHUNK_CHARS) return bing(text, target, source)
-        val chunks = splitChunks(text, CHUNK_CHARS)
-        if (chunks.isEmpty() || chunks.size > MAX_CHUNKS) return null
-        val parts = chunks.map { chunk -> bing(chunk, target, source) ?: return null }
-        return parts.joinToString(" ")
     }
 
     private fun splitChunks(text: String, limit: Int): List<String> {

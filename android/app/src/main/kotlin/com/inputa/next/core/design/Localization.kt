@@ -168,6 +168,7 @@ private val ZH: Map<String, String> = mapOf(
     "Translation also runs when you open a vocabulary card or reveal a review card. The selected text is sent to Youdao (dict.youdao.com) or Bing (cn.bing.com); turn it off to keep text on the device." to
         "打开词库卡片或翻开复习卡时也会翻译。选中的文本会发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）；关闭后文本只留在本机。",
     "Translation is off" to "翻译已关闭",
+    "Text is too long to translate" to "文本过长，超出翻译上限",
     "Auto" to "自动",
     "Chinese" to "中文",
     "English" to "英语",

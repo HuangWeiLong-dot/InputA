@@ -396,6 +396,7 @@ fun ReaderScreen(
                 translation = sheet.translation,
                 loading = sheet.loading,
                 disabled = sheet.disabled,
+                tooLong = sheet.tooLong,
                 onDismiss = viewModel::dismissSentence,
             )
         }
@@ -2036,6 +2037,7 @@ private fun SentenceTranslationSheet(
     translation: String?,
     loading: Boolean,
     disabled: Boolean,
+    tooLong: Boolean,
     onDismiss: () -> Unit,
 ) {
     // 这个面板不是 Popup，不加 BackHandler 的话返回键会命中 Activity 的全局返回，直接退出阅读页。
@@ -2088,6 +2090,7 @@ private fun SentenceTranslationSheet(
                 Spacer(Modifier.height(LqSpace.md))
                 when {
                     disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
+                    tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
                     loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
                     translation.isNullOrBlank() -> Text(
                         "No translation available",
