@@ -191,7 +191,7 @@ fun ReviewScreen(
                                 val translation = state.translation?.takeIf { it.isNotBlank() }
                                 if (meanings.isEmpty() && translation == null) {
                                     Text(
-                                        text = if (state.meaningsLoading) "Looking up…" else "No saved meaning",
+                                        text = if (state.meaningsLoading || state.translationLoading) "Looking up…" else "No saved meaning",
                                         color = LqColors.faint,
                                         fontSize = 14.sp,
                                     )
