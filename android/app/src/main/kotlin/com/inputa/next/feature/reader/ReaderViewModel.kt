@@ -373,7 +373,8 @@ class ReaderViewModel @Inject constructor(
         // 已查过的词直接用缓存，弹窗不再等接口。
         val cachedMeanings = meaningCache[wordKey]
         val target = settings.effectiveTranslationLanguage()
-        val cachedMachine = translationCache["$target|$wordKey"]
+        // 键必须带源语言：同一个词在不同学习语言下的译文完全不同。
+        val cachedMachine = translationCache["$language|$target|$wordKey"]
         if (cachedMeanings != null) {
             _state.update {
                 if (it.selection == selection) {
@@ -415,7 +416,7 @@ class ReaderViewModel @Inject constructor(
 
     /** 只负责弹窗最后一行：查到就更新，查不到就把 loading 收掉（UI 会回退 LingQ 自带译文）。 */
     private suspend fun loadMachine(selection: WordSelection, term: String, target: String, wordKey: String) {
-        val key = "$target|$wordKey"
+        val key = "$language|$target|$wordKey"
         val machine = translationCache[key] ?: wordMeanings.translation(language, term)?.also { translationCache[key] = it }
         _state.update {
             if (it.selection == selection) it.copy(machine = machine, machineLoading = false) else it
