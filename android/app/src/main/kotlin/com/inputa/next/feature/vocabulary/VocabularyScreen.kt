@@ -195,6 +195,7 @@ fun VocabularyScreen(
                 card = card,
                 meanings = state.meanings,
                 meaningsLoading = state.meaningsLoading,
+                translationLoading = state.translationLoading,
                 translation = state.translation,
                 onDismiss = viewModel::dismissSelection,
                 onSpeak = { speaker.speak(card.term) },
@@ -291,6 +292,7 @@ private fun VocabDetailSheet(
     card: VocabCard,
     meanings: List<Meaning>,
     meaningsLoading: Boolean,
+    translationLoading: Boolean,
     translation: String?,
     onDismiss: () -> Unit,
     onSpeak: () -> Unit,
@@ -358,7 +360,7 @@ private fun VocabDetailSheet(
             val entries = meanings.take(4)
             val machine = translation?.takeIf { it.isNotBlank() }
             when {
-                meaningsLoading && entries.isEmpty() -> SheetText("Looking up…")
+                (meaningsLoading || translationLoading) && entries.isEmpty() && machine == null -> SheetText("Looking up…")
                 entries.isEmpty() && machine == null -> SheetText("No translation available")
                 else -> Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
                     entries.forEach { meaning ->

@@ -8,6 +8,7 @@ import com.inputa.next.core.data.VocabCard
 import com.inputa.next.core.data.WordMeanings
 import com.inputa.next.core.data.local.LocalWordStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +47,8 @@ class VocabularyViewModel @Inject constructor(
         val meaningsLoading: Boolean = false,
         /** 词卡最后一行的机器译文，单独渲染，不受 meanings 条数上限影响。 */
         val translation: String? = null,
+        /** 译文单独加载：和词典并行，先到先显示。 */
+        val translationLoading: Boolean = false,
         val notice: String? = null,
     )
 
@@ -82,17 +85,34 @@ class VocabularyViewModel @Inject constructor(
 
     fun select(card: VocabCard) {
         _state.update {
-            it.copy(selected = card, meanings = emptyList(), meaningsLoading = true, translation = null)
+            it.copy(
+                selected = card,
+                meanings = emptyList(),
+                meaningsLoading = true,
+                translation = null,
+                translationLoading = true,
+            )
         }
         viewModelScope.launch {
-            // 先出词典，再补译文：弹窗不会因为等翻译而整体晚一个请求。
-            val entries = wordMeanings.dictionary(language, card.term)
+            // 词典和译文并行；谁先回来就先显示，弹窗不会整体晚一个请求。
+            val dictionary = async { wordMeanings.dictionary(language, card.term) }
+            val translation = async { wordMeanings.translation(language, card.term) }
+
+            val translated = translation.await()
             _state.update {
-                if (it.selected?.id == card.id) it.copy(meanings = entries, meaningsLoading = false) else it
+                if (it.selected?.id == card.id) {
+                    it.copy(translation = translated, translationLoading = false)
+                } else {
+                    it
+                }
             }
-            val translation = wordMeanings.translation(language, card.term)
+            val entries = dictionary.await()
             _state.update {
-                if (it.selected?.id == card.id) it.copy(translation = translation) else it
+                if (it.selected?.id == card.id) {
+                    it.copy(meanings = entries, meaningsLoading = false)
+                } else {
+                    it
+                }
             }
         }
     }
