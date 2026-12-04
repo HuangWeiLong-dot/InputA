@@ -4,7 +4,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
@@ -17,12 +17,8 @@
 ![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)
 ![version](https://img.shields.io/badge/version-0.5.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
-![Storage](https://img.shields.io/badge/storage-SharedPreferences-15803D)
-![AI](https://img.shields.io/badge/AI-OpenAI%20compatible-412991)
-![Theme](https://img.shields.io/badge/theme-dark-111113)
-![UI](https://img.shields.io/badge/UI-English%20%7C%20%E4%B8%AD%E6%96%87-blue)
 
-An unofficial, local-first Android reader for [LingQ](https://www.lingq.com/). Read lessons, tap unknown words, keep your vocabulary on your device, and listen to lesson audio — wrapped in a dark, custom Compose UI.
+An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android app provides the full feature set; the React web app focuses on the core learning loop: login, home, explore, lesson/course previews, reading, local vocabulary, and flashcard review.
 
 </div>
 
@@ -61,8 +57,8 @@ There is intentionally no Room, Navigation-Compose, or Coil dependency; the app 
 
 ## Data and privacy
 
-- There is **no project-owned backend**. The app talks directly to `https://www.lingq.com/`.
-- Your LingQ token is stored in `EncryptedSharedPreferences` and is never logged.
+- There is **no business backend or database**. Android talks directly to `https://www.lingq.com/`; Web uses a minimal same-origin forwarding proxy because LingQ does not allow browser CORS access.
+- Android keeps the LingQ token in `EncryptedSharedPreferences`. Web keeps it only in memory and requires signing in again after a reload. Neither client logs it.
 - Vocabulary status, bookmarks, playlist, last lesson, reading settings, and the AI explanation cache stay on the device.
 - Passwords are only used to request a token and are not persisted.
 - AI requests go to the OpenAI-compatible endpoint **you** configure.
@@ -96,6 +92,27 @@ cd android
 ./gradlew :app:assembleRelease
 ```
 
+### Web
+
+Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+```bash
+cd web
+npm run typecheck
+npm run lint
+npm test
+npm run test:server
+npm run test:e2e
+npm run build
+npm start
+```
+
 ## Project layout
 
 ```text
@@ -109,25 +126,34 @@ android/
     feature/               # auth, home, explore, lesson, course, reader, vocabulary,
                            # review, stats, playlist, saved, imports, chat, settings
   app/src/main/res/        # manifest, launcher assets, theme
+web/
+  src/                     # React features, API parsers, domain and local storage
+  server/                  # allowlisted LingQ proxy and Node static server
+  e2e/                     # Playwright learning-loop tests
 ```
 
 ## Limitations
 
 - LingQ's internal API is undocumented; fields and quotas can change and break features.
-- There are no automated tests; CI builds the debug APK for pull requests and pushes to `main`.
+- Android has no automated tests; CI builds the debug APK for pull requests and pushes to `main`. Web has parser/domain tests, proxy allowlist tests, browser tests, and a production build in CI.
+- The Web first release excludes AI, playlists, imports, reminders, the full stats screen, and Android/Web synchronization.
 - The UI is dark-theme only.
 - AI features require your own OpenAI-compatible base URL, API key, and model.
 
 ## Contributing
 
-Commit, review, development, and release rules are enforced by review only; the full version lives in [CONTRIBUTING.md](CONTRIBUTING.md).
+Commit, review, development, and release rules are enforced by review only. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor requirements and [AGENTS.md](AGENTS.md) for the canonical branch/worktree, PR follow-up, and architecture rules.
 
 - Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, with a lowercase imperative summary and no trailing period.
 - Types: `feat`, `fix`, `refactor`, `docs`, `test`, `perf`, `build`, `ci`, `chore`.
-- Branch names use `type/short-kebab-summary`, for example `feat/sentence-translation` or `ci/android-debug-build`. Do not put versions, usernames, or issue numbers in branch names. Branch from current `main` and delete the branch after merge.
-- Scopes are code areas (`android`, `data`, `reader`, `explore`, `review`, `vocabulary`, `settings`, `design`), never versions. Releases use `chore(release): bump to X.Y.Z (versionCode N)`.
+- Branch names use `type/short-kebab-summary`, for example `feat/sentence-translation` or `ci/android-debug-build`. Do not put versions, usernames, or issue numbers in branch names. Branch from the latest `origin/main`, keep active development short-lived, and retain merged local branches by default.
+- Every code or documentation change uses a matching branch-specific worktree named `<repository>-worktree-<type>-<short-kebab-summary>`. Develop and commit inside that worktree; reserve the main checkout for synchronization, integration review, and administrative work. Local worktrees are retained after merge unless cleanup is explicitly requested. See [Local development worktrees](AGENTS.md#local-development-worktrees).
+- Scopes are code areas (`android`, `web`, `data`, `reader`, `explore`, `review`, `vocabulary`, `settings`, `design`), never versions. Releases use `chore(release): bump to X.Y.Z (versionCode N)`.
 - Keep one logical change per commit; do not mix features, fixes, docs, and build-environment tweaks.
+- Complete the required change lifecycle: synchronize, branch, create the worktree, verify, commit, push, open a PR, wait for CI, squash-merge, and delete the remote branch. Keep the local worktree and branch unless cleanup is explicitly requested. Never commit directly to `main`. See [Mandatory change workflow](AGENTS.md#mandatory-change-workflow).
 - The repository allows squash merges, so the PR title becomes the headline on `main` and must follow the same format.
+- After opening a PR, complete the English template and set semantic labels, the `vX.Y.Z` release milestone, and the `Languages Learning` project fields. Recheck this metadata after scope-changing pushes. See [PR follow-up checklist](AGENTS.md#pr-follow-up-checklist).
+- Parallel agents must use separate branches and worktrees with non-overlapping files; each agent verifies and records only their own results.
 - Versions are SemVer while the app is `0.x`: minor bumps for features or behavior changes, patch bumps only for fixes. Bump `versionName` and `versionCode` together and update the README badges in the same commit.
 - Tags and releases use `vX.Y.Z` (release title `InputA X.Y.Z`); milestones use the same `vX.Y.Z` title and are closed after tagging.
 
