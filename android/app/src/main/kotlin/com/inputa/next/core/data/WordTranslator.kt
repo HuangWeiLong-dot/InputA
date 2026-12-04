@@ -3,6 +3,7 @@ package com.inputa.next.core.data
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -14,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * 点词弹窗最后一行那句话的机器翻译。
+ * 点词弹窗最后一行 / 长按句子 / 词卡详情的机器翻译。
  *
  * 两个来源，都不需要 key、国内可直连：
  *  - 有道词典 `dict.youdao.com/jsonapi`：英语用 `ec`（带词性的中文释义），
@@ -36,41 +37,50 @@ class WordTranslator @Inject constructor(
         val ig: String,
         val key: String,
         val token: String,
-        val cookie: String,
         val obtainedAt: Long,
     )
 
     // 这个类是 @Singleton，阅读/复习/词库三个页面会并发调用，共享状态必须线程安全。
+
+    /** 缓存键固定为 `kind|source|target|input`；源语言未知时不缓存（无法判断译文属于哪对语言）。 */
+    private val cache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_CACHE_ENTRIES
+    }
+    private val cacheLock = Any()
+
+    /** Cookie 按 host 隔离：cn.bing.com / www.bing.com / dict.youdao.com 各存各的。 */
+    private val cookiesByHost = ConcurrentHashMap<String, MutableList<String>>()
+
+    private val sessionLock = Any()
+
     @Volatile
     private var session: BingSession? = null
-    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val cookies = ArrayList<String>()
 
     /** 把 [text] 翻译成 [target]（`zh` / `en` / `ja` / `ko`）；失败返回 null。 */
     suspend fun translate(text: String, target: String, source: String?): String? =
-        translateInternal(text, target, source, maxLength = 60, useDictionary = true)
+        translateInternal(text, target, source, useDictionary = true)
 
-    /** 整句翻译：只走 Bing（词典查句子没意义），上限放宽到一整段。 */
+    /** 整句翻译：只走 Bing（词典查句子没意义），超长会按句子边界分段翻译。 */
     suspend fun translateSentence(text: String, target: String, source: String?): String? =
-        translateInternal(text, target, source, maxLength = SENTENCE_MAX_CHARS, useDictionary = false)
+        translateInternal(text, target, source, useDictionary = false)
 
     private suspend fun translateInternal(
         text: String,
         target: String,
         source: String?,
-        maxLength: Int,
         useDictionary: Boolean,
     ): String? = withContext(Dispatchers.IO) {
-        val clean = text.trim()
         val targetCode = normalize(target) ?: return@withContext null
         val sourceCode = normalize(source)
-        if (clean.isEmpty()) return@withContext null
+        // 规范化空白后再做键，避免 " word " 与 "word" 各存一份；不做小写化，避免破坏大小写语义。
+        val input = text.trim().replace(WHITESPACE, " ")
+        if (input.isEmpty()) return@withContext null
         if (sourceCode == targetCode) return@withContext null
-        // 超长不再静默放弃：按上限截断后照常翻译，避免面板只显示「暂无释义」。
-        val input = if (clean.length > maxLength) clean.take(maxLength) else clean
 
-        val cacheKey = if (useDictionary) "$targetCode|${input.lowercase()}" else "s|$targetCode|${input.hashCode()}"
-        cache[cacheKey]?.let { return@withContext it }
+        val kind = if (useDictionary) KIND_WORD else KIND_SENTENCE
+        val key = cacheKey(kind, sourceCode, targetCode, input)
+        cacheGet(key)?.let { return@withContext it }
 
         // 有道词库（ec/jc/kc）返回的永远是中文释义，只有目标语言是中文时才能用；
         // 目标语言是英/日/韩时必须只走 Bing，否则会拼出「中文；English」这种混合内容。
@@ -84,13 +94,31 @@ class WordTranslator @Inject constructor(
         val machine = if (dictionary != null && sourceCode == "en") {
             null
         } else {
-            runCatching { bing(input, targetCode, sourceCode) }.getOrNull()
+            runCatching {
+                if (useDictionary) bing(input, targetCode, sourceCode)
+                else bingLongText(input, targetCode, sourceCode)
+            }.getOrNull()
         }
         val result = merge(dictionary, machine)
 
         val value = result?.trim()?.takeIf { it.isNotEmpty() && !it.equals(input, ignoreCase = true) }
-        if (value != null) cache[cacheKey] = value
+        if (value != null) cachePut(key, value)
         value
+    }
+
+    private fun cacheKey(kind: Char, source: String?, target: String, input: String): String? {
+        if (source.isNullOrBlank()) return null
+        return "$kind|$source|$target|$input"
+    }
+
+    private fun cacheGet(key: String?): String? {
+        if (key == null) return null
+        return synchronized(cacheLock) { cache[key] }
+    }
+
+    private fun cachePut(key: String?, value: String) {
+        if (key == null) return
+        synchronized(cacheLock) { cache[key] = value }
     }
 
     /** 合并词典释义和机翻：重复的只留一份，不同的用「；」接上。 */
@@ -181,6 +209,7 @@ class WordTranslator @Inject constructor(
     // Bing 网页翻译
     // ------------------------------------------------------------------
 
+    /** 单段文本（≤ [CHUNK_CHARS]）翻译。 */
     private fun bing(text: String, target: String, source: String?): String? {
         val to = if (target == "zh") "zh-Hans" else target
         // 明确告诉 Bing 源语言：只发一个单词时自动识别经常认错。
@@ -189,16 +218,78 @@ class WordTranslator @Inject constructor(
             source == "zh" -> "zh-Hans"
             else -> source
         }
-        var current = session?.takeIf { System.currentTimeMillis() - it.obtainedAt < SESSION_TTL_MS }
-        if (current == null) current = refreshSession() ?: return null
+        var current = ensureSession(force = false) ?: return null
 
         var body = postTranslation(current, text, from, to)
         if (body.isNullOrBlank()) {
-            session = null
-            current = refreshSession() ?: return null
+            invalidateSession(current)
+            current = ensureSession(force = true) ?: return null
             body = postTranslation(current, text, from, to)
         }
         return parseBing(body)
+    }
+
+    /**
+     * 长文本翻译：按句子边界切成 ≤ [CHUNK_CHARS] 的段，逐段翻译后再拼起来。
+     * 不做静默截断；任一段失败就整体失败（UI 显示「暂无翻译」而不是半截译文）。
+     */
+    private fun bingLongText(text: String, target: String, source: String?): String? {
+        if (text.length <= CHUNK_CHARS) return bing(text, target, source)
+        val chunks = splitChunks(text, CHUNK_CHARS)
+        if (chunks.isEmpty() || chunks.size > MAX_CHUNKS) return null
+        val parts = chunks.map { chunk -> bing(chunk, target, source) ?: return null }
+        return parts.joinToString(" ")
+    }
+
+    private fun splitChunks(text: String, limit: Int): List<String> {
+        val chunks = ArrayList<String>()
+        var start = 0
+        while (start < text.length) {
+            val hardEnd = (start + limit).coerceAtMost(text.length)
+            if (hardEnd >= text.length) {
+                chunks += text.substring(start)
+                break
+            }
+            // 在 [start+limit/2, hardEnd) 里找最后一个句子边界，找不到才硬切。
+            var cut = hardEnd
+            for (i in hardEnd downTo (start + limit / 2)) {
+                if (i <= start) break
+                if (text[i - 1] in CHUNK_BREAKS) {
+                    cut = i
+                    break
+                }
+            }
+            chunks += text.substring(start, cut)
+            start = cut
+        }
+        return chunks.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun ensureSession(force: Boolean): BingSession? {
+        if (!force) {
+            synchronized(sessionLock) {
+                val cached = session
+                if (cached != null && System.currentTimeMillis() - cached.obtainedAt < SESSION_TTL_MS) {
+                    return cached
+                }
+            }
+        }
+        // 刷新放在锁内：并发调用只会有一次真正的页面抓取。
+        synchronized(sessionLock) {
+            val cached = session
+            if (!force && cached != null && System.currentTimeMillis() - cached.obtainedAt < SESSION_TTL_MS) {
+                return cached
+            }
+            val fresh = refreshSession() ?: return null
+            session = fresh
+            return fresh
+        }
+    }
+
+    private fun invalidateSession(expired: BingSession) {
+        synchronized(sessionLock) {
+            if (session === expired) session = null
+        }
     }
 
     private fun refreshSession(): BingSession? {
@@ -210,15 +301,13 @@ class WordTranslator @Inject constructor(
                 """params_AbusePreventionHelper\s*=\s*\[(\d+),"([^"]+)",(\d+)]""",
             ).find(html) ?: continue
             // 页面可能被重定向到另一个节点（www ↔ cn），POST 必须发到页面真正的来源。
-            val base = baseUrlOf(page.first)
             return BingSession(
-                host = base,
+                host = baseUrlOf(page.first),
                 ig = ig,
                 key = helper.groupValues[1],
                 token = helper.groupValues[2],
-                cookie = synchronized(cookies) { cookies.joinToString("; ") },
                 obtainedAt = System.currentTimeMillis(),
-            ).also { session = it }
+            )
         }
         return null
     }
@@ -280,6 +369,7 @@ class WordTranslator @Inject constructor(
             setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
             setRequestProperty("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
             setRequestProperty("Accept-Encoding", "identity")
+            cookiesFor(this.url.host)?.let { setRequestProperty("Cookie", it) }
         }
         val code = connection.responseCode
         if (code != 200) {
@@ -303,7 +393,7 @@ class WordTranslator @Inject constructor(
             setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
             setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             setRequestProperty("Accept-Encoding", "identity")
-            synchronized(cookies) { if (cookies.isNotEmpty()) setRequestProperty("Cookie", cookies.joinToString("; ")) }
+            cookiesFor(this.url.host)?.let { setRequestProperty("Cookie", it) }
         }
         connection.outputStream.use { it.write(form.toByteArray(Charsets.UTF_8)) }
         val code = connection.responseCode
@@ -313,15 +403,27 @@ class WordTranslator @Inject constructor(
         Response(code, body, connection.getHeaderField("Location"))
     }.getOrNull()
 
+    /** 只取该 host 自己的 Cookie；不同域之间绝不串用。 */
+    private fun cookiesFor(host: String?): String? {
+        if (host.isNullOrBlank()) return null
+        val list = cookiesByHost[host] ?: return null
+        return synchronized(list) {
+            list.joinToString("; ").takeIf { it.isNotBlank() }
+        }
+    }
+
     private fun collectCookies(connection: HttpURLConnection) {
-        connection.headerFields?.forEach { (name, values) ->
+        val host = connection.url?.host ?: return
+        val headers = connection.headerFields ?: return
+        headers.forEach { (name, values) ->
             if (name == null || !name.equals("Set-Cookie", ignoreCase = true)) return@forEach
             values?.forEach { header ->
                 val pair = header.substringBefore(';').trim()
                 if (!pair.contains('=')) return@forEach
-                synchronized(cookies) {
-                    cookies.removeAll { it.substringBefore('=').equals(pair.substringBefore('='), ignoreCase = true) }
-                    cookies += pair
+                val list = cookiesByHost.getOrPut(host) { ArrayList() }
+                synchronized(list) {
+                    list.removeAll { it.substringBefore('=').equals(pair.substringBefore('='), ignoreCase = true) }
+                    list += pair
                 }
             }
         }
@@ -336,9 +438,15 @@ class WordTranslator @Inject constructor(
 
     private companion object {
         const val SESSION_TTL_MS = 20 * 60 * 1000L
-        const val SENTENCE_MAX_CHARS = 600
+        const val KIND_WORD = 'w'
+        const val KIND_SENTENCE = 's'
+        const val CHUNK_CHARS = 480
+        const val MAX_CHUNKS = 8
+        const val MAX_CACHE_ENTRIES = 256
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         val HOSTS = listOf("https://cn.bing.com", "https://www.bing.com")
+        val WHITESPACE = Regex("\\s+")
+        val CHUNK_BREAKS = charArrayOf('。', '！', '？', '.', '!', '?', '；', ';', '\n')
     }
 }
