@@ -147,6 +147,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .search-form input::placeholder { color: var(--faint); }
 .compact-search { max-width: 620px; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.explore-shelf + .explore-shelf { margin-top: 1.5rem; }
+.results-status { margin: -.25rem 0 .75rem; text-align: right; font-size: .78rem; }
 .chip { display: inline-flex; align-items: center; gap: .4rem; min-height: 34px; padding: .45rem .75rem; color: var(--muted); background: transparent; border: 1px solid var(--border); border-radius: 999px; font-size: .78rem; }
 .chip:hover { color: var(--text); border-color: var(--border-strong); }
 .chip.active { color: var(--blue); background: var(--blue-soft); border-color: rgba(119, 183, 255, .35); }
