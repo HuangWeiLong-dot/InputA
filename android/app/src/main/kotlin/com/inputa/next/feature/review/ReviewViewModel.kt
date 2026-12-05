@@ -2,13 +2,14 @@ package com.inputa.next.feature.review
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.inputa.next.core.data.LingqApi
 import com.inputa.next.core.data.Meaning
 import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.VocabCard
+import com.inputa.next.core.data.WordMeanings
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +20,7 @@ import javax.inject.Inject
 /** 复习池完全来自本机词库；LingQ 只用于查释义。 */
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
-    private val api: LingqApi,
+    private val wordMeanings: WordMeanings,
     private val session: SessionStore,
     private val localWords: LocalWordStore,
     private val settings: SettingsStore,
@@ -33,6 +34,10 @@ class ReviewViewModel @Inject constructor(
         val revealed: Boolean = false,
         val meanings: List<Meaning> = emptyList(),
         val meaningsLoading: Boolean = false,
+        /** 词卡最后一行的机器译文，单独渲染，不受 meanings 的条数上限影响。 */
+        val translation: String? = null,
+        /** 译文单独加载：和词典并行，先到先显示。 */
+        val translationLoading: Boolean = false,
         val done: Boolean = false,
         val notice: String? = null,
     ) {
@@ -74,12 +79,32 @@ class ReviewViewModel @Inject constructor(
 
     fun reveal() {
         val card = _state.value.current ?: return
-        _state.update { it.copy(revealed = true, meanings = emptyList(), meaningsLoading = true) }
+        _state.update {
+            it.copy(
+                revealed = true,
+                meanings = emptyList(),
+                meaningsLoading = true,
+                translation = null,
+                translationLoading = true,
+            )
+        }
         viewModelScope.launch {
-            val meanings = runCatching { api.meanings(language, card.term) }.getOrDefault(emptyList())
+            // 词典和译文并行；谁先回来就先显示，互不等待。
+            val dictionary = async { wordMeanings.dictionary(language, card.term) }
+            val translation = async { wordMeanings.translation(language, card.term) }
+
+            val translated = translation.await()
             _state.update {
                 if (it.current?.id == card.id) {
-                    it.copy(meanings = meanings, meaningsLoading = false)
+                    it.copy(translation = translated, translationLoading = false)
+                } else {
+                    it
+                }
+            }
+            val entries = dictionary.await()
+            _state.update {
+                if (it.current?.id == card.id) {
+                    it.copy(meanings = entries, meaningsLoading = false)
                 } else {
                     it
                 }
