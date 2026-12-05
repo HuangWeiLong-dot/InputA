@@ -11,7 +11,9 @@ const lesson = {
   duration: 90,
 }
 
-async function mockLingq(page: Page) {
+const searchLesson = { ...lesson, id: 2, title: 'Search result' }
+
+async function mockLingq(page: Page, options: { multilingual?: boolean; searchDelayMs?: number } = {}) {
   const methods: string[] = []
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/lingq/')) methods.push(request.method())
@@ -27,10 +29,16 @@ async function mockLingq(page: Page) {
     })
     if (path === '/api/v2/api-token-auth/' && request.method() === 'POST') return json({ token: 'test-token' })
     if (path === '/api/v3/profiles/') return json({ username: 'reader', display_name: 'Reader', language: { code: 'en' } })
-    if (path === '/api/v2/languages/') return json({ results: [{ code: 'en', title: 'English', is_active: true }] })
-    if (path === '/api/v3/en/shelves/') return json({ sections: [{ title: 'Continue learning', lessons: [lesson] }] })
-    if (path === '/api/v3/en/providers/') return json({ results: [{ id: 'lingq', title: 'LingQ' }] })
-    if (path === '/api/v3/en/search/') return json({ results: [lesson] })
+    if (path === '/api/v2/languages/') return json({ results: options.multilingual ? [
+      { code: 'en', title: 'English', is_active: true, level: 1 },
+      { code: 'es', title: 'Spanish', is_active: false, level: 2 },
+    ] : [{ code: 'en', title: 'English', is_active: true }] })
+    if (/^\/api\/v3\/[^/]+\/shelves\/$/.test(path)) return json({ sections: [{ title: 'Continue learning', lessons: [lesson] }] })
+    if (/^\/api\/v3\/[^/]+\/providers\/$/.test(path)) return json({ results: [{ id: 'lingq', title: 'LingQ' }] })
+    if (/^\/api\/v3\/[^/]+\/search\/$/.test(path)) {
+      if (options.searchDelayMs) await new Promise((resolve) => setTimeout(resolve, options.searchDelayMs))
+      return json({ results: [searchLesson] })
+    }
     if (path === '/api/v3/en/lessons/1/text/') return json({ text: 'Hello world.\nReading is fun.' })
     if (path === '/api/v3/en/lessons/1/sentences/') return json({ results: [
       { index: 9, text: 'Hello world.' },
@@ -119,4 +127,86 @@ test('applies a provider filter without a text query', async ({ page }) => {
   await expect.poll(() => searches.length).toBe(1)
   expect(searches[0].searchParams.get('q')).toBeNull()
   expect(searches[0].searchParams.get('provider')).toBe('lingq')
+})
+
+test('renders shelf sections instead of flattening the library', async ({ page }) => {
+  await mockLingq(page)
+  await signIn(page)
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Browse lessons', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Continue learning', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: lesson.title, exact: true })).toBeVisible()
+})
+
+test('keeps previous search results visible while the next query loads', async ({ page }) => {
+  await mockLingq(page, { searchDelayMs: 500 })
+  await signIn(page)
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  const search = page.getByRole('searchbox', { name: 'Search', exact: true })
+  await search.fill('first')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByRole('heading', { name: searchLesson.title, exact: true })).toBeVisible()
+
+  await search.fill('second')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Updating results…')
+  await expect(page.getByRole('heading', { name: searchLesson.title, exact: true })).toBeVisible()
+  await expect(page.getByRole('status')).toBeHidden()
+})
+
+test('shows a useful provider empty state and can return to browsing', async ({ page }) => {
+  await mockLingq(page)
+  await signIn(page)
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  await page.route('**/api/lingq/api/v3/en/search/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ results: [] }),
+  }))
+  await page.getByRole('button', { name: 'LingQ', exact: true }).click()
+  const empty = page.locator('.empty-state')
+  await expect(empty.getByText('No lessons from this provider yet. Try another provider.')).toBeVisible()
+  await empty.getByRole('button', { name: 'All providers' }).click()
+  await expect(page.getByRole('heading', { name: 'Continue learning', exact: true })).toBeVisible()
+})
+
+test('resets Explore filters when the learning language changes', async ({ page }) => {
+  const searches: URL[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('/search/')) searches.push(url)
+  })
+  await mockLingq(page, { multilingual: true })
+  await signIn(page)
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('hello')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('button', { name: 'LingQ', exact: true }).click()
+  await expect.poll(() => searches.length).toBe(2)
+
+  await page.getByLabel('Learning language').selectOption('es')
+  await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toHaveValue('')
+  await expect(page.getByRole('button', { name: 'All providers', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('heading', { name: 'Browse lessons', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Continue learning', exact: true })).toBeVisible()
+  expect(searches.some((url) => url.pathname.includes('/es/'))).toBe(false)
+})
+
+test('localizes Explore empty states in Chinese', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: 'zh' })))
+  await mockLingq(page)
+  await page.goto('/login')
+  await page.getByLabel('用户名').fill('reader')
+  await page.getByLabel('密码').fill('not-a-real-password')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '继续学习', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '发现', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '浏览课程', exact: true })).toBeVisible()
+  await page.route('**/api/lingq/api/v3/en/search/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ results: [] }),
+  }))
+  await page.getByRole('button', { name: 'LingQ', exact: true }).click()
+  await expect(page.getByText('该来源暂无课程，试试其他来源。')).toBeVisible()
 })

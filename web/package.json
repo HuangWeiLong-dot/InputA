@@ -4,15 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node --use-env-proxy --env-file-if-exists=.env ./node_modules/vite/bin/vite.js",
     "typecheck": "tsc -b",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",
     "test:server": "node --test server/*.test.mjs",
     "test:e2e": "playwright test",
-    "preview": "vite preview",
-    "start": "node server/index.mjs"
+    "preview": "node --use-env-proxy --env-file-if-exists=.env ./node_modules/vite/bin/vite.js preview",
+    "start": "node --use-env-proxy --env-file-if-exists=.env server/index.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

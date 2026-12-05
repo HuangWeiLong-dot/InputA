@@ -7,9 +7,15 @@
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
-![version](https://img.shields.io/badge/version-0.4.0-blue)
+![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
+![OkHttp](https://img.shields.io/badge/HTTP-OkHttp-3E4348)
+![kotlinx.serialization](https://img.shields.io/badge/JSON-kotlinx.serialization-7F52FF)
+![MVVM](https://img.shields.io/badge/architecture-MVVM-6E4AFF)
+![Gradle](https://img.shields.io/badge/Gradle-9.6-02303A?logo=gradle&logoColor=white)
+![JDK](https://img.shields.io/badge/JDK-17-007396?logo=openjdk&logoColor=white)
+![SDK](https://img.shields.io/badge/compile%2Ftarget%20SDK-37-3DDC84)
+![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)
+![version](https://img.shields.io/badge/version-0.5.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
 An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android app provides the full feature set; the React web app focuses on the core learning loop: login, home, explore, lesson/course previews, reading, local vocabulary, and flashcard review.
@@ -56,6 +62,7 @@ There is intentionally no Room, Navigation-Compose, or Coil dependency; the app 
 - Vocabulary status, bookmarks, playlist, last lesson, reading settings, and the AI explanation cache stay on the device.
 - Passwords are only used to request a token and are not persisted.
 - AI requests go to the OpenAI-compatible endpoint **you** configure.
+- Translation sends the tapped word, long-pressed sentence, vocabulary card, or revealed review card to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`). It is on by default and can be turned off in Settings → Word Popup; after that, text stays on the device.
 
 Word statuses are local-first on purpose: the app does not write them back to LingQ, so the vocabulary and counts shown here can differ from your LingQ account stats.
 
