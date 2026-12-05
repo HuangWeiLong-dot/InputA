@@ -36,6 +36,7 @@ class SettingsViewModel @Inject constructor(
     val aiConfigured: Boolean get() = session.hasAiConfig()
     val aiBaseUrl: String get() = session.aiBaseUrl()
     val aiModel: String get() = session.aiModel()
+    val mimoKeyConfigured: Boolean get() = session.hasMimoKey()
 
     val fontSize = settings.fontSize
     val lineHeight = settings.lineHeight
@@ -70,6 +71,10 @@ class SettingsViewModel @Inject constructor(
     fun setAutoTranslate(enabled: Boolean) = settings.setAutoTranslate(enabled)
     fun setTranslationLanguage(code: String) = settings.setTranslationLanguage(code)
     fun setReaderMode(mode: String) = settings.setReaderMode(mode)
+
+    fun mimoKey(): String = session.mimoApiKey()
+
+    fun saveMimoKey(key: String) = session.saveMimoApiKey(key)
 
     fun setReminderEnabled(enabled: Boolean) {
         if (enabled) {
