@@ -35,7 +35,7 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 - **Stats** — known words, learning words, words read, daily goal progress, and words learned today, computed from your local records.
 - **Playlist** — a device-local audio queue with the built-in player.
 - **AI tools** — word explanations and a tutor chat using your own OpenAI-compatible endpoint.
-- **Import** — create lessons from an article URL or pasted text through LingQ's import API.
+- **Import** — create lessons from an article URL or pasted text through LingQ's import API, with an optional MiMo TTS read-aloud preview before importing.
 - **Daily reminder** — a local notification at a time you choose.
 - **English / Chinese interface**, plus AI explanations in English, Chinese, Japanese, or Korean.
 
@@ -62,7 +62,7 @@ There is intentionally no Room, Navigation-Compose, or Coil dependency; the app 
 - Vocabulary status, bookmarks, playlist, last lesson, reading settings, and the AI explanation cache stay on the device.
 - Passwords are only used to request a token and are not persisted.
 - AI requests go to the OpenAI-compatible endpoint **you** configure.
-- The Import screen's audio preview sends the pasted text to Xiaomi MiMo TTS (`api.xiaomimimo.com`) using **your own** MiMo API key. It only runs when you tap generate; the key is stored encrypted and cleared when you sign out.
+- The Import screen's read-aloud preview sends the pasted text to Xiaomi MiMo TTS (`api.xiaomimimo.com`) using **your own** MiMo API key. It only runs when you tap generate; the key is stored encrypted and cleared when you sign out.
 - Translation sends the tapped word, long-pressed sentence, vocabulary card, or revealed review card to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`). It is on by default and can be turned off in Settings → Word Popup; after that, text stays on the device.
 
 Word statuses are local-first on purpose: the app does not write them back to LingQ, so the vocabulary and counts shown here can differ from your LingQ account stats.
