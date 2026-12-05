@@ -7,9 +7,15 @@
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
-![version](https://img.shields.io/badge/version-0.4.0-blue)
+![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
+![OkHttp](https://img.shields.io/badge/HTTP-OkHttp-3E4348)
+![kotlinx.serialization](https://img.shields.io/badge/JSON-kotlinx.serialization-7F52FF)
+![MVVM](https://img.shields.io/badge/architecture-MVVM-6E4AFF)
+![Gradle](https://img.shields.io/badge/Gradle-9.6-02303A?logo=gradle&logoColor=white)
+![JDK](https://img.shields.io/badge/JDK-17-007396?logo=openjdk&logoColor=white)
+![SDK](https://img.shields.io/badge/compile%2Ftarget%20SDK-37-3DDC84)
+![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)
+![version](https://img.shields.io/badge/version-0.5.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
 一个非官方、本地优先的 [LingQ](https://www.lingq.com/) 阅读器。Android 提供完整功能；React Web 首版聚焦核心学习闭环：登录、首页、发现、课程/合集预览、阅读、本地词库与闪卡复习。
@@ -56,6 +62,7 @@
 - 词状态、收藏、播放列表、上次阅读、阅读设置和 AI 讲解缓存都只存在本机。
 - 密码仅用于换取 Token，不会被保存。
 - AI 请求只会发往**你自己**配置的 OpenAI 兼容接口。
+- 翻译会把点选的单词、长按的句子、词库卡片或翻开的复习卡发往有道词典（`dict.youdao.com`）或 Bing（`cn.bing.com`）。该功能默认开启，可在「设置 → 词弹窗」里关闭，关闭后文本只留在本机。
 
 词状态有意只保存在本地、不回写 LingQ，因此这里显示的词库和统计可能与你 LingQ 账号里的数据不同。
 
