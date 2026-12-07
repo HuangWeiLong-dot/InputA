@@ -90,4 +90,5 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.media)
 }

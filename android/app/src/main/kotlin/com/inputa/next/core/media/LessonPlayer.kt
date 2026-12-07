@@ -33,7 +33,7 @@ enum class RepeatMode { Off, One, All }
  * 第二次播放直接命中缓存。
  *
  * 播放期间会拉起 [LessonAudioService] 前台服务：应用切后台后进程不被回收，
- * 通知栏展示播放状态并提供播放/暂停、停止控制。
+ * 通知栏与锁屏媒体控件展示播放状态并提供播放/暂停、停止、循环控制。
  */
 @Singleton
 class LessonPlayer @Inject constructor(
@@ -191,6 +191,17 @@ class LessonPlayer @Inject constructor(
     fun setRepeatMode(mode: RepeatMode) {
         settings.setLessonRepeat(mode.name)
         _state.update { it.copy(repeatMode = mode) }
+    }
+
+    /** 通知栏循环按钮：关 → 单曲 → 列表 → 关。 */
+    fun cycleRepeatMode() {
+        setRepeatMode(
+            when (_state.value.repeatMode) {
+                RepeatMode.Off -> RepeatMode.One
+                RepeatMode.One -> RepeatMode.All
+                RepeatMode.All -> RepeatMode.Off
+            },
+        )
     }
 
     /** 应用内音量（0f..1f），持久化到设置，独立于系统媒体音量。 */
