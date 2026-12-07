@@ -342,6 +342,7 @@ private val ZH: Map<String, String> = mapOf(
     "Stop" to "停止",
     "Loop off" to "关闭循环",
     "Repeat one" to "单曲循环",
+    "Could not resume this audio." to "无法重新开始播放。",
     "Repeat all" to "列表循环",
     "Volume" to "音量",
     "Notification permission denied. Playback controls will not show in the notification shade." to
