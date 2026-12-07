@@ -404,6 +404,7 @@ private val ZH: Map<String, String> = mapOf(
     "Paste the article or any text you want to read…" to "粘贴文章或想读的文本…",
     "Import from file" to "从文件导入",
     "Reading file…" to "正在读取文件…",
+    "characters" to "字符",
     "Could not read the file." to "无法读取该文件。",
     "Could not open the file." to "无法打开该文件。",
     "Unsupported file type. Supported: PDF, EPUB, DOCX, TXT, Markdown, HTML." to

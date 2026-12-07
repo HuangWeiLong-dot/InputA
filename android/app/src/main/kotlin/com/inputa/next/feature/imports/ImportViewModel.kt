@@ -39,6 +39,11 @@ class ImportViewModel @Inject constructor(
         val title: String = "",
         val url: String = "",
         val text: String = "",
+        /** 文件导入的正文：单独存放，不进粘贴区（大文本渲染会卡死输入框）。 */
+        val fileText: String? = null,
+        val fileName: String? = null,
+        /** ReadingFile 阶段的字节进度；[DocumentTextExtractor.PROGRESS_UNKNOWN] 表示不确定。 */
+        val fileProgress: Float = DocumentTextExtractor.PROGRESS_UNKNOWN,
         val collection: String = "",
         val level: Int = 2,
         val phase: Phase = Phase.Idle,
@@ -53,9 +58,13 @@ class ImportViewModel @Inject constructor(
         val loading: Boolean get() = phase == Phase.Importing
         val idle: Boolean get() = phase == Phase.Idle
         val fileReading: Boolean get() = phase == Phase.ReadingFile
+        val fileLoaded: Boolean get() = fileText != null
         val aiLoading: Boolean get() = phase == Phase.AiRunning
         val ttsLoading: Boolean get() = phase == Phase.TtsGenerating
         val ttsReady: Boolean get() = ttsAudioPath != null
+
+        /** 提交、AI 清洗与试听统一取这份正文：文件优先，否则用粘贴区。 */
+        val effectiveText: String get() = fileText ?: text
     }
 
     private val _state = MutableStateFlow(State())
@@ -89,8 +98,37 @@ class ImportViewModel @Inject constructor(
             Phase.ReadingFile -> cancelFileRead()
             else -> Unit
         }
+        // 手动输入即回到粘贴模式：文件正文让位，之前粘贴的草稿随之恢复可见。
         _state.update {
-            it.copy(text = value, aiProcessed = false, ttsAudioPath = null, error = null)
+            it.copy(
+                text = value,
+                fileText = null,
+                fileName = null,
+                aiProcessed = false,
+                ttsAudioPath = null,
+                error = null,
+            )
+        }
+        stopTtsPlayback()
+    }
+
+    /** 清掉已导入的文件，回到纯粘贴模式；粘贴区原有内容不受影响。 */
+    fun clearFile() {
+        when (_state.value.phase) {
+            Phase.AiRunning -> cancelAi()
+            Phase.TtsGenerating -> cancelTts()
+            Phase.ReadingFile -> cancelFileRead()
+            else -> Unit
+        }
+        _state.update {
+            it.copy(
+                fileText = null,
+                fileName = null,
+                fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
+                aiProcessed = false,
+                ttsAudioPath = null,
+                error = null,
+            )
         }
         stopTtsPlayback()
     }
@@ -102,7 +140,7 @@ class ImportViewModel @Inject constructor(
     fun toggleAi() {
         val current = _state.value
         if (current.phase != Phase.Idle) return
-        if (current.text.isBlank()) {
+        if (current.effectiveText.isBlank()) {
             _state.update { it.copy(error = "Paste some text first for AI to clean.") }
             return
         }
@@ -116,7 +154,7 @@ class ImportViewModel @Inject constructor(
         activeJob = viewModelScope.launch {
             try {
                 val cleaned = ai.cleanArticleForImport(
-                    text = current.text,
+                    text = current.effectiveText,
                     title = current.title.trim().takeIf { it.isNotBlank() },
                     learningLanguage = session.language(),
                 )
@@ -124,9 +162,11 @@ class ImportViewModel @Inject constructor(
                 previewPlayer.stop()
                 _state.update {
                     if (opId == operationId) {
+                        // 文件是正文来源时清洗结果写回 fileText，粘贴区保持原样。
                         it.copy(
                             phase = Phase.Idle,
-                            text = cleaned,
+                            text = if (current.fileText != null) it.text else cleaned,
+                            fileText = if (current.fileText != null) cleaned else it.fileText,
                             aiProcessed = true,
                             ttsAudioPath = null,
                             error = null,
@@ -176,7 +216,7 @@ class ImportViewModel @Inject constructor(
             return
         }
         if (current.phase != Phase.Idle || !current.ttsEnabled) return
-        if (current.text.isBlank()) {
+        if (current.effectiveText.isBlank()) {
             _state.update { it.copy(error = "Paste some text first to generate audio.") }
             return
         }
@@ -190,7 +230,7 @@ class ImportViewModel @Inject constructor(
         _state.update { it.copy(phase = Phase.TtsGenerating, error = null) }
         activeJob = viewModelScope.launch {
             try {
-                val audio = tts.synthesize(current.text)
+                val audio = tts.synthesize(current.effectiveText)
                 if (opId != operationId) return@launch
                 _state.update {
                     if (opId == operationId) {
@@ -239,7 +279,7 @@ class ImportViewModel @Inject constructor(
         previewPlayer.stop()
     }
 
-    /** 读取用户选的文件并填入文本框；标题留空时用文件名补上。 */
+    /** 读取用户选的文件：正文进 fileText（不进粘贴区），标题留空时用文件名补上。 */
     fun importFromFile(uri: Uri) {
         when (_state.value.phase) {
             Phase.AiRunning -> cancelAi()
@@ -249,20 +289,33 @@ class ImportViewModel @Inject constructor(
         }
         stopTtsPlayback()
         val opId = ++operationId
-        _state.update { it.copy(phase = Phase.ReadingFile, ttsAudioPath = null, error = null) }
+        _state.update {
+            it.copy(
+                phase = Phase.ReadingFile,
+                ttsAudioPath = null,
+                fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
+                error = null,
+            )
+        }
         activeJob = viewModelScope.launch {
             try {
                 val extracted = withContext(Dispatchers.IO) {
-                    DocumentTextExtractor.extract(context, uri)
+                    DocumentTextExtractor.extract(context, uri) { progress ->
+                        if (opId == operationId) {
+                            _state.update { it.copy(fileProgress = progress) }
+                        }
+                    }
                 }
                 if (opId != operationId) return@launch
                 _state.update {
                     if (opId == operationId) {
                         it.copy(
                             phase = Phase.Idle,
-                            text = extracted.text,
+                            fileText = extracted.text,
+                            fileName = extracted.name,
                             title = it.title.ifBlank { extracted.title },
                             aiProcessed = false,
+                            fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
                             error = null,
                         )
                     } else {
@@ -276,6 +329,7 @@ class ImportViewModel @Inject constructor(
                     _state.update {
                         it.copy(
                             phase = Phase.Idle,
+                            fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
                             error = (error as? ImportFileException)?.message ?: "Could not read the file.",
                         )
                     }
@@ -289,7 +343,11 @@ class ImportViewModel @Inject constructor(
         activeJob?.cancel()
         activeJob = null
         _state.update {
-            if (it.phase == Phase.ReadingFile) it.copy(phase = Phase.Idle, error = null) else it
+            if (it.phase == Phase.ReadingFile) {
+                it.copy(phase = Phase.Idle, fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN, error = null)
+            } else {
+                it
+            }
         }
     }
 
@@ -300,7 +358,7 @@ class ImportViewModel @Inject constructor(
             _state.update { it.copy(error = "Give the lesson a title.") }
             return
         }
-        if (current.text.isBlank() && current.url.isBlank()) {
+        if (current.effectiveText.isBlank() && current.url.isBlank()) {
             _state.update { it.copy(error = "Paste an article URL or some text.") }
             return
         }
@@ -314,7 +372,7 @@ class ImportViewModel @Inject constructor(
                     api.importLesson(
                         language = session.language(),
                         title = current.title.trim(),
-                        text = current.text.takeIf { it.isNotBlank() },
+                        text = current.effectiveText.takeIf { it.isNotBlank() },
                         url = current.url.takeIf { it.isNotBlank() },
                         level = current.level,
                         collectionTitle = current.collection.takeIf { it.isNotBlank() },

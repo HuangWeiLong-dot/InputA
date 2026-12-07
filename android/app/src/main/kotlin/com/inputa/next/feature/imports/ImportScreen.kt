@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,19 +39,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.lessonLevelLabel
+import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
+import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.SecondaryButton
+import com.inputa.next.core.design.translate
 import com.inputa.next.feature.settings.SheetToggle
 
 /** 导入课程：URL、纯文本或本地文件，走 LingQ 自己的 lessons/import/。 */
@@ -160,6 +165,15 @@ fun ImportScreen(
             }
             Spacer(Modifier.height(LqSpace.lg))
 
+            if (state.fileLoaded) {
+                FileLoadedChip(
+                    name = state.fileName.orEmpty(),
+                    characters = state.fileText?.length ?: 0,
+                    onClear = viewModel::clearFile,
+                )
+                Spacer(Modifier.height(LqSpace.lg))
+            }
+
             SecondaryButton(
                 label = "Import from file",
                 onClick = { filePicker.launch(ImportFileMimeTypes) },
@@ -174,6 +188,21 @@ fun ImportScreen(
                     color = LqColors.blue,
                     fontSize = 12.sp,
                 )
+                Spacer(Modifier.height(LqSpace.sm))
+                if (state.fileProgress < 0f) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = LqColors.blue,
+                        trackColor = LqColors.surfaceHigh,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { state.fileProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = LqColors.blue,
+                        trackColor = LqColors.surfaceHigh,
+                    )
+                }
             }
             Spacer(Modifier.height(LqSpace.lg))
 
@@ -310,6 +339,59 @@ private val ImportFileMimeTypes = arrayOf(
     "application/zip",
     "application/octet-stream",
 )
+
+/** 已导入文件的凭据条：只展示文件名与字数，正文留在 fileText、不进粘贴区。 */
+@Composable
+private fun FileLoadedChip(name: String, characters: Int, onClear: () -> Unit) {
+    val shape = RoundedCornerShape(LqRadius.control)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(LqColors.surface)
+            .border(1.dp, LqColors.border, shape)
+            .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            LqIcons.FileText,
+            contentDescription = null,
+            tint = LqColors.blue,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(LqSpace.sm))
+        RawText(
+            text = name,
+            color = LqColors.text,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(LqSpace.sm))
+        Text(
+            text = "%,d %s".format(characters, LocalAppLanguage.current.translate("characters")),
+            color = LqColors.faint,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.width(LqSpace.sm))
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(LqColors.surfaceHigh)
+                .clickable(onClick = onClear),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                LqIcons.X,
+                contentDescription = LocalAppLanguage.current.translate("Clear"),
+                tint = LqColors.muted,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+    }
+}
 
 @Composable
 private fun ImportLabel(text: String) {

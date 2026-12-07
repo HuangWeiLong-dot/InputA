@@ -7,6 +7,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -31,38 +32,90 @@ object DocumentTextExtractor {
 
     private enum class Format { Pdf, Epub, Docx, Text, Html }
 
-    data class Extracted(val title: String, val text: String)
+    /** 进度未知（拿不到文件大小）时的占位值，界面按不确定进度条展示。 */
+    const val PROGRESS_UNKNOWN = -1f
 
-    fun extract(context: Context, uri: Uri): Extracted {
-        val name = displayName(context, uri) ?: "untitled"
+    data class Extracted(val name: String, val title: String, val text: String)
+
+    /** [onProgress] 收到 0f..1f 的字节进度；文件大小未知时保持 [PROGRESS_UNKNOWN]。 */
+    fun extract(context: Context, uri: Uri, onProgress: (Float) -> Unit = {}): Extracted {
+        val (name, totalBytes) = mediaInfo(context, uri)
         val format = detectFormat(name, context.contentResolver.getType(uri))
             ?: throw ImportFileException(UNSUPPORTED)
         val text = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val input = if (totalBytes > 0) progressStream(stream, totalBytes, onProgress) else stream
             when (format) {
-                Format.Pdf -> pdfText(context, stream)
-                Format.Epub -> epubText(readTextEntries(stream))
+                Format.Pdf -> pdfText(context, input)
+                Format.Epub -> epubText(readTextEntries(input))
                 Format.Docx -> docxText(
-                    readTextEntries(stream)["word/document.xml"]
+                    readTextEntries(input)["word/document.xml"]
                         ?: throw ImportFileException(NO_TEXT),
                 )
-                Format.Text -> decodeText(stream.readBytes())
-                Format.Html -> htmlToText(decodeText(stream.readBytes()))
+                Format.Text -> decodeText(input.readBytes())
+                Format.Html -> htmlToText(decodeText(input.readBytes()))
             }
         } ?: throw ImportFileException(OPEN_FAILED)
         val trimmed = text.trim()
         if (trimmed.isEmpty()) throw ImportFileException(NO_TEXT)
         return Extracted(
+            name = name,
             title = name.substringBeforeLast('.').ifBlank { name },
             text = trimmed,
         )
     }
 
-    private fun displayName(context: Context, uri: Uri): String? =
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+    private fun mediaInfo(context: Context, uri: Uri): Pair<String, Long> {
+        val cursor = context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        ) ?: return "untitled" to -1L
+        cursor.use {
+            if (!it.moveToFirst()) return "untitled" to -1L
+            val nameIndex = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIndex = it.getColumnIndex(OpenableColumns.SIZE)
+            val name = if (nameIndex >= 0) {
+                it.getString(nameIndex)?.takeIf { value -> value.isNotBlank() }
+            } else {
+                null
             }
+            val size = if (sizeIndex >= 0 && !it.isNull(sizeIndex)) it.getLong(sizeIndex) else -1L
+            return (name ?: "untitled") to size
+        }
+    }
+
+    /** 按读过的字节数上报进度；百分比取整变化才回调，避免刷屏重组。 */
+    private fun progressStream(
+        source: InputStream,
+        totalBytes: Long,
+        onProgress: (Float) -> Unit,
+    ): InputStream = object : FilterInputStream(source) {
+        private var readBytes = 0L
+        private var lastPercent = -1
+
+        override fun read(): Int {
+            val byte = `in`.read()
+            if (byte >= 0) track(1)
+            return byte
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val count = `in`.read(b, off, len)
+            if (count > 0) track(count.toLong())
+            return count
+        }
+
+        private fun track(count: Long) {
+            readBytes += count
+            val percent = ((readBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
+            if (percent != lastPercent) {
+                lastPercent = percent
+                onProgress(percent / 100f)
+            }
+        }
+    }
 
     private fun detectFormat(name: String, mime: String?): Format? {
         when (name.substringAfterLast('.', "").lowercase()) {
