@@ -70,6 +70,12 @@ class ImportHistoryStore @Inject constructor(
         persist()
     }
 
+    /** 只移除列表记录；LingQ 服务端的课程本体不动，资料库里仍在。 */
+    fun remove(lessonId: Int) {
+        _items.value = _items.value.filterNot { it.lessonId == lessonId }
+        persist()
+    }
+
     private fun persist() {
         val array = JsonArray(
             _items.value.map { entry ->

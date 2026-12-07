@@ -28,6 +28,9 @@ class PlaylistViewModel @Inject constructor(
     val customLessons = localLessons.items
     /** 导入历史（课程页的中段），点行走 LingQ 课程预览。 */
     val importedLessons = importHistory.items
+
+    /** 移除导入记录（不动 LingQ 服务端课程）。 */
+    fun removeImported(lessonId: Int) = importHistory.remove(lessonId)
     val playerState = player.state
 
     private var advancedFor: Int? = null

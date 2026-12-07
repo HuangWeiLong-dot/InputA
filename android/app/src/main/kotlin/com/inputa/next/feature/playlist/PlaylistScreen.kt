@@ -154,6 +154,7 @@ fun PlaylistScreen(
                 ImportedLessonRow(
                     entry = entry,
                     onOpen = { onOpenLesson(entry.toLessonSummary()) },
+                    onRemove = { viewModel.removeImported(entry.lessonId) },
                 )
                 Spacer(Modifier.height(LqSpace.sm))
             }
@@ -394,11 +395,12 @@ private fun CustomLessonRow(
     }
 }
 
-/** 已导入课程行：数据在 LingQ，点击走课程预览（与资料库同一路径）。 */
+/** 已导入课程行：数据在 LingQ，点击走课程预览（与资料库同一路径）；X 只移除本机记录。 */
 @Composable
 private fun ImportedLessonRow(
     entry: ImportedLesson,
     onOpen: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -446,6 +448,17 @@ private fun ImportedLessonRow(
                 fontSize = 11.sp,
             )
         }
+        Spacer(Modifier.width(LqSpace.sm))
+        Icon(
+            imageVector = LqIcons.X,
+            contentDescription = "Remove",
+            tint = LqColors.faint,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRemove)
+                .padding(8.dp),
+        )
     }
 }
 
