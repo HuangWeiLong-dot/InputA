@@ -140,6 +140,7 @@ private val ZH: Map<String, String> = mapOf(
     "Bookmark removed" to "已取消收藏",
     "Added to playlist" to "已加入播放列表",
     "Already in playlist" to "已在播放列表中",
+    "Add to playlist" to "加入播放列表",
     "This lesson has no audio." to "这节课没有音频。",
     "Continue Course" to "继续课程",
     "Start Course" to "开始课程",

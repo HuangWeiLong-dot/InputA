@@ -91,4 +91,5 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.androidx.security.crypto)
     implementation(libs.pdfbox.android)
+    implementation(libs.androidx.media)
 }
