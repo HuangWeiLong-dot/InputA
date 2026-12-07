@@ -53,7 +53,13 @@ class LessonPlayer @Inject constructor(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val _state = MutableStateFlow(State(volume = settings.lessonVolume.value))
+    private val _state = MutableStateFlow(
+        State(
+            repeatMode = RepeatMode.entries.firstOrNull { it.name == settings.lessonRepeat.value }
+                ?: RepeatMode.All,
+            volume = settings.lessonVolume.value,
+        ),
+    )
     val state = _state.asStateFlow()
 
     private var player: MediaPlayer? = null
@@ -112,11 +118,23 @@ class LessonPlayer @Inject constructor(
                 if (requestGeneration != generation) return@setOnCompletionListener
                 if (_state.value.repeatMode == RepeatMode.One) {
                     // 单曲循环：回到开头继续播，状态不落进“已结束”。
-                    runCatching {
+                    // 重启失败时如实落到暂停并暴露错误，不谎报播放中。
+                    val restarted = runCatching {
                         mediaPlayer.seekTo(0)
                         mediaPlayer.start()
                     }
-                    _state.update { it.copy(playing = true, positionMs = 0) }
+                    if (restarted.isSuccess) {
+                        _state.update { it.copy(playing = true, positionMs = 0) }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                playing = false,
+                                positionMs = 0,
+                                error = restarted.exceptionOrNull()?.message
+                                    ?: "Could not resume this audio.",
+                            )
+                        }
+                    }
                 } else {
                     _state.update { state -> state.copy(playing = false, positionMs = state.durationMs) }
                 }
@@ -171,6 +189,7 @@ class LessonPlayer @Inject constructor(
     }
 
     fun setRepeatMode(mode: RepeatMode) {
+        settings.setLessonRepeat(mode.name)
         _state.update { it.copy(repeatMode = mode) }
     }
 

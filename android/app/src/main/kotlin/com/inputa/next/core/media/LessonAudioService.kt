@@ -97,7 +97,16 @@ class LessonAudioService : Service() {
 
     override fun onDestroy() {
         observeJob?.cancel()
+        // 服务在播放器之外结束（系统回收、外部 stopService）时收敛播放器状态，
+        // 避免回到应用后 UI 残留“播放中”。正常停止路径下播放器已 stop，此处幂等跳过。
+        if (player.state.value.entry != null) player.stop()
         super.onDestroy()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // 划掉任务卡片不中断播放：后台连续收听正是本前台服务的用途，
+        // 通知继续承载播放控制；停止仍走通知 Stop、滑除通知或 onDestroy 兜底。
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun startAsForeground(notification: Notification) {
@@ -142,6 +151,8 @@ class LessonAudioService : Service() {
             .setOngoing(playing)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp)
+            // 暂停态通知可被滑除：经 ACTION_STOP 收敛播放器与服务，不留假状态。
+            .setDeleteIntent(stop)
             .addAction(
                 if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 language.translate(if (playing) "Pause" else "Play"),
@@ -161,14 +172,16 @@ class LessonAudioService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val language = AppLanguage.fromCode(settings.appLanguage.value)
+        // 对已存在的渠道重复调用只会更新 name/description（importance 等用户设置不变），
+        // 因此不提前返回：语言切换后设置页文案随下次服务启动刷新。
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "Lesson audio",
+                language.translate("Lesson audio"),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Playback controls for the lesson audio."
+                description = language.translate("Playback controls for the lesson audio.")
             },
         )
     }

@@ -333,6 +333,7 @@ private val ZH: Map<String, String> = mapOf(
 
     // 课程音频播放
     "Lesson audio" to "课程音频",
+    "Playback controls for the lesson audio." to "课程音频的播放控制。",
     "Loading audio…" to "正在加载音频…",
     "Playing" to "播放中",
     "Paused" to "已暂停",
@@ -341,6 +342,7 @@ private val ZH: Map<String, String> = mapOf(
     "Stop" to "停止",
     "Loop off" to "关闭循环",
     "Repeat one" to "单曲循环",
+    "Could not resume this audio." to "无法重新开始播放。",
     "Repeat all" to "列表循环",
     "Volume" to "音量",
     "Notification permission denied. Playback controls will not show in the notification shade." to
@@ -470,9 +472,7 @@ private val ZH_PATTERNS: List<Pair<Regex, String>> = listOf(
     Regex("^([\\d,]+) cards$") to "\$1 张卡片",
     Regex("^All ([\\d,]+) terms$") to "全部 \$1 个词",
     Regex("^([\\d,]+) terms$") to "\$1 个词",
-    Regex("^Level (\\d+)$") to "等级 \$1",
     Regex("^Lv\\.(\\d+)$") to "\$1 级",
-    Regex("^([\\d,]+) day streak$") to "连续 \$1 天",
     Regex("^Daily at (\\d{2}:\\d{2})$") to "每天 \$1",
     Regex("^Reminder set for (\\d{2}:\\d{2})\\.$") to "提醒时间 \$1。",
     Regex("^Today  ([\\d,]+) / ([\\d,]+)$") to "今天  \$1 / \$2",
