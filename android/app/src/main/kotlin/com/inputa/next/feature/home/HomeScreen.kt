@@ -72,7 +72,7 @@ import com.inputa.next.core.design.translate
 import com.inputa.next.feature.common.ProfileSheet
 
 /**
- * LingQ 7 首页：头像/语言 → Known Words 渐变带 → Continue Studying → Picked For You。
+ * LingQ 7 首页：头像/语言 → Known Words 毛玻璃卡 → Continue Studying → Picked For You。
  * 所有数字来自真实接口；拿不到就显示「—」，不写假数据。
  */
 @Composable
@@ -535,9 +535,10 @@ private fun KnownWordsCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(LqRadius.card))
-            .background(
-                Brush.horizontalGradient(listOf(LqColors.knownStart, LqColors.knownEnd)),
-            )
+            // 与底栏一致的毛玻璃材质：半透明深底 + 白色描边（卡片顺排在纯色背景上，
+            // 背后没有可透出的滚动内容，故复刻材质而非采样模糊）。
+            .background(Color(0xFF101014).copy(alpha = 0.40f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(LqRadius.card))
             .clickable(onClickLabel = statsLabel, onClick = onOpenStats),
     ) {
         Column(modifier = Modifier.padding(LqSpace.xl)) {
