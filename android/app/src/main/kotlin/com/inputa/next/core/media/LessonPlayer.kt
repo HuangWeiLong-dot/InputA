@@ -112,11 +112,23 @@ class LessonPlayer @Inject constructor(
                 if (requestGeneration != generation) return@setOnCompletionListener
                 if (_state.value.repeatMode == RepeatMode.One) {
                     // 单曲循环：回到开头继续播，状态不落进“已结束”。
-                    runCatching {
+                    // 重启失败时如实落到暂停并暴露错误，不谎报播放中。
+                    val restarted = runCatching {
                         mediaPlayer.seekTo(0)
                         mediaPlayer.start()
                     }
-                    _state.update { it.copy(playing = true, positionMs = 0) }
+                    if (restarted.isSuccess) {
+                        _state.update { it.copy(playing = true, positionMs = 0) }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                playing = false,
+                                positionMs = 0,
+                                error = restarted.exceptionOrNull()?.message
+                                    ?: "Could not resume this audio.",
+                            )
+                        }
+                    }
                 } else {
                     _state.update { state -> state.copy(playing = false, positionMs = state.durationMs) }
                 }
