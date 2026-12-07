@@ -399,9 +399,21 @@ private val ZH: Map<String, String> = mapOf(
     "Source URL (optional)" to "来源链接（可选）",
     "Give the lesson a title." to "给课程起个标题。",
     "Paste an article URL or some text." to "粘贴文章链接或文本。",
-    "Paste a URL or some text. LingQ splits and stores the lesson on your account." to
-        "粘贴链接或文本，LingQ 会拆分并保存到你的账号。",
+    "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account." to
+        "粘贴链接或文本，或导入文件（PDF、EPUB、DOCX、TXT、HTML），LingQ 会拆分并保存到你的账号。",
     "Paste the article or any text you want to read…" to "粘贴文章或想读的文本…",
+    "Import from file" to "从文件导入",
+    "Reading file…" to "正在读取文件…",
+    "characters" to "字符",
+    "Could not read the file." to "无法读取该文件。",
+    "Could not open the file." to "无法打开该文件。",
+    "Unsupported file type. Supported: PDF, EPUB, DOCX, TXT, Markdown, HTML." to
+        "不支持的文件类型。支持 PDF、EPUB、DOCX、TXT、Markdown、HTML。",
+    "No text found in the file. Scanned or image-only files are not supported." to
+        "文件里没有提取到文字。扫描版或纯图片文件暂不支持。",
+    "This PDF is password protected." to "PDF 有密码保护，无法读取。",
+    "Unsupported file encoding. Save the file as UTF-8 and try again." to
+        "不支持的文件编码。请另存为 UTF-8 后重试。",
     "Clean text with AI" to "用 AI 清洗文本",
     "Cancel AI processing" to "取消 AI 处理",
     "Cleaning with AI…" to "正在用 AI 清洗…",
