@@ -263,8 +263,8 @@ class ReaderViewModel @Inject constructor(
     /** 应用内课程音频音量（0f..1f），与系统媒体音量独立。 */
     fun setVolume(volume: Float) = player.setVolume(volume)
 
-    fun stopAudio() {
-        player.stop()
+    /** 离开阅读器只停单词/句子朗读；课程音频交给悬浮播放条与通知继续控制。 */
+    fun stopSpeech() {
         pronouncer.stop()
     }
 
