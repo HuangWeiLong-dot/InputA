@@ -193,15 +193,9 @@ class LessonPlayer @Inject constructor(
         _state.update { it.copy(repeatMode = mode) }
     }
 
-    /** 通知栏循环按钮：关 → 单曲 → 列表 → 关。 */
-    fun cycleRepeatMode() {
-        setRepeatMode(
-            when (_state.value.repeatMode) {
-                RepeatMode.Off -> RepeatMode.One
-                RepeatMode.One -> RepeatMode.All
-                RepeatMode.All -> RepeatMode.Off
-            },
-        )
+    /** 通知栏循环按钮：再次点击同一模式则关闭。 */
+    fun toggleRepeatMode(mode: RepeatMode) {
+        setRepeatMode(if (_state.value.repeatMode == mode) RepeatMode.Off else mode)
     }
 
     /** 应用内音量（0f..1f），持久化到设置，独立于系统媒体音量。 */
