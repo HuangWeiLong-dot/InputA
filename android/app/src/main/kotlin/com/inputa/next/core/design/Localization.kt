@@ -333,6 +333,7 @@ private val ZH: Map<String, String> = mapOf(
 
     // 课程音频播放
     "Lesson audio" to "课程音频",
+    "Playback controls for the lesson audio." to "课程音频的播放控制。",
     "Loading audio…" to "正在加载音频…",
     "Playing" to "播放中",
     "Paused" to "已暂停",

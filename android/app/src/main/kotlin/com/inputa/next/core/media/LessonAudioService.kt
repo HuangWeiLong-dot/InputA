@@ -161,14 +161,16 @@ class LessonAudioService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val language = AppLanguage.fromCode(settings.appLanguage.value)
+        // 对已存在的渠道重复调用只会更新 name/description（importance 等用户设置不变），
+        // 因此不提前返回：语言切换后设置页文案随下次服务启动刷新。
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "Lesson audio",
+                language.translate("Lesson audio"),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Playback controls for the lesson audio."
+                description = language.translate("Playback controls for the lesson audio.")
             },
         )
     }
