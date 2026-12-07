@@ -1598,12 +1598,21 @@ class LingqApi @Inject constructor(
         return if (detail.isNullOrBlank()) hint else "$hint：$detail"
     }
 
+    /**
+     * DRF 的字段级错误：`{"status":["\"2\" is not a valid choice."]}`。
+     * 带上字段名并列出全部出错字段——只取第一条时，修复者无从知道该改哪个字段。
+     */
     private fun describeBodyError(code: Int, body: String): String {
         val detail = runCatching {
             val root = json.parseToJsonElement(body).jsonObject
-            root["detail"]?.jsonPrimitive?.content
-                ?: root.entries.firstOrNull { it.value is JsonArray }
-                    ?.value?.jsonArray?.firstOrNull()?.jsonPrimitive?.content
+            root.entries.mapNotNull { (key, value) ->
+                val message = when (value) {
+                    is JsonArray -> value.firstOrNull()?.let { (it as? JsonPrimitive)?.content }
+                    is JsonPrimitive -> value.content
+                    else -> null
+                }?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (key == "detail" || key == "non_field_errors") message else "$key: $message"
+            }.joinToString("; ").takeIf { it.isNotBlank() }
         }.getOrNull()
         return when {
             code == 401 -> "Your session expired. Sign in again."
