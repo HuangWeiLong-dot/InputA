@@ -787,9 +787,9 @@ class LingqApi @Inject constructor(
             if (level != null) put("level", level)
             if (!collectionTitle.isNullOrBlank()) put("collection_title", collectionTitle)
             put("save", true)
-            // 不发 status：导入接口的 status 是字符串可见性枚举（如 "private"），
-            // 发数字 2 会被服务端 ChoiceField 以 "2" is not a valid choice. 拒绝；交给服务端默认值。
-            put("source", "InputA")
+            // status 和 source 都不发：两者都是服务端 ChoiceField，实测数字 2 和 "InputA"
+            // 都会被 "is not a valid choice." 拒绝；不猜合法枚举值，一律交给服务端默认
+            // （与实测可用的 daxida 客户端一致，它也不发这两个字段）。
         }
         val root = sendJson("api/v3/$language/lessons/import/", "POST", body.toString())
         val response = unwrapSingle(root) ?: return null
