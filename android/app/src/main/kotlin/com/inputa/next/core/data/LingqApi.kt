@@ -787,7 +787,8 @@ class LingqApi @Inject constructor(
             if (level != null) put("level", level)
             if (!collectionTitle.isNullOrBlank()) put("collection_title", collectionTitle)
             put("save", true)
-            put("status", 2)
+            // 不发 status：导入接口的 status 是字符串可见性枚举（如 "private"），
+            // 发数字 2 会被服务端 ChoiceField 以 "2" is not a valid choice. 拒绝；交给服务端默认值。
             put("source", "InputA")
         }
         val root = sendJson("api/v3/$language/lessons/import/", "POST", body.toString())
