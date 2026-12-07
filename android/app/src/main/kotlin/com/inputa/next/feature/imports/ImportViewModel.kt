@@ -1,5 +1,7 @@
 package com.inputa.next.feature.imports
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.AiClient
@@ -9,15 +11,18 @@ import com.inputa.next.core.data.MimoTtsClient
 import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.media.PreviewAudioPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class ImportViewModel @Inject constructor(
@@ -25,9 +30,10 @@ class ImportViewModel @Inject constructor(
     private val session: SessionStore,
     private val ai: AiClient,
     private val tts: MimoTtsClient,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    enum class Phase { Idle, AiRunning, TtsGenerating, Importing }
+    enum class Phase { Idle, ReadingFile, AiRunning, TtsGenerating, Importing }
 
     data class State(
         val title: String = "",
@@ -45,6 +51,8 @@ class ImportViewModel @Inject constructor(
         val imported: LessonSummary? = null,
     ) {
         val loading: Boolean get() = phase == Phase.Importing
+        val idle: Boolean get() = phase == Phase.Idle
+        val fileReading: Boolean get() = phase == Phase.ReadingFile
         val aiLoading: Boolean get() = phase == Phase.AiRunning
         val ttsLoading: Boolean get() = phase == Phase.TtsGenerating
         val ttsReady: Boolean get() = ttsAudioPath != null
@@ -78,6 +86,7 @@ class ImportViewModel @Inject constructor(
         when (_state.value.phase) {
             Phase.AiRunning -> cancelAi()
             Phase.TtsGenerating -> cancelTts()
+            Phase.ReadingFile -> cancelFileRead()
             else -> Unit
         }
         _state.update {
@@ -228,6 +237,60 @@ class ImportViewModel @Inject constructor(
 
     fun stopTtsPlayback() {
         previewPlayer.stop()
+    }
+
+    /** 读取用户选的文件并填入文本框；标题留空时用文件名补上。 */
+    fun importFromFile(uri: Uri) {
+        when (_state.value.phase) {
+            Phase.AiRunning -> cancelAi()
+            Phase.TtsGenerating -> cancelTts()
+            Phase.ReadingFile -> cancelFileRead()
+            else -> Unit
+        }
+        stopTtsPlayback()
+        val opId = ++operationId
+        _state.update { it.copy(phase = Phase.ReadingFile, ttsAudioPath = null, error = null) }
+        activeJob = viewModelScope.launch {
+            try {
+                val extracted = withContext(Dispatchers.IO) {
+                    DocumentTextExtractor.extract(context, uri)
+                }
+                if (opId != operationId) return@launch
+                _state.update {
+                    if (opId == operationId) {
+                        it.copy(
+                            phase = Phase.Idle,
+                            text = extracted.text,
+                            title = it.title.ifBlank { extracted.title },
+                            aiProcessed = false,
+                            error = null,
+                        )
+                    } else {
+                        it
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                if (opId == operationId) {
+                    _state.update {
+                        it.copy(
+                            phase = Phase.Idle,
+                            error = (error as? ImportFileException)?.message ?: "Could not read the file.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun cancelFileRead() {
+        operationId++
+        activeJob?.cancel()
+        activeJob = null
+        _state.update {
+            if (it.phase == Phase.ReadingFile) it.copy(phase = Phase.Idle, error = null) else it
+        }
     }
 
     fun submit() {

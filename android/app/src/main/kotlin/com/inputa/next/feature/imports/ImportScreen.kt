@@ -1,5 +1,7 @@
 package com.inputa.next.feature.imports
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +53,7 @@ import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.feature.settings.SheetToggle
 
-/** 导入课程：URL 或纯文本，走 LingQ 自己的 lessons/import/。 */
+/** 导入课程：URL、纯文本或本地文件，走 LingQ 自己的 lessons/import/。 */
 @Composable
 fun ImportScreen(
     onBack: () -> Unit,
@@ -60,6 +62,10 @@ fun ImportScreen(
     viewModel: ImportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importFromFile)
+    }
 
     LaunchedEffect(state.imported) {
         state.imported?.let {
@@ -101,7 +107,7 @@ fun ImportScreen(
 
         Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
             Text(
-                text = "Paste a URL or some text. LingQ splits and stores the lesson on your account.",
+                text = "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account.",
                 color = LqColors.muted,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
@@ -154,6 +160,23 @@ fun ImportScreen(
             }
             Spacer(Modifier.height(LqSpace.lg))
 
+            SecondaryButton(
+                label = "Import from file",
+                onClick = { filePicker.launch(ImportFileMimeTypes) },
+                icon = LqIcons.FileText,
+                enabled = state.idle,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (state.fileReading) {
+                Spacer(Modifier.height(LqSpace.sm))
+                Text(
+                    "Reading file…",
+                    color = LqColors.blue,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(LqSpace.lg))
+
             if (state.aiLoading) {
                 Text(
                     "Cleaning with AI…",
@@ -177,7 +200,7 @@ fun ImportScreen(
                 },
                 onClick = viewModel::toggleAi,
                 icon = LqIcons.Bot,
-                enabled = !state.loading && !state.ttsLoading,
+                enabled = !state.loading && !state.ttsLoading && !state.fileReading,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(LqSpace.lg))
@@ -214,7 +237,7 @@ fun ImportScreen(
                     },
                     onClick = viewModel::toggleTts,
                     icon = LqIcons.Sparkles,
-                    enabled = !state.loading && !state.aiLoading,
+                    enabled = !state.loading && !state.aiLoading && !state.fileReading,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (state.ttsReady && !state.ttsLoading) {
@@ -269,12 +292,24 @@ fun ImportScreen(
                 label = if (state.loading) "Importing…" else "Import Lesson",
                 onClick = viewModel::submit,
                 loading = state.loading,
-                enabled = !state.loading && !state.aiLoading && !state.ttsLoading,
+                enabled = !state.loading && !state.aiLoading && !state.ttsLoading && !state.fileReading,
             )
             Spacer(Modifier.height(LqSpace.xxxl))
         }
     }
 }
+
+/** 个别文件管理器会把 epub/md 报成 octet-stream，一并放行，最终由扩展名再过滤。 */
+private val ImportFileMimeTypes = arrayOf(
+    "application/pdf",
+    "application/epub+zip",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/plain",
+    "text/markdown",
+    "text/html",
+    "application/zip",
+    "application/octet-stream",
+)
 
 @Composable
 private fun ImportLabel(text: String) {
