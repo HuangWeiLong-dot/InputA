@@ -3,6 +3,7 @@ package com.inputa.next.feature.playlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.PlaylistEntry
+import com.inputa.next.core.data.local.LocalLessonStore
 import com.inputa.next.core.data.local.PlaylistStore
 import com.inputa.next.core.media.LessonPlayer
 import com.inputa.next.core.media.RepeatMode
@@ -16,10 +17,13 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val store: PlaylistStore,
+    private val localLessons: LocalLessonStore,
     private val player: LessonPlayer,
 ) : ViewModel() {
 
     val items: StateFlow<List<PlaylistEntry>> = store.items
+    /** 本机自定义课程（通用课程页的上半区）。 */
+    val customLessons = localLessons.items
     val playerState = player.state
 
     private var advancedFor: Int? = null

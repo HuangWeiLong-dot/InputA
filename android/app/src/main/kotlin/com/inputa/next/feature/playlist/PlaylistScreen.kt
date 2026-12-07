@@ -35,7 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.PlaylistEntry
+import com.inputa.next.core.data.local.LocalLesson
+import com.inputa.next.core.data.local.toLessonSummary
 import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
@@ -45,19 +48,25 @@ import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.RawText
+import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.media.LessonPlayer
 
-/** 本地播放队列 + 应用内播放器。 */
+/** 通用课程页：本机自定义课程（新建/编辑/打开） + 音频播放队列。 */
 @Composable
 fun PlaylistScreen(
     onExplore: () -> Unit,
+    onOpenCustom: (LessonSummary) -> Unit,
+    onEditCustom: (Int) -> Unit,
+    onCreateCustom: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
+    val custom by viewModel.customLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
+    val customSorted = remember(custom) { custom.sortedByDescending { it.updatedAt } }
 
     Column(
         modifier = modifier
@@ -73,13 +82,16 @@ fun PlaylistScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Playlist",
+                    text = "Lessons",
                     color = LqColors.textStrong,
                     fontSize = LqType.headline,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = if (items.isEmpty()) "No lessons queued" else "${items.size} lessons",
+                    text = when {
+                        customSorted.isEmpty() && items.isEmpty() -> "No lessons yet"
+                        else -> "${customSorted.size} custom · ${items.size} queued"
+                    },
                     color = LqColors.muted,
                     fontSize = 12.sp,
                 )
@@ -99,17 +111,6 @@ fun PlaylistScreen(
         }
         Spacer(Modifier.height(LqSpace.md))
 
-        if (items.isEmpty()) {
-            LqEmptyState(
-                title = "Your playlist is empty",
-                message = "Add lessons from a lesson preview. They stay on this device and play from LingQ's audio.",
-                icon = LqIcons.Headphones,
-                actionLabel = "Browse lessons",
-                onAction = onExplore,
-            )
-            return@Column
-        }
-
         LazyColumn(
             contentPadding = PaddingValues(
                 start = LqSpace.xl,
@@ -117,6 +118,34 @@ fun PlaylistScreen(
                 bottom = 120.dp,
             ),
         ) {
+            item(key = "new-custom") {
+                SecondaryButton(
+                    label = "New lesson",
+                    onClick = onCreateCustom,
+                    icon = LqIcons.Plus,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(LqSpace.lg))
+            }
+            items(customSorted, key = { "custom-${it.id}" }) { lesson ->
+                CustomLessonRow(
+                    lesson = lesson,
+                    onOpen = { onOpenCustom(lesson.toLessonSummary()) },
+                    onEdit = { onEditCustom(lesson.id) },
+                )
+                Spacer(Modifier.height(LqSpace.sm))
+            }
+            if (items.isNotEmpty()) {
+                item(key = "queue-header") {
+                    Text(
+                        text = "Playlist",
+                        color = LqColors.muted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = LqSpace.sm),
+                    )
+                }
+            }
             player.entry?.let { entry ->
                 item(key = "now-playing") {
                     NowPlayingCard(
@@ -142,6 +171,17 @@ fun PlaylistScreen(
                     onPlay = { viewModel.play(entry) },
                     onRemove = { viewModel.remove(entry.lessonId) },
                 )
+            }
+            if (items.isEmpty()) {
+                item(key = "queue-empty") {
+                    LqEmptyState(
+                        title = "Your playlist is empty",
+                        message = "Add lessons from a lesson preview. They stay on this device and play from LingQ's audio.",
+                        icon = LqIcons.Headphones,
+                        actionLabel = "Browse lessons",
+                        onAction = onExplore,
+                    )
+                }
             }
         }
     }
@@ -267,6 +307,71 @@ private fun IconButtonSmall(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = LqColors.text, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** 自定义课程行：点行打开阅读，铅笔进编辑器；删除在编辑器里带确认地做。 */
+@Composable
+private fun CustomLessonRow(
+    lesson: LocalLesson,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LqRadius.control))
+            .background(LqColors.surface)
+            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
+            .clickable(onClick = onOpen)
+            .padding(vertical = LqSpace.sm, horizontal = LqSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(LqColors.surfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LqIcons.BookOpen, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(LqSpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            RawText(
+                text = lesson.title,
+                color = LqColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(LqSpace.xs))
+            RawText(
+                text = java.time.Instant.ofEpochMilli(lesson.updatedAt)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                    .toString(),
+                color = LqColors.faint,
+                fontSize = 11.sp,
+            )
+        }
+        Spacer(Modifier.width(LqSpace.sm))
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(LqColors.surfaceHigh)
+                .clickable(onClick = onEdit),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                LqIcons.Edit,
+                contentDescription = "Edit lesson",
+                tint = LqColors.muted,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
