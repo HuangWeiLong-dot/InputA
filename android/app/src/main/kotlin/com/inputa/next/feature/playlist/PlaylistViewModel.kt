@@ -3,6 +3,8 @@ package com.inputa.next.feature.playlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.PlaylistEntry
+import com.inputa.next.core.data.local.ImportHistoryStore
+import com.inputa.next.core.data.local.LocalLessonStore
 import com.inputa.next.core.data.local.PlaylistStore
 import com.inputa.next.core.media.LessonPlayer
 import com.inputa.next.core.media.RepeatMode
@@ -16,10 +18,19 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val store: PlaylistStore,
+    private val localLessons: LocalLessonStore,
+    private val importHistory: ImportHistoryStore,
     private val player: LessonPlayer,
 ) : ViewModel() {
 
     val items: StateFlow<List<PlaylistEntry>> = store.items
+    /** 本机自定义课程（通用课程页的上半区）。 */
+    val customLessons = localLessons.items
+    /** 导入历史（课程页的中段），点行走 LingQ 课程预览。 */
+    val importedLessons = importHistory.items
+
+    /** 移除导入记录（不动 LingQ 服务端课程）。 */
+    fun removeImported(lessonId: Int) = importHistory.remove(lessonId)
     val playerState = player.state
 
     private var advancedFor: Int? = null

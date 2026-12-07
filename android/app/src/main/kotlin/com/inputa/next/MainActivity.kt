@@ -33,6 +33,7 @@ import com.inputa.next.core.data.CurrentCourse
 import com.inputa.next.core.data.CurrentLesson
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.local.ImportHistoryStore
 import com.inputa.next.core.data.local.LastLessonStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.design.AppLanguage
@@ -53,6 +54,9 @@ import com.inputa.next.feature.imports.ImportScreen
 import com.inputa.next.feature.imports.ImportViewModel
 import com.inputa.next.feature.languages.LanguagePickerScreen
 import com.inputa.next.feature.lesson.LessonPreviewScreen
+import com.inputa.next.feature.lessons.LessonEditorScreen
+import com.inputa.next.feature.player.FloatingPlayerBar
+import com.inputa.next.feature.player.FloatingPlayerViewModel
 import com.inputa.next.feature.playlist.PlaylistScreen
 import com.inputa.next.feature.reader.ReaderScreen
 import com.inputa.next.feature.review.ReviewScreen
@@ -77,6 +81,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var lastLessonStore: LastLessonStore
+
+    @Inject
+    lateinit var importHistory: ImportHistoryStore
 
     @Inject
     lateinit var settingsStore: SettingsStore
@@ -160,6 +167,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             },
+                            onOpenCustomLesson = { lesson ->
+                                // 本机自定义课程：直接进阅读器，不经过 LingQ 课程预览。
+                                currentLesson.select(lesson)
+                                screen = Screen.Reader
+                            },
+                            onImportRecorded = importHistory::add,
                             onSignedOut = {
                                 currentLesson.clear()
                                 currentCourse.clear()
@@ -190,6 +203,8 @@ private sealed interface Screen {
     data object Method : Screen
     data object Help : Screen
     data object Saved : Screen
+    /** 自定义课程编辑器；editingLessonId 为 null 表示新建。 */
+    data object LessonEditor : Screen
 }
 
 @Composable
@@ -199,13 +214,25 @@ private fun Shell(
     onTab: (NextTab) -> Unit,
     onScreen: (Screen) -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
+    onOpenCustomLesson: (LessonSummary) -> Unit,
+    onImportRecorded: (LessonSummary) -> Unit,
     onSignedOut: () -> Unit,
 ) {
     var chatReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var languagesReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var reviewReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var importReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
+    var editingLessonId by remember { mutableStateOf<Int?>(null) }
+    // 阅读器返回目标：LingQ 课回预览，本机自定义课回课程页。
+    var readerReturn by remember { mutableStateOf<Screen>(Screen.Lesson) }
     val importViewModel: ImportViewModel = hiltViewModel()
+    val floatingPlayer: FloatingPlayerViewModel = hiltViewModel()
+    val floatingState by floatingPlayer.state.collectAsStateWithLifecycle()
+
+    fun openLingqLesson(lesson: LessonSummary) {
+        readerReturn = Screen.Lesson
+        onOpenLesson(lesson)
+    }
 
     fun openImport(returnTo: Screen) {
         importViewModel.consumeImported()
@@ -216,7 +243,7 @@ private fun Shell(
     BackHandler(enabled = screen != Screen.Tab) {
         onScreen(
             when (screen) {
-                Screen.Reader -> Screen.Lesson
+                Screen.Reader -> readerReturn
                 Screen.Chat -> chatReturn
                 Screen.Languages -> languagesReturn
                 Screen.Review -> reviewReturn
@@ -249,7 +276,7 @@ private fun Shell(
             Screen.Tab -> Box(modifier = Modifier.fillMaxSize()) {
                 when (tab) {
                     NextTab.Home -> HomeScreen(
-                        onOpenLesson = onOpenLesson,
+                        onOpenLesson = ::openLingqLesson,
                         onOpenStats = { onScreen(Screen.Stats) },
                         onOpenSettings = { onScreen(Screen.Settings) },
                         onExplore = { onTab(NextTab.Explore) },
@@ -261,8 +288,23 @@ private fun Shell(
                         onOpenSaved = { onScreen(Screen.Saved) },
                     )
 
-                    NextTab.Explore -> ExploreScreen(onOpenLesson = onOpenLesson)
-                    NextTab.Playlist -> PlaylistScreen(onExplore = { onTab(NextTab.Explore) })
+                    NextTab.Explore -> ExploreScreen(onOpenLesson = ::openLingqLesson)
+                    NextTab.Playlist -> PlaylistScreen(
+                        onExplore = { onTab(NextTab.Explore) },
+                        onOpenLesson = ::openLingqLesson,
+                        onOpenCustom = { lesson ->
+                            readerReturn = Screen.Tab
+                            onOpenCustomLesson(lesson)
+                        },
+                        onEditCustom = { id ->
+                            editingLessonId = id
+                            onScreen(Screen.LessonEditor)
+                        },
+                        onCreateCustom = {
+                            editingLessonId = null
+                            onScreen(Screen.LessonEditor)
+                        },
+                    )
                     NextTab.Vocabulary -> VocabularyScreen(
                         onOpenReview = {
                             reviewReturn = Screen.Tab
@@ -287,7 +329,7 @@ private fun Shell(
 
             Screen.Course -> CourseScreen(
                 onBack = { onScreen(Screen.Tab) },
-                onOpenLesson = onOpenLesson,
+                onOpenLesson = ::openLingqLesson,
             )
 
             Screen.Reader -> ReaderScreen(
@@ -309,15 +351,25 @@ private fun Shell(
 
             Screen.Saved -> SavedScreen(
                 onBack = { onScreen(Screen.Tab) },
-                onOpenLesson = onOpenLesson,
+                onOpenLesson = ::openLingqLesson,
             )
 
             Screen.Languages -> LanguagePickerScreen(onBack = { onScreen(languagesReturn) })
 
             Screen.Import -> ImportScreen(
                 onBack = { onScreen(importReturn) },
-                onImported = onOpenLesson,
+                onImported = { lesson ->
+                    openLingqLesson(lesson)
+                    // 记入导入历史，课程页的 Imported 区才有入口。
+                    onImportRecorded(lesson)
+                },
                 viewModel = importViewModel,
+            )
+
+            Screen.LessonEditor -> LessonEditorScreen(
+                lessonId = editingLessonId,
+                onBack = { onScreen(Screen.Tab) },
+                onDone = { onScreen(Screen.Tab) },
             )
 
             Screen.Chat -> ChatScreen(onBack = { onScreen(chatReturn) })
@@ -352,6 +404,22 @@ private fun Shell(
                 onCreate = { openImport(Screen.Tab) },
                 createContentDescription = LocalAppLanguage.current.translate("Import Lesson"),
                 backdrop = blurredLayer,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        // 悬浮播放条：退出课程不再停播，其余页面靠它继续控制（阅读器内已有控件）；
+        // 底部有固定按钮的页面（Start Lesson、Import Lesson）抬到按钮上方避免遮挡。
+        if (screen != Screen.Reader && floatingState.entry != null) {
+            FloatingPlayerBar(
+                state = floatingState,
+                bottomGap = when (screen) {
+                    Screen.Tab -> 104.dp
+                    Screen.Lesson, Screen.Import -> 96.dp
+                    else -> 16.dp
+                },
+                onToggle = floatingPlayer::toggle,
+                onStop = floatingPlayer::stop,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
