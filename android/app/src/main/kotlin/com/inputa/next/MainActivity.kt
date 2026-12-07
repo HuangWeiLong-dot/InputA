@@ -53,6 +53,8 @@ import com.inputa.next.feature.imports.ImportScreen
 import com.inputa.next.feature.imports.ImportViewModel
 import com.inputa.next.feature.languages.LanguagePickerScreen
 import com.inputa.next.feature.lesson.LessonPreviewScreen
+import com.inputa.next.feature.player.FloatingPlayerBar
+import com.inputa.next.feature.player.FloatingPlayerViewModel
 import com.inputa.next.feature.playlist.PlaylistScreen
 import com.inputa.next.feature.reader.ReaderScreen
 import com.inputa.next.feature.review.ReviewScreen
@@ -206,6 +208,8 @@ private fun Shell(
     var reviewReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var importReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     val importViewModel: ImportViewModel = hiltViewModel()
+    val floatingPlayer: FloatingPlayerViewModel = hiltViewModel()
+    val floatingState by floatingPlayer.state.collectAsStateWithLifecycle()
 
     fun openImport(returnTo: Screen) {
         importViewModel.consumeImported()
@@ -352,6 +356,22 @@ private fun Shell(
                 onCreate = { openImport(Screen.Tab) },
                 createContentDescription = LocalAppLanguage.current.translate("Import Lesson"),
                 backdrop = blurredLayer,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        // 悬浮播放条：退出课程不再停播，其余页面靠它继续控制（阅读器内已有控件）；
+        // 底部有固定按钮的页面（Start Lesson、Import Lesson）抬到按钮上方避免遮挡。
+        if (screen != Screen.Reader && floatingState.entry != null) {
+            FloatingPlayerBar(
+                state = floatingState,
+                bottomGap = when (screen) {
+                    Screen.Tab -> 104.dp
+                    Screen.Lesson, Screen.Import -> 96.dp
+                    else -> 16.dp
+                },
+                onToggle = floatingPlayer::toggle,
+                onStop = floatingPlayer::stop,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
