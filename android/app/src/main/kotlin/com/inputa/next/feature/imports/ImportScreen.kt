@@ -1,5 +1,7 @@
 package com.inputa.next.feature.imports
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,22 +39,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.lessonLevelLabel
+import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
+import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.SecondaryButton
+import com.inputa.next.core.design.translate
 import com.inputa.next.feature.settings.SheetToggle
 
-/** 导入课程：URL 或纯文本，走 LingQ 自己的 lessons/import/。 */
+/** 导入课程：URL、纯文本或本地文件，走 LingQ 自己的 lessons/import/。 */
 @Composable
 fun ImportScreen(
     onBack: () -> Unit,
@@ -60,6 +67,10 @@ fun ImportScreen(
     viewModel: ImportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importFromFile)
+    }
 
     LaunchedEffect(state.imported) {
         state.imported?.let {
@@ -101,7 +112,7 @@ fun ImportScreen(
 
         Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
             Text(
-                text = "Paste a URL or some text. LingQ splits and stores the lesson on your account.",
+                text = "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account.",
                 color = LqColors.muted,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
@@ -154,6 +165,47 @@ fun ImportScreen(
             }
             Spacer(Modifier.height(LqSpace.lg))
 
+            if (state.fileLoaded) {
+                FileLoadedChip(
+                    name = state.fileName.orEmpty(),
+                    characters = state.fileText?.length ?: 0,
+                    onClear = viewModel::clearFile,
+                )
+                Spacer(Modifier.height(LqSpace.lg))
+            }
+
+            SecondaryButton(
+                label = "Import from file",
+                onClick = { filePicker.launch(ImportFileMimeTypes) },
+                icon = LqIcons.FileText,
+                enabled = state.idle,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (state.fileReading) {
+                Spacer(Modifier.height(LqSpace.sm))
+                Text(
+                    "Reading file…",
+                    color = LqColors.blue,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(LqSpace.sm))
+                if (state.fileProgress < 0f) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = LqColors.blue,
+                        trackColor = LqColors.surfaceHigh,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { state.fileProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = LqColors.blue,
+                        trackColor = LqColors.surfaceHigh,
+                    )
+                }
+            }
+            Spacer(Modifier.height(LqSpace.lg))
+
             if (state.aiLoading) {
                 Text(
                     "Cleaning with AI…",
@@ -177,7 +229,7 @@ fun ImportScreen(
                 },
                 onClick = viewModel::toggleAi,
                 icon = LqIcons.Bot,
-                enabled = !state.loading && !state.ttsLoading,
+                enabled = !state.loading && !state.ttsLoading && !state.fileReading,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(LqSpace.lg))
@@ -214,7 +266,7 @@ fun ImportScreen(
                     },
                     onClick = viewModel::toggleTts,
                     icon = LqIcons.Sparkles,
-                    enabled = !state.loading && !state.aiLoading,
+                    enabled = !state.loading && !state.aiLoading && !state.fileReading,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (state.ttsReady && !state.ttsLoading) {
@@ -269,9 +321,74 @@ fun ImportScreen(
                 label = if (state.loading) "Importing…" else "Import Lesson",
                 onClick = viewModel::submit,
                 loading = state.loading,
-                enabled = !state.loading && !state.aiLoading && !state.ttsLoading,
+                enabled = !state.loading && !state.aiLoading && !state.ttsLoading && !state.fileReading,
             )
             Spacer(Modifier.height(LqSpace.xxxl))
+        }
+    }
+}
+
+/** 个别文件管理器会把 epub/md 报成 octet-stream，一并放行，最终由扩展名再过滤。 */
+private val ImportFileMimeTypes = arrayOf(
+    "application/pdf",
+    "application/epub+zip",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/plain",
+    "text/markdown",
+    "text/html",
+    "application/zip",
+    "application/octet-stream",
+)
+
+/** 已导入文件的凭据条：只展示文件名与字数，正文留在 fileText、不进粘贴区。 */
+@Composable
+private fun FileLoadedChip(name: String, characters: Int, onClear: () -> Unit) {
+    val shape = RoundedCornerShape(LqRadius.control)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(LqColors.surface)
+            .border(1.dp, LqColors.border, shape)
+            .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            LqIcons.FileText,
+            contentDescription = null,
+            tint = LqColors.blue,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(LqSpace.sm))
+        RawText(
+            text = name,
+            color = LqColors.text,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(LqSpace.sm))
+        Text(
+            text = "%,d %s".format(characters, LocalAppLanguage.current.translate("characters")),
+            color = LqColors.faint,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.width(LqSpace.sm))
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(LqColors.surfaceHigh)
+                .clickable(onClick = onClear),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                LqIcons.X,
+                contentDescription = LocalAppLanguage.current.translate("Clear"),
+                tint = LqColors.muted,
+                modifier = Modifier.size(12.dp),
+            )
         }
     }
 }
