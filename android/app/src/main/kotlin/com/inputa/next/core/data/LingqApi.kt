@@ -1639,11 +1639,13 @@ class LingqApi @Inject constructor(
         }
     }
 
-    private fun invalidChoiceFields(message: String?): List<String> =
-        VALID_CHOICE_FIELD.findAll(message ?: return emptyList())
+    private fun invalidChoiceFields(message: String?): List<String> {
+        if (message == null) return emptyList()
+        return VALID_CHOICE_FIELD.findAll(message)
             .map { it.groupValues[1] }
             .distinct()
             .toList()
+    }
 
     private companion object {
         const val BASE_URL = "https://www.lingq.com/"
