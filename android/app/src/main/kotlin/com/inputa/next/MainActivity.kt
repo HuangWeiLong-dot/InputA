@@ -33,6 +33,7 @@ import com.inputa.next.core.data.CurrentCourse
 import com.inputa.next.core.data.CurrentLesson
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.local.ImportHistoryStore
 import com.inputa.next.core.data.local.LastLessonStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.design.AppLanguage
@@ -78,6 +79,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var lastLessonStore: LastLessonStore
+
+    @Inject
+    lateinit var importHistory: ImportHistoryStore
 
     @Inject
     lateinit var settingsStore: SettingsStore
@@ -166,6 +170,7 @@ class MainActivity : ComponentActivity() {
                                 currentLesson.select(lesson)
                                 screen = Screen.Reader
                             },
+                            onImportRecorded = importHistory::add,
                             onSignedOut = {
                                 currentLesson.clear()
                                 currentCourse.clear()
@@ -208,6 +213,7 @@ private fun Shell(
     onScreen: (Screen) -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
     onOpenCustomLesson: (LessonSummary) -> Unit,
+    onImportRecorded: (LessonSummary) -> Unit,
     onSignedOut: () -> Unit,
 ) {
     var chatReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
@@ -281,6 +287,7 @@ private fun Shell(
                     NextTab.Explore -> ExploreScreen(onOpenLesson = ::openLingqLesson)
                     NextTab.Playlist -> PlaylistScreen(
                         onExplore = { onTab(NextTab.Explore) },
+                        onOpenLesson = ::openLingqLesson,
                         onOpenCustom = { lesson ->
                             readerReturn = Screen.Tab
                             onOpenCustomLesson(lesson)
@@ -347,7 +354,11 @@ private fun Shell(
 
             Screen.Import -> ImportScreen(
                 onBack = { onScreen(importReturn) },
-                onImported = ::openLingqLesson,
+                onImported = { lesson ->
+                    openLingqLesson(lesson)
+                    // 记入导入历史，课程页的 Imported 区才有入口。
+                    onImportRecorded(lesson)
+                },
                 viewModel = importViewModel,
             )
 

@@ -37,6 +37,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.PlaylistEntry
+import com.inputa.next.core.data.local.ImportedLesson
 import com.inputa.next.core.data.local.LocalLesson
 import com.inputa.next.core.data.local.toLessonSummary
 import com.inputa.next.core.design.DurationLabel
@@ -53,10 +54,11 @@ import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.media.LessonPlayer
 
-/** 通用课程页：本机自定义课程（新建/编辑/打开） + 音频播放队列。 */
+/** 通用课程页：本机自定义课程 + 导入历史 + 音频播放队列。 */
 @Composable
 fun PlaylistScreen(
     onExplore: () -> Unit,
+    onOpenLesson: (LessonSummary) -> Unit,
     onOpenCustom: (LessonSummary) -> Unit,
     onEditCustom: (Int) -> Unit,
     onCreateCustom: () -> Unit,
@@ -65,8 +67,10 @@ fun PlaylistScreen(
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     val custom by viewModel.customLessons.collectAsStateWithLifecycle()
+    val imported by viewModel.importedLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
     val customSorted = remember(custom) { custom.sortedByDescending { it.updatedAt } }
+    val importedSorted = remember(imported) { imported.sortedByDescending { it.importedAt } }
 
     Column(
         modifier = modifier
@@ -132,6 +136,24 @@ fun PlaylistScreen(
                     lesson = lesson,
                     onOpen = { onOpenCustom(lesson.toLessonSummary()) },
                     onEdit = { onEditCustom(lesson.id) },
+                )
+                Spacer(Modifier.height(LqSpace.sm))
+            }
+            if (importedSorted.isNotEmpty()) {
+                item(key = "imported-header") {
+                    Text(
+                        text = "Imported",
+                        color = LqColors.muted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = LqSpace.sm),
+                    )
+                }
+            }
+            items(importedSorted, key = { "imported-${it.lessonId}" }) { entry ->
+                ImportedLessonRow(
+                    entry = entry,
+                    onOpen = { onOpenLesson(entry.toLessonSummary()) },
                 )
                 Spacer(Modifier.height(LqSpace.sm))
             }
@@ -348,10 +370,7 @@ private fun CustomLessonRow(
             )
             Spacer(Modifier.height(LqSpace.xs))
             RawText(
-                text = java.time.Instant.ofEpochMilli(lesson.updatedAt)
-                    .atZone(java.time.ZoneId.systemDefault())
-                    .toLocalDate()
-                    .toString(),
+                text = formatDay(lesson.updatedAt),
                 color = LqColors.faint,
                 fontSize = 11.sp,
             )
@@ -374,6 +393,67 @@ private fun CustomLessonRow(
         }
     }
 }
+
+/** 已导入课程行：数据在 LingQ，点击走课程预览（与资料库同一路径）。 */
+@Composable
+private fun ImportedLessonRow(
+    entry: ImportedLesson,
+    onOpen: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LqRadius.control))
+            .background(LqColors.surface)
+            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
+            .clickable(onClick = onOpen)
+            .padding(vertical = LqSpace.sm, horizontal = LqSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(LqColors.surfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LqIcons.Globe, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(LqSpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            RawText(
+                text = entry.title,
+                color = LqColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!entry.collectionTitle.isNullOrBlank()) {
+                Spacer(Modifier.height(LqSpace.xs))
+                RawText(
+                    text = entry.collectionTitle,
+                    color = LqColors.faint,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(LqSpace.xs))
+            RawText(
+                text = formatDay(entry.importedAt),
+                color = LqColors.faint,
+                fontSize = 11.sp,
+            )
+        }
+    }
+}
+
+private fun formatDay(millis: Long): String =
+    java.time.Instant.ofEpochMilli(millis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalDate()
+        .toString()
 
 @Composable
 private fun PlaylistRow(

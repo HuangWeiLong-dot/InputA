@@ -435,6 +435,7 @@ private val ZH: Map<String, String> = mapOf(
     "Clear" to "清空",
     "Browse lessons" to "浏览课程",
     "Lessons" to "课程",
+    "Imported" to "已导入",
     "No lessons yet" to "还没有课程",
     "New lesson" to "新建课程",
     "Edit lesson" to "编辑课程",
