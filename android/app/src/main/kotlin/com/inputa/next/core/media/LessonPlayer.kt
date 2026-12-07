@@ -53,7 +53,13 @@ class LessonPlayer @Inject constructor(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val _state = MutableStateFlow(State(volume = settings.lessonVolume.value))
+    private val _state = MutableStateFlow(
+        State(
+            repeatMode = RepeatMode.entries.firstOrNull { it.name == settings.lessonRepeat.value }
+                ?: RepeatMode.All,
+            volume = settings.lessonVolume.value,
+        ),
+    )
     val state = _state.asStateFlow()
 
     private var player: MediaPlayer? = null
@@ -183,6 +189,7 @@ class LessonPlayer @Inject constructor(
     }
 
     fun setRepeatMode(mode: RepeatMode) {
+        settings.setLessonRepeat(mode.name)
         _state.update { it.copy(repeatMode = mode) }
     }
 

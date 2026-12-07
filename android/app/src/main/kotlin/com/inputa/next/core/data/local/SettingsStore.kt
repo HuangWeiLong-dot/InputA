@@ -142,6 +142,15 @@ class SettingsStore @Inject constructor(
         _lessonVolume.value = clamped
     }
 
+    /** 课程音频循环模式（RepeatMode 名称：Off / One / All），与音量一样跨进程保留。 */
+    private val _lessonRepeat = MutableStateFlow(prefs.getString(KEY_LESSON_REPEAT, "All") ?: "All")
+    val lessonRepeat = _lessonRepeat.asStateFlow()
+
+    fun setLessonRepeat(mode: String) {
+        prefs.edit().putString(KEY_LESSON_REPEAT, mode).apply()
+        _lessonRepeat.value = mode
+    }
+
     // 每日阅读提醒
     private val _reminderEnabled = MutableStateFlow(prefs.getBoolean(KEY_REMINDER, false))
     val reminderEnabled = _reminderEnabled.asStateFlow()
@@ -248,6 +257,7 @@ class SettingsStore @Inject constructor(
         const val KEY_AUTO_TRANSLATE = "word_auto_translate"
         const val KEY_READER_MODE = "reader_mode"
         const val KEY_LESSON_VOLUME = "lesson_volume"
+        const val KEY_LESSON_REPEAT = "lesson_repeat"
         const val KEY_REMINDER = "reminder_enabled"
         const val KEY_REMINDER_HOUR = "reminder_hour"
         const val KEY_REMINDER_MINUTE = "reminder_minute"
