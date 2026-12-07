@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.sp
 enum class NextTab(val label: String, val icon: ImageVector) {
     Home("Home", LqIcons.Home),
     Explore("Explore", LqIcons.Search),
-    Playlist("Playlist", LqIcons.MusicNote),
+    Playlist("Lessons", LqIcons.BookOpen),
     Vocabulary("Vocabulary", LqIcons.LingqBubble),
 }
 

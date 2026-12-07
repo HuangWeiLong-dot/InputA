@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Slider
@@ -216,7 +217,7 @@ fun ReaderScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { viewModel.stopAudio() }
+        onDispose { viewModel.stopSpeech() }
     }
 
     val scrollProgress by remember {
@@ -385,6 +386,8 @@ fun ReaderScreen(
                 }
                 ReaderMediaBar(
                     playing = audioPlaying,
+                    loading = audioActive && playerState.preparing,
+                    audioAvailable = state.lesson?.audioUrl != null,
                     mode = state.mode,
                     lingqCount = lessonLingqCount,
                     onPlay = {
@@ -1503,6 +1506,9 @@ private fun ReaderAudioProgress(
 @Composable
 private fun ReaderMediaBar(
     playing: Boolean,
+    loading: Boolean,
+    /** 没有音频的课程（本机自定义课程、无音频的 LingQ 课）禁用播放键，避免点了只报错。 */
+    audioAvailable: Boolean,
     mode: ReaderMode,
     lingqCount: Int,
     onPlay: () -> Unit,
@@ -1533,15 +1539,23 @@ private fun ReaderMediaBar(
                 .clip(CircleShape)
                 .background(Color(0xFF101014).copy(alpha = 0.42f))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                .clickable(onClick = onPlay),
+                .clickable(enabled = audioAvailable, onClick = onPlay),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                contentDescription = if (playing) "Pause" else "Play",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp),
-            )
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                    contentDescription = if (playing) "Pause" else "Play",
+                    tint = if (audioAvailable) Color.White else Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
 
         Row(
