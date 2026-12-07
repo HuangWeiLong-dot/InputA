@@ -216,7 +216,7 @@ fun ReaderScreen(
     }
 
     DisposableEffect(Unit) {
-        onDispose { viewModel.stopAudio() }
+        onDispose { viewModel.stopSpeech() }
     }
 
     val scrollProgress by remember {
