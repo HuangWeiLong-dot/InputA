@@ -1,6 +1,13 @@
 package com.inputa.next.feature.lesson
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +33,7 @@ import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +62,7 @@ import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.translate
+import kotlin.math.roundToInt
 
 /** 课程预览：封面、标题、词数统计、Start Lesson。 */
 @Composable
@@ -180,6 +189,7 @@ fun LessonPreviewScreen(
                         label = "Total Words",
                         value = detail?.totalWords,
                         dot = LqColors.textStrong,
+                        loading = state.loading,
                         modifier = Modifier.weight(1f),
                     )
                     StatDivider()
@@ -187,6 +197,7 @@ fun LessonPreviewScreen(
                         label = "Unique Words",
                         value = detail?.uniqueWords,
                         dot = LqColors.yellow,
+                        loading = state.loading,
                         modifier = Modifier.weight(1f),
                     )
                     StatDivider()
@@ -194,6 +205,7 @@ fun LessonPreviewScreen(
                         label = "New Words",
                         value = detail?.newWords ?: lesson?.newWordsCount,
                         dot = LqColors.blue,
+                        loading = state.loading,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -452,22 +464,65 @@ private fun WordStat(
     label: String,
     value: Int?,
     dot: Color,
+    loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LqDot(dot, 5.dp)
             Spacer(Modifier.width(4.dp))
-            Text(
-                text = value?.toString() ?: "—",
-                color = LqColors.textStrong,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            when {
+                // 加载中：呼吸的骨架条，替代生硬的 "—"。
+                loading -> CountPulse()
+                value == null -> Text(
+                    text = "—",
+                    color = LqColors.textStrong,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                else -> {
+                    // 数字滚动：每次拿到新值都从0缓动到实际值。
+                    val animated = remember { Animatable(0f) }
+                    LaunchedEffect(value) {
+                        animated.animateTo(
+                            targetValue = value.toFloat(),
+                            animationSpec = tween(durationMillis = 700, easing = EaseOutCubic),
+                        )
+                    }
+                    Text(
+                        text = animated.value.roundToInt().toString(),
+                        color = LqColors.textStrong,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(2.dp))
         Text(label, color = LqColors.muted, fontSize = 11.sp)
     }
+}
+
+/** 加载占位：短骨架条按透明度呼吸，真实数字到达后滚动进场。 */
+@Composable
+private fun CountPulse() {
+    val transition = rememberInfiniteTransition(label = "count-pulse")
+    val alpha = transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "count-pulse-alpha",
+    ).value
+    Box(
+        modifier = Modifier
+            .width(36.dp)
+            .height(18.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(LqColors.textStrong.copy(alpha = alpha)),
+    )
 }
 
 @Composable
