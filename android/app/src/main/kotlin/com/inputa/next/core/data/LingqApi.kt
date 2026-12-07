@@ -1342,7 +1342,8 @@ class LingqApi @Inject constructor(
             code in 0xAC00..0xD7AF
     }
 
-    private fun splitIntoSentences(text: String, language: String): List<ReaderSentence> {
+    /** 本地切句（服务端句子接口不可用时的兜底，也是本机自定义课程的唯一管线）：空行分段、中英句末标点切句。 */
+    fun splitIntoSentences(text: String, language: String): List<ReaderSentence> {
         if (text.isBlank()) return emptyList()
         val result = ArrayList<ReaderSentence>()
         var index = 0

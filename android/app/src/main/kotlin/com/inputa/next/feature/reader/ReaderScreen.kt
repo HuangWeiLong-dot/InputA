@@ -385,6 +385,7 @@ fun ReaderScreen(
                 }
                 ReaderMediaBar(
                     playing = audioPlaying,
+                    audioAvailable = state.lesson?.audioUrl != null,
                     mode = state.mode,
                     lingqCount = lessonLingqCount,
                     onPlay = {
@@ -1503,6 +1504,8 @@ private fun ReaderAudioProgress(
 @Composable
 private fun ReaderMediaBar(
     playing: Boolean,
+    /** 没有音频的课程（本机自定义课程、无音频的 LingQ 课）禁用播放键，避免点了只报错。 */
+    audioAvailable: Boolean,
     mode: ReaderMode,
     lingqCount: Int,
     onPlay: () -> Unit,
@@ -1533,13 +1536,13 @@ private fun ReaderMediaBar(
                 .clip(CircleShape)
                 .background(Color(0xFF101014).copy(alpha = 0.42f))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                .clickable(onClick = onPlay),
+                .clickable(enabled = audioAvailable, onClick = onPlay),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
                 contentDescription = if (playing) "Pause" else "Play",
-                tint = Color.White,
+                tint = if (audioAvailable) Color.White else Color.White.copy(alpha = 0.35f),
                 modifier = Modifier.size(20.dp),
             )
         }

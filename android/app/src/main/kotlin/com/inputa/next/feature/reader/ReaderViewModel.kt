@@ -14,6 +14,7 @@ import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.WordMeanings
 import com.inputa.next.core.data.WordTranslator
 import com.inputa.next.core.data.local.AiWordCacheStore
+import com.inputa.next.core.data.local.LocalLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.toPlaylistEntry
@@ -67,6 +68,7 @@ class ReaderViewModel @Inject constructor(
     private val current: CurrentLesson,
     private val settings: SettingsStore,
     private val localWords: LocalWordStore,
+    private val localLessons: LocalLessonStore,
     private val textCache: LessonTextCache,
     private val player: LessonPlayer,
     private val pronouncer: WordPronouncer,
@@ -167,6 +169,10 @@ class ReaderViewModel @Inject constructor(
     }
 
     private suspend fun loadFor(lesson: LessonSummary) {
+        if (lesson.id < 0) {
+            loadLocalLesson(lesson)
+            return
+        }
         val result = runCatching { api.sentences(language, lesson.id) }
         // 服务端 sentence.index 不保证等于列表位置，统一改成 0..n-1，
         // 否则点词时按 index 取句子会取到下一句，弹窗词和点击词就对不上。
@@ -197,6 +203,31 @@ class ReaderViewModel @Inject constructor(
                     sentences = sentences,
                     error = result.exceptionOrNull()?.message,
                     // 熟练度/词状态全部来自本机记录，不再读 LingQ 词库。
+                    wordStates = storedWordStates(),
+                )
+            }
+        }
+    }
+
+    /** 本机自定义课程：不走网络，直接复用本地切句 + 词典分词管线（id 为负数段）。 */
+    private suspend fun loadLocalLesson(lesson: LessonSummary) {
+        val local = localLessons.get(lesson.id)
+        if (local == null) {
+            _state.update {
+                if (it.lesson?.id == lesson.id) it.copy(loading = false, error = "Lesson not found.") else it
+            }
+            return
+        }
+        val sentences = api.splitIntoSentences(local.text, language)
+        textCache.put(language, lesson.id, local.text)
+        _state.update { state ->
+            if (state.lesson?.id != lesson.id) {
+                state
+            } else {
+                state.copy(
+                    loading = false,
+                    sentences = sentences,
+                    error = null,
                     wordStates = storedWordStates(),
                 )
             }
