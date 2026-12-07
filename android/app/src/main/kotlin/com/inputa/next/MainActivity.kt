@@ -360,11 +360,16 @@ private fun Shell(
             )
         }
 
-        // 悬浮播放条：退出课程不再停播，其余页面靠它继续控制（阅读器内已有控件）。
+        // 悬浮播放条：退出课程不再停播，其余页面靠它继续控制（阅读器内已有控件）；
+        // 底部有固定按钮的页面（Start Lesson、Import Lesson）抬到按钮上方避免遮挡。
         if (screen != Screen.Reader && floatingState.entry != null) {
             FloatingPlayerBar(
                 state = floatingState,
-                aboveBottomBar = screen == Screen.Tab,
+                bottomGap = when (screen) {
+                    Screen.Tab -> 104.dp
+                    Screen.Lesson, Screen.Import -> 96.dp
+                    else -> 16.dp
+                },
                 onToggle = floatingPlayer::toggle,
                 onStop = floatingPlayer::stop,
                 modifier = Modifier.align(Alignment.BottomCenter),

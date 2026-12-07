@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inputa.next.core.design.LqColors
@@ -36,12 +38,13 @@ import com.inputa.next.core.media.LessonPlayer
 /**
  * 应用内悬浮播放条：退出课程后继续显示当前课程音频的状态，
  * 提供播放/暂停与停止控制；阅读器内已有自己的控件，此处不显示。
- * 吸在底栏上方（[aboveBottomBar]），没有底栏的页面贴近系统导航区。
+ * [bottomGap] 由 Shell 按页面底部结构给出：底栏上方104dp、
+ * 有固定按钮的页面（Start Lesson 等）96dp、其余16dp。
  */
 @Composable
 fun FloatingPlayerBar(
     state: LessonPlayer.State,
-    aboveBottomBar: Boolean,
+    bottomGap: Dp,
     onToggle: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -53,7 +56,7 @@ fun FloatingPlayerBar(
         modifier = modifier
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)
-            .padding(bottom = if (aboveBottomBar) 104.dp else 16.dp)
+            .padding(bottom = bottomGap)
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .clip(shape)
@@ -72,16 +75,24 @@ fun FloatingPlayerBar(
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(LqColors.blueStrong)
-                    // 加载中（preparing）禁用：toggle 对 preparing 本来也是空操作。
+                    // 加载中（preparing）禁用并转圈：toggle 对 preparing 本来也是空操作。
                     .clickable(enabled = !state.preparing, onClick = onToggle),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                    contentDescription = language.translate(if (playing) "Pause" else "Play"),
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
-                )
+                if (state.preparing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                        contentDescription = language.translate(if (playing) "Pause" else "Play"),
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
             Spacer(Modifier.size(12.dp))
             RawText(

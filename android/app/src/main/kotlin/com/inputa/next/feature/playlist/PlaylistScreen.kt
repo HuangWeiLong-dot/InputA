@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
@@ -122,6 +123,7 @@ fun PlaylistScreen(
                     NowPlayingCard(
                         entry = entry,
                         playing = player.playing,
+                        loading = player.preparing,
                         positionMs = player.positionMs,
                         durationMs = player.durationMs,
                         error = player.error,
@@ -139,6 +141,7 @@ fun PlaylistScreen(
                     entry = entry,
                     current = player.entry?.lessonId == entry.lessonId,
                     playing = player.playing && player.entry?.lessonId == entry.lessonId,
+                    loading = player.preparing && player.entry?.lessonId == entry.lessonId,
                     onPlay = { viewModel.play(entry) },
                     onRemove = { viewModel.remove(entry.lessonId) },
                 )
@@ -151,6 +154,7 @@ fun PlaylistScreen(
 private fun NowPlayingCard(
     entry: PlaylistEntry,
     playing: Boolean,
+    loading: Boolean,
     positionMs: Int,
     durationMs: Int,
     error: String?,
@@ -230,12 +234,20 @@ private fun NowPlayingCard(
                     .clickable(onClick = onToggle),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                    contentDescription = if (playing) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                        contentDescription = if (playing) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(LqSpace.lg))
             IconButtonSmall(LqIcons.SkipForward, "Next", onNext)
@@ -275,6 +287,7 @@ private fun PlaylistRow(
     entry: PlaylistEntry,
     current: Boolean,
     playing: Boolean,
+    loading: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -310,16 +323,28 @@ private fun PlaylistRow(
                 DurationLabel(entry.durationSec)
             }
         }
-        Icon(
-            imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-            contentDescription = null,
-            tint = if (current) LqColors.blue else LqColors.muted,
+        Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onPlay)
-                .padding(8.dp),
-        )
+                .clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = if (current) LqColors.blue else LqColors.muted,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                    contentDescription = null,
+                    tint = if (current) LqColors.blue else LqColors.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
         Spacer(Modifier.width(LqSpace.xs))
         Icon(
             imageVector = LqIcons.X,
