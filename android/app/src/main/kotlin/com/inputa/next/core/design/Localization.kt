@@ -447,6 +447,15 @@ private val ZH: Map<String, String> = mapOf(
     "No lessons queued" to "队列里没有课程",
     "Clear" to "清空",
     "Browse lessons" to "浏览课程",
+    "Lessons" to "课程",
+    "Imported" to "已导入",
+    "No lessons yet" to "还没有课程",
+    "New lesson" to "新建课程",
+    "Edit lesson" to "编辑课程",
+    "Delete" to "删除",
+    "Delete this lesson?" to "删除这门课程？",
+    "Lesson text cannot be empty." to "课程正文不能为空。",
+    "Lesson not found." to "课程不存在。",
     "No lessons returned" to "没有返回课程",
     "Course" to "课程",
     "Title" to "标题",
@@ -464,6 +473,7 @@ private val ZH: Map<String, String> = mapOf(
 )
 
 private val ZH_PATTERNS: List<Pair<Regex, String>> = listOf(
+    Regex("^(\\d+) custom · (\\d+) queued$") to "\$1 自定义 · \$2 队列",
     Regex("^([\\d,]+) new words$") to "\$1 个生词",
     Regex("^([\\d,]+) new$") to "\$1 个生词",
     Regex("^([\\d,]+) words$") to "\$1 词",
