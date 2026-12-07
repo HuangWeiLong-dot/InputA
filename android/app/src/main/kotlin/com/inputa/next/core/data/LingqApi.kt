@@ -787,10 +787,11 @@ class LingqApi @Inject constructor(
             if (level != null) put("level", level)
             if (!collectionTitle.isNullOrBlank()) put("collection_title", collectionTitle)
             put("save", true)
-            put("status", 2)
-            put("source", "InputA")
+            // status 和 source 都不发：两者都是服务端 ChoiceField，实测数字 2 和 "InputA"
+            // 都会被 "is not a valid choice." 拒绝；不猜合法枚举值，一律交给服务端默认
+            // （与实测可用的 daxida 客户端一致，它也不发这两个字段）。
         }
-        val root = sendJson("api/v3/$language/lessons/import/", "POST", body.toString())
+        val root = sendImport(language, body)
         val response = unwrapSingle(root) ?: return null
         response.toLessonSummary()?.let { return it }
         // 有些导入响应只有 id；缺 title 时用请求标题合成，避免成功被误判为失败。
@@ -1623,8 +1624,42 @@ class LingqApi @Inject constructor(
         }
     }
 
+    /**
+     * 导入接口的字段枚举不透明（status、source 已先后实测被拒）。400 且错误是
+     * "is not a valid choice" 时按字段名剔除该字段重试，最多 [MAX_IMPORT_RETRIES] 次：
+     * 服务端以后再改枚举，也只是自动跳过那个字段，而不是把导入整个卡死。
+     * 字段名依赖 #32 的 `field: message` 错误渲染；没有前缀时维持原样抛出。
+     */
+    private suspend fun sendImport(language: String, body: JsonObject): JsonElement {
+        var current = body
+        var retries = 0
+        while (true) {
+            try {
+                return sendJson("api/v3/$language/lessons/import/", "POST", current.toString())
+            } catch (api: ApiException) {
+                val fields = if (api.code == 400) invalidChoiceFields(api.message) else emptyList()
+                val stripped = JsonObject(current.toMutableMap().apply { fields.forEach { remove(it) } })
+                if (fields.isEmpty() || stripped.size == current.size || retries >= MAX_IMPORT_RETRIES) {
+                    throw api
+                }
+                current = stripped
+                retries++
+            }
+        }
+    }
+
+    private fun invalidChoiceFields(message: String?): List<String> {
+        if (message == null) return emptyList()
+        return VALID_CHOICE_FIELD.findAll(message)
+            .map { it.groupValues[1] }
+            .distinct()
+            .toList()
+    }
+
     private companion object {
         const val BASE_URL = "https://www.lingq.com/"
         const val TAG = "LingqApi"
+        const val MAX_IMPORT_RETRIES = 2
+        val VALID_CHOICE_FIELD = Regex("""([A-Za-z_][A-Za-z0-9_]*): [^;]*is not a valid choice""")
     }
 }

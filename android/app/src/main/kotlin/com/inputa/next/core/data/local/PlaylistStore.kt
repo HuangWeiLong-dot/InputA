@@ -32,9 +32,8 @@ class PlaylistStore @Inject constructor(
     private val _items = MutableStateFlow(load())
     val items = _items.asStateFlow()
 
-    fun add(lesson: LessonSummary): Boolean {
-        if (_items.value.any { it.lessonId == lesson.id }) return false
-        val entry = PlaylistEntry(
+    fun add(lesson: LessonSummary): Boolean = add(
+        PlaylistEntry(
             lessonId = lesson.id,
             title = lesson.title,
             imageUrl = lesson.imageUrl,
@@ -42,7 +41,12 @@ class PlaylistStore @Inject constructor(
             collectionTitle = lesson.collectionTitle,
             durationSec = lesson.durationSec,
             level = lesson.level,
-        )
+        ),
+    )
+
+    /** 通知栏“加入播放列表”直接拿当前播放的条目。 */
+    fun add(entry: PlaylistEntry): Boolean {
+        if (_items.value.any { it.lessonId == entry.lessonId }) return false
         _items.value = _items.value + entry
         persist()
         return true
