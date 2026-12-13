@@ -1,13 +1,104 @@
-import { Database, Globe2, LogOut, RotateCcw, Type } from 'lucide-react'
+import { useState, type ChangeEvent } from 'react'
+import { Code2, Database, Globe2, LogOut, RotateCcw, Type } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
 import { usePreferences } from '../../app/PreferencesContext'
 import { useI18n } from '../../i18n/useI18n'
 import type { Preferences } from '../../storage/preferences'
+import {
+  MAX_CUSTOM_CSS_BYTES,
+  clearCustomCss,
+  customCssBytes,
+  loadCustomCss,
+  saveCustomCss,
+  validateCustomCss,
+  type CustomCssError,
+} from '../../storage/customCss'
+
+const ERROR_KEYS: Record<CustomCssError, 'customCssTooLarge' | 'customCssScript' | 'customCssImportBlocked' | 'customCssInvalid'> = {
+  tooLarge: 'customCssTooLarge',
+  script: 'customCssScript',
+  importRule: 'customCssImportBlocked',
+  invalid: 'customCssInvalid',
+}
 
 export function SettingsPage() {
   const { t } = useI18n()
   const { preferences, update } = usePreferences()
   const { profile, signOut } = useAuth()
+  const [stored] = useState(loadCustomCss)
+  const [css, setCss] = useState(stored.css)
+  const [cssEnabled, setCssEnabled] = useState(stored.enabled)
+  const [cssError, setCssError] = useState<CustomCssError | null>(null)
+  const [cssStatus, setCssStatus] = useState<'applied' | 'copied' | null>(null)
+
+  const cssBytes = customCssBytes(css)
+  const overLimit = cssBytes > MAX_CUSTOM_CSS_BYTES
+
+  function applyCss(nextCss = css, nextEnabled = cssEnabled) {
+    const error = saveCustomCss(nextCss, nextEnabled)
+    if (error) {
+      setCssError(error)
+      setCssStatus(null)
+      return
+    }
+    setCssEnabled(nextEnabled)
+    setCssError(null)
+    setCssStatus('applied')
+  }
+
+  function toggleCss(next: boolean) {
+    if (next) {
+      applyCss(css, true)
+    } else {
+      saveCustomCss(css, false)
+      setCssEnabled(false)
+      setCssError(null)
+      setCssStatus('applied')
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.size > MAX_CUSTOM_CSS_BYTES) {
+      setCssError('tooLarge')
+      setCssStatus(null)
+      return
+    }
+    const text = await file.text()
+    setCss(text)
+    setCssError(validateCustomCss(text))
+    setCssStatus(null)
+  }
+
+  function exportCss() {
+    const blob = new Blob([css], { type: 'text/css;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'inputa-custom.css'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function copyCss() {
+    try {
+      await navigator.clipboard.writeText(css)
+      setCssStatus('copied')
+    } catch {
+      setCssStatus(null)
+    }
+  }
+
+  function resetCss() {
+    clearCustomCss()
+    setCss('')
+    setCssEnabled(false)
+    setCssError(null)
+    setCssStatus('applied')
+  }
+
   return (
     <div className="page-stack settings-page">
       <div className="page-heading"><div><span className="eyebrow">InputA</span><h1>{t('settingsTitle')}</h1></div></div>
@@ -32,6 +123,40 @@ export function SettingsPage() {
         <Toggle label={t('autoCreate')} checked={preferences.autoCreateLingq} onChange={(checked) => update({ autoCreateLingq: checked })} />
         <Toggle label={t('pronounceOnTap')} checked={preferences.pronounceOnTap} onChange={(checked) => update({ pronounceOnTap: checked })} />
         <button className="button secondary" onClick={() => update({ readerMode: 'page', fontScale: 1, autoCreateLingq: true, pronounceOnTap: false })}><RotateCcw size={16} />{t('resetSettings')}</button>
+      </section>
+      <section className="settings-section">
+        <div className="settings-section-title"><Code2 size={19} /><h2>{t('customCssTitle')}</h2></div>
+        <p className="settings-hint">{t('customCssHint')}</p>
+        <div className="css-toolbar">
+          <label className="button secondary">
+            {t('customCssImport')}
+            <input type="file" accept=".css,text/css" className="visually-hidden" onChange={(event) => void importFile(event)} />
+          </label>
+          <button className="button secondary" onClick={exportCss} disabled={!css.trim()}>{t('customCssExport')}</button>
+          <button className="button secondary" onClick={() => void copyCss()} disabled={!css.trim()}>{t('customCssCopy')}</button>
+          <button className="button secondary" onClick={resetCss} disabled={!css && !cssEnabled}>{t('customCssReset')}</button>
+        </div>
+        <textarea
+          className="css-editor"
+          value={css}
+          onChange={(event) => { setCss(event.target.value); setCssStatus(null) }}
+          placeholder={t('customCssPlaceholder')}
+          spellCheck={false}
+          aria-label={t('customCssTitle')}
+        />
+        <div className="css-footer">
+          <span className={overLimit ? 'css-size over' : 'css-size'}>
+            {Math.round(cssBytes / 1024 * 10) / 10} / {MAX_CUSTOM_CSS_BYTES / 1024} KB
+          </span>
+          <Toggle label={t('customCssEnable')} checked={cssEnabled} onChange={toggleCss} />
+        </div>
+        <div className="button-row">
+          <button className="button primary" onClick={() => applyCss(css, true)} disabled={overLimit}>{t('customCssApply')}</button>
+        </div>
+        {cssError && <p className="form-error">{t(ERROR_KEYS[cssError])}</p>}
+        {!cssError && cssStatus && (
+          <p className="muted">{cssStatus === 'copied' ? t('customCssCopied') : t('customCssApplied')}</p>
+        )}
       </section>
       <section className="settings-section">
         <div className="settings-section-title"><Globe2 size={19} /><h2>{t('appLanguage')}</h2></div>

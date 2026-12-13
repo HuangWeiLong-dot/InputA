@@ -312,6 +312,16 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .settings-section { display: grid; gap: 1rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .settings-section-title { display: flex; align-items: center; gap: .6rem; margin-bottom: .25rem; color: var(--blue); }
 .settings-section-title h2 { margin: 0; color: var(--text); font-size: 1rem; }
+.settings-hint { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.55; }
+.css-toolbar { display: flex; flex-wrap: wrap; gap: .6rem; }
+.css-toolbar label.button { cursor: pointer; }
+.css-editor { min-height: 220px; padding: .9rem 1rem; color: var(--text); background: var(--bg-soft, rgba(0, 0, 0, .25)); border: 1px solid var(--border); border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; line-height: 1.55; resize: vertical; }
+.css-editor:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.css-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.css-footer .toggle-row { min-height: 0; padding-bottom: 0; border-bottom: 0; }
+.css-size { color: var(--faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.css-size.over { color: var(--red); font-weight: 650; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .setting-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 52px; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
 .setting-row > span { display: flex; flex-direction: column; gap: .2rem; }
 .setting-row > label { display: flex; flex-direction: column; gap: .2rem; }

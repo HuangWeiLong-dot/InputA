@@ -7,6 +7,20 @@
     <meta name="theme-color" content="#0d0e11" />
     <meta name="description" content="InputA is a focused LingQ reader with a local-first vocabulary and flashcard review." />
     <title>InputA — Read. Understand. Remember.</title>
+    <script>
+      // 首帧前应用用户样式，避免闪一下默认主题；React 挂载后会接管同一层。
+      try {
+        var storedCss = JSON.parse(localStorage.getItem('inputa.custom-css') || 'null')
+        if (storedCss && storedCss.enabled && typeof storedCss.css === 'string' && storedCss.css.trim()) {
+          var userStyle = document.createElement('style')
+          userStyle.setAttribute('data-inputa-user-css', '')
+          userStyle.textContent = storedCss.css
+          document.head.appendChild(userStyle)
+        }
+      } catch (error) {
+        // 存储损坏时忽略，继续用默认主题。
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
