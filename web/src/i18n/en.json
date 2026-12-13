@@ -54,6 +54,7 @@
   "searchHint": "Search LingQ content by title or keyword.",
   "providers": "Providers",
   "allProviders": "All providers",
+  "allResources": "All resources",
   "results": "Results",
   "noResults": "No results found.",
   "emptyLibrary": "No lessons are available in this language yet.",
