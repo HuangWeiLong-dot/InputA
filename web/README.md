@@ -62,7 +62,15 @@ web/
   e2e/            Playwright learning-loop tests
 ```
 
-React Query owns remote/server cache state. Word records, bookmarks, cached lesson text, and the last lesson live in IndexedDB. App language, reader preferences, and the selected learning language live in localStorage.
+React Query owns remote/server cache state. Word records, bookmarks, cached lesson text, dictionary meanings, and the last lesson live in IndexedDB. App language, reader preferences, and the selected learning language live in localStorage.
+
+### Dictionary meaning cache
+
+Tapping a word renders its dictionary meaning from IndexedDB before any network request, so a word seen earlier opens instantly, including after a reload. The store is the `meanings` object store keyed by `language + term + target`; the `target` segment is currently empty and reserved for the translation line tracked in #51, so adding it needs no data migration.
+
+- **Freshness**: an entry older than 7 days (`MEANINGS_TTL_MS`) is still shown immediately and revalidated in the background. A failed revalidation keeps the stored meaning and labels it with its age instead of showing an error.
+- **Eviction**: each learning language keeps at most 400 entries (`MAX_MEANINGS_PER_LANGUAGE`); beyond that the oldest `updatedAt` entries are dropped first. Languages never evict each other.
+- **Boundary**: the cache stores dictionary text only. Word status stays in its own store and is never read or written by this cache.
 
 ## Authentication and privacy
 

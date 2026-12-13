@@ -10,7 +10,7 @@ import { ErrorState, LoadingState } from '../../components/Feedback'
 import { tokenize, type Token } from '../../domain/tokenize'
 import type { Meaning, ReaderSentence, WordStatus } from '../../api/types'
 import type { Preferences } from '../../storage/preferences'
-import { cacheLesson, getCachedLesson, getLastLesson, putLastLesson } from '../../storage/db'
+import { cacheLesson, getCachedMeanings, getCachedLesson, getLastLesson, putCachedMeanings, putLastLesson, MEANINGS_TTL_MS } from '../../storage/db'
 import { useI18n } from '../../i18n/useI18n'
 
 type ReaderModeName = Preferences['readerMode']
@@ -25,6 +25,22 @@ interface WordPanelState {
   context: string
   meanings: Meaning[]
   loading: boolean
+  /** 命中的缓存写入时间；只有离线回退时才展示给用户。 */
+  cachedAt: string | null
+  /** 在线校验失败、仍展示旧缓存时为 true。 */
+  offline: boolean
+}
+
+/** 把缓存时间渲染成「缓存于 N 前」；超过一周的条目会先重新校验。 */
+function cachedAgeText(t: ReturnType<typeof useI18n>['t'], iso: string): string {
+  const elapsed = Math.max(0, Date.now() - Date.parse(iso))
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 1) return t('cachedJustNow')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 1) return t('cachedAgo', { age: t('ageMinutes', { count: minutes }) })
+  const days = Math.floor(hours / 24)
+  if (days < 1) return t('cachedAgo', { age: t('ageHours', { count: hours }) })
+  return t('cachedAgo', { age: t('ageDays', { count: days }) })
 }
 
 export function ReaderPage() {
@@ -49,7 +65,6 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const generationRef = useRef(0)
-  const meaningCache = useRef(new Map<string, Meaning[]>())
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const finishButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -187,23 +202,63 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
     const selected = segments[selection.tokenIndex]?.text ?? ''
     const term = selected.trim()
     if (!term) return
+    const activeLanguage = language
     const key = term.toLocaleLowerCase()
     const requestGeneration = ++generationRef.current
-    const cached = meaningCache.current.get(key)
-    setPanel({ selection, term, context: sentence.text, meanings: cached ?? [], loading: !cached })
     if (preferences.autoCreateLingq && wordMap.get(key) === undefined) void setStatus(term, 1)
     if (preferences.pronounceOnTap) void audio.pronounce(term)
-    if (cached) return
+
+    // 先看本地缓存：命中就同步渲染，不阻塞在网络上。
+    const cached = await getCachedMeanings(activeLanguage, key)
+    if (generationRef.current !== requestGeneration) return
+    if (cached) {
+      setPanel({
+        selection,
+        term,
+        context: sentence.text,
+        meanings: cached.meanings,
+        loading: false,
+        cachedAt: cached.updatedAt,
+        offline: false,
+      })
+      // 超过 TTL 才在后台重新校验；校验失败保留旧值。
+      if (Date.now() - Date.parse(cached.updatedAt) > MEANINGS_TTL_MS) {
+        void revalidateMeanings(selection, term, key, requestGeneration)
+      }
+      return
+    }
+
+    setPanel({ selection, term, context: sentence.text, meanings: [], loading: true, cachedAt: null, offline: false })
+    await revalidateMeanings(selection, term, key, requestGeneration)
+  }
+
+  async function revalidateMeanings(
+    selection: WordSelection,
+    term: string,
+    key: string,
+    requestGeneration: number,
+  ) {
+    if (!language) return
+    const activeLanguage = language
     try {
-      const meanings = await api.getMeanings(language, term)
-      if (meanings.length > 0) meaningCache.current.set(key, meanings)
-      if (generationRef.current === requestGeneration) {
-        setPanel((current) => current?.selection === selection ? { ...current, meanings, loading: false } : current)
-      }
+      const meanings = await api.getMeanings(activeLanguage, term)
+      if (meanings.length > 0) await putCachedMeanings(activeLanguage, key, meanings)
+      if (generationRef.current !== requestGeneration) return
+      setPanel((current) => current?.selection === selection
+        ? {
+            ...current,
+            meanings: meanings.length > 0 ? meanings : current.meanings,
+            loading: false,
+            cachedAt: new Date().toISOString(),
+            offline: false,
+          }
+        : current)
     } catch {
-      if (generationRef.current === requestGeneration) {
-        setPanel((current) => current?.selection === selection ? { ...current, loading: false } : current)
-      }
+      if (generationRef.current !== requestGeneration) return
+      // 离线：保留已缓存的释义，并把缓存时间显示出来，而不是报错。
+      setPanel((current) => current?.selection === selection
+        ? { ...current, loading: false, offline: current.meanings.length > 0 }
+        : current)
     }
   }
 
@@ -283,6 +338,7 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
               {panel.loading ? <p className="muted">{t('loadingMeanings')}</p> : panel.meanings.length ? (
                 <ul className="meaning-list">{panel.meanings.map((meaning, index) => <li key={`${meaning.text}-${index}`}>{meaning.text}{meaning.locale && <span>{meaning.locale}</span>}</li>)}</ul>
               ) : <p className="muted">{t('noMeanings')}</p>}
+              {panel.offline && panel.cachedAt && <p className="muted cached-age">{cachedAgeText(t, panel.cachedAt)}</p>}
             </div>
             <div className="word-panel-footer">
               <button className="text-button" onClick={() => void audio.pronounce(panel.term)}><Volume2 size={16} />{t('play')}</button>
