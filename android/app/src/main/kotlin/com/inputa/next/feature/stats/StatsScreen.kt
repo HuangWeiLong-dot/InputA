@@ -29,11 +29,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.util.Locale
+import com.inputa.next.core.design.LqAnimatedCount
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqDot
@@ -42,20 +43,29 @@ import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
+import com.inputa.next.core.design.LqSourceTag
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.formatCompactNumber
 import com.inputa.next.core.design.translate
+import com.inputa.next.feature.vocabulary.VocabFilter
 
-/** 统计页：Known Words、每日目标、本机词库分布。 */
+/**
+ * 统计页：Known Words、每日目标、本机词库分布。
+ * 所有数字都来自本机词状态（不读 LingQ），点任意概览数字会下钻到词库里的对应单词。
+ */
 @Composable
 fun StatsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenWordLibrary: (VocabFilter) -> Unit = {},
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val stats = state.stats
+    val loading = state.loading || stats == null
+    val drillDownLabel = LocalAppLanguage.current.translate("Open in Vocabulary")
 
     LaunchedEffect(Unit) { viewModel.load() }
 
@@ -106,13 +116,15 @@ fun StatsScreen(
             Spacer(Modifier.height(LqSpace.xl))
         }
 
-        if (state.loading || stats == null) {
+        if (loading) {
             item { LqLoading(label = "Loading your stats…") }
         } else {
             item {
                 KnownWordsHero(
                     knownWords = stats.knownWords ?: 0,
                     totalWords = state.totalWords,
+                    onClick = { onOpenWordLibrary(VocabFilter.Known) },
+                    onClickLabel = drillDownLabel,
                 )
                 Spacer(Modifier.height(LqSpace.lg))
                 DailyGoalCard(goal = state.dailyGoal, learnedToday = state.learnedToday)
@@ -127,6 +139,8 @@ fun StatsScreen(
                     inputaWords = stats.lingqs ?: 0,
                     ignoredWords = state.ignoredWords,
                     totalWords = state.totalWords,
+                    onOpenWordLibrary = onOpenWordLibrary,
+                    onClickLabel = drillDownLabel,
                 )
                 Spacer(Modifier.height(LqSpace.md))
                 Row(verticalAlignment = Alignment.Top) {
@@ -137,11 +151,18 @@ fun StatsScreen(
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(Modifier.width(LqSpace.sm))
-                    Text(
-                        text = "Stats are calculated from word statuses saved on this device.",
-                        color = LqColors.faint,
-                        fontSize = LqType.label,
-                    )
+                    Column {
+                        Text(
+                            text = "Stats are calculated from word statuses saved on this device.",
+                            color = LqColors.faint,
+                            fontSize = LqType.label,
+                        )
+                        Text(
+                            text = "Tap a number to see those words.",
+                            color = LqColors.faint,
+                            fontSize = LqType.label,
+                        )
+                    }
                 }
             }
         }
@@ -149,7 +170,12 @@ fun StatsScreen(
 }
 
 @Composable
-private fun KnownWordsHero(knownWords: Int, totalWords: Int) {
+private fun KnownWordsHero(
+    knownWords: Int,
+    totalWords: Int,
+    onClick: () -> Unit,
+    onClickLabel: String,
+) {
     val progress = if (totalWords <= 0) 0f else knownWords.toFloat() / totalWords
     Box(
         modifier = Modifier
@@ -158,24 +184,33 @@ private fun KnownWordsHero(knownWords: Int, totalWords: Int) {
             .background(
                 Brush.horizontalGradient(listOf(LqColors.knownStart, LqColors.knownEnd)),
             )
+            .clickable(onClickLabel = onClickLabel, onClick = onClick)
             .padding(LqSpace.xl),
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Known Words",
-                        color = Color.White.copy(alpha = 0.82f),
-                        fontSize = LqType.caption,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.4.sp,
-                    )
-                    Text(
-                        text = formatNumber(knownWords),
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Known Words",
+                            color = Color.White.copy(alpha = 0.82f),
+                            fontSize = LqType.caption,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.4.sp,
+                        )
+                        Spacer(Modifier.width(LqSpace.sm))
+                        LqSourceTag(
+                            label = "Local",
+                            tint = Color.White,
+                            background = Color.White.copy(alpha = 0.18f),
+                        )
+                    }
+                    LqAnimatedCount(
+                        value = knownWords,
                         color = Color.White,
                         fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.6).sp,
+                        pulseSize = DpSize(96.dp, 30.dp),
                     )
                 }
                 Box(
@@ -210,11 +245,20 @@ private fun KnownWordsHero(knownWords: Int, totalWords: Int) {
                 )
             }
             Spacer(Modifier.height(LqSpace.sm))
-            Text(
-                text = "${formatNumber(totalWords)} words tracked",
-                color = Color.White.copy(alpha = 0.82f),
-                fontSize = LqType.label,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${formatCompactNumber(totalWords)} words tracked",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = LqType.label,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = LqIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -240,17 +284,33 @@ private fun DailyGoalCard(goal: Int, learnedToday: Int) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (progress >= 1f) "Goal reached today." else "${formatNumber(remaining)} words remaining",
+                    text = if (progress >= 1f) "Goal reached today." else "${formatCompactNumber(remaining)} words remaining",
                     color = LqColors.muted,
                     fontSize = LqType.label,
                 )
             }
-            Text(
-                text = "${formatNumber(learnedToday)} / ${formatNumber(goal)}",
-                color = LqColors.text,
-                fontSize = LqType.caption,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LqAnimatedCount(
+                    value = learnedToday,
+                    color = LqColors.text,
+                    fontSize = LqType.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    pulseSize = DpSize(28.dp, 14.dp),
+                )
+                Text(
+                    text = " / ",
+                    color = LqColors.muted,
+                    fontSize = LqType.caption,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                LqAnimatedCount(
+                    value = goal,
+                    color = LqColors.text,
+                    fontSize = LqType.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    pulseSize = DpSize(28.dp, 14.dp),
+                )
+            }
         }
         Spacer(Modifier.height(LqSpace.md))
         LqProgressBar(progress = progress, height = 7.dp)
@@ -263,6 +323,8 @@ private fun WordLibraryCard(
     inputaWords: Int,
     ignoredWords: Int,
     totalWords: Int,
+    onOpenWordLibrary: (VocabFilter) -> Unit,
+    onClickLabel: String,
 ) {
     Column(
         modifier = Modifier
@@ -272,19 +334,34 @@ private fun WordLibraryCard(
             .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.card))
             .padding(LqSpace.xl),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(LqRadius.control))
+                .clickable(onClickLabel = onClickLabel) { onOpenWordLibrary(VocabFilter.All) }
+                .padding(vertical = LqSpace.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = "Total tracked",
                 color = LqColors.muted,
                 fontSize = LqType.caption,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = formatNumber(totalWords),
-                color = LqColors.textStrong,
-                fontSize = LqType.title,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LqAnimatedCount(
+                    value = totalWords,
+                    color = LqColors.textStrong,
+                    fontSize = LqType.title,
+                    pulseSize = DpSize(48.dp, 20.dp),
+                )
+                Icon(
+                    imageVector = LqIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = LqColors.faint,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
         Spacer(Modifier.height(LqSpace.md))
         WordDistributionBar(
@@ -294,11 +371,32 @@ private fun WordLibraryCard(
             totalWords = totalWords,
         )
         Spacer(Modifier.height(LqSpace.lg))
-        WordLibraryLegend("Known Words", knownWords, totalWords, LqColors.green)
+        WordLibraryLegend(
+            label = "Known Words",
+            count = knownWords,
+            totalWords = totalWords,
+            color = LqColors.green,
+            onClick = { onOpenWordLibrary(VocabFilter.Known) },
+            onClickLabel = onClickLabel,
+        )
         Spacer(Modifier.height(LqSpace.md))
-        WordLibraryLegend("Inputa", inputaWords, totalWords, LqColors.yellow)
+        WordLibraryLegend(
+            label = "Inputa",
+            count = inputaWords,
+            totalWords = totalWords,
+            color = LqColors.yellow,
+            onClick = { onOpenWordLibrary(VocabFilter.Inputa) },
+            onClickLabel = onClickLabel,
+        )
         Spacer(Modifier.height(LqSpace.md))
-        WordLibraryLegend("Ignored", ignoredWords, totalWords, LqColors.faint)
+        WordLibraryLegend(
+            label = "Ignored",
+            count = ignoredWords,
+            totalWords = totalWords,
+            color = LqColors.faint,
+            onClick = { onOpenWordLibrary(VocabFilter.Ignored) },
+            onClickLabel = onClickLabel,
+        )
     }
 }
 
@@ -336,9 +434,23 @@ private fun WordDistributionBar(
 }
 
 @Composable
-private fun WordLibraryLegend(label: String, count: Int, totalWords: Int, color: Color) {
+private fun WordLibraryLegend(
+    label: String,
+    count: Int,
+    totalWords: Int,
+    color: Color,
+    onClick: () -> Unit,
+    onClickLabel: String,
+) {
     val percent = if (totalWords <= 0) 0 else count * 100 / totalWords
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LqRadius.control))
+            .clickable(onClickLabel = onClickLabel, onClick = onClick)
+            .padding(vertical = LqSpace.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         LqDot(color = color, size = 8.dp)
         Spacer(Modifier.width(LqSpace.sm))
         Text(
@@ -347,11 +459,12 @@ private fun WordLibraryLegend(label: String, count: Int, totalWords: Int, color:
             fontSize = LqType.body,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = formatNumber(count),
+        LqAnimatedCount(
+            value = count,
             color = LqColors.textStrong,
             fontSize = LqType.body,
             fontWeight = FontWeight.SemiBold,
+            pulseSize = DpSize(34.dp, 14.dp),
         )
         Spacer(Modifier.width(LqSpace.md))
         Text(
@@ -359,14 +472,11 @@ private fun WordLibraryLegend(label: String, count: Int, totalWords: Int, color:
             color = LqColors.muted,
             fontSize = LqType.caption,
         )
-    }
-}
-
-private fun formatNumber(value: Int): String {
-    return when {
-        value >= 1_000_000 -> String.format(Locale.US, "%.1fM", value / 1_000_000.0)
-        value >= 10_000 -> String.format(Locale.US, "%.1fK", value / 1_000.0)
-        value >= 1_000 -> String.format(Locale.US, "%,d", value)
-        else -> value.toString()
+        Icon(
+            imageVector = LqIcons.ChevronRight,
+            contentDescription = null,
+            tint = LqColors.faint,
+            modifier = Modifier.size(15.dp),
+        )
     }
 }

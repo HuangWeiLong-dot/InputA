@@ -65,6 +65,7 @@ import com.inputa.next.feature.settings.InfoKind
 import com.inputa.next.feature.settings.InfoScreen
 import com.inputa.next.feature.settings.SettingsScreen
 import com.inputa.next.feature.stats.StatsScreen
+import com.inputa.next.feature.vocabulary.VocabFilter
 import com.inputa.next.feature.vocabulary.VocabularyScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -223,6 +224,8 @@ private fun Shell(
     var reviewReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var importReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var editingLessonId by remember { mutableStateOf<Int?>(null) }
+    // 统计页下钻到词库时携带的筛选条件；从底栏直接进词库时清空，沿用词库自己的筛选。
+    var vocabularyFilter by remember { mutableStateOf<VocabFilter?>(null) }
     // 阅读器返回目标：LingQ 课回预览，本机自定义课回课程页。
     var readerReturn by remember { mutableStateOf<Screen>(Screen.Lesson) }
     val importViewModel: ImportViewModel = hiltViewModel()
@@ -310,6 +313,7 @@ private fun Shell(
                             reviewReturn = Screen.Tab
                             onScreen(Screen.Review)
                         },
+                        initialFilter = vocabularyFilter,
                     )
                 }
             }
@@ -345,7 +349,14 @@ private fun Shell(
                 },
             )
 
-            Screen.Stats -> StatsScreen(onBack = { onScreen(Screen.Tab) })
+            Screen.Stats -> StatsScreen(
+                onBack = { onScreen(Screen.Tab) },
+                // 概览数字下钻：带着筛选条件直接进词库明细。
+                onOpenWordLibrary = { filter ->
+                    vocabularyFilter = filter
+                    onTab(NextTab.Vocabulary)
+                },
+            )
 
             Screen.Review -> ReviewScreen(onBack = { onScreen(reviewReturn) })
 
@@ -405,7 +416,11 @@ private fun Shell(
         if (screen == Screen.Tab) {
             FrostedBottomBar(
                 tab = tab,
-                onTab = onTab,
+                onTab = {
+                    // 用户自己点底栏：清掉下钻带来的词库筛选。
+                    vocabularyFilter = null
+                    onTab(it)
+                },
                 onCreate = { openImport(Screen.Tab) },
                 createContentDescription = LocalAppLanguage.current.translate("Import Lesson"),
                 backdrop = blurredLayer,

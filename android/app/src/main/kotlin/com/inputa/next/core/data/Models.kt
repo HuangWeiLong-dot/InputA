@@ -57,6 +57,8 @@ data class LessonDetail(
     val totalWords: Int?,
     val uniqueWords: Int?,
     val newWords: Int?,
+    /** 词数来自 LingQ 接口还是本机分词；接口直出的数据默认算服务端值。 */
+    val wordCountSource: WordCountSource = WordCountSource.Server,
 )
 
 /**

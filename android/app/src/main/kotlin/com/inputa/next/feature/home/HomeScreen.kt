@@ -38,11 +38,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.util.Locale
 import com.inputa.next.core.data.LearningLanguage
 import com.inputa.next.core.data.LessonSort
 import com.inputa.next.core.data.LessonSummary
@@ -50,6 +50,7 @@ import com.inputa.next.core.data.flagForLanguage
 import com.inputa.next.core.design.AvatarImage
 import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LocalAppLanguage
+import com.inputa.next.core.design.LqAnimatedCount
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
@@ -60,11 +61,13 @@ import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
+import com.inputa.next.core.design.LqSourceTag
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.formatCompactNumber
 import com.inputa.next.core.design.translate
 import com.inputa.next.feature.common.ProfileSheet
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -165,6 +168,7 @@ fun HomeScreen(
                         knownCount = state.knownCount,
                         inputaCount = state.inputaCount,
                         ignoredCount = state.ignoredCount,
+                        loading = state.loading,
                         onOpenStats = onOpenStats,
                     )
                 }
@@ -543,6 +547,7 @@ private fun KnownWordsCard(
     knownCount: Int,
     inputaCount: Int,
     ignoredCount: Int,
+    loading: Boolean,
     onOpenStats: () -> Unit,
 ) {
     val totalCount = knownCount + inputaCount + ignoredCount
@@ -563,19 +568,29 @@ private fun KnownWordsCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Known Words",
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.4.sp,
-                )
-                Text(
-                    text = formatNumber(knownCount),
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Known Words",
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.4.sp,
+                    )
+                    Spacer(Modifier.width(LqSpace.sm))
+                    // 这里的数字是本机词状态算的，和服务端 profile 无关。
+                    LqSourceTag(
+                        label = "Local",
+                        tint = Color.White,
+                        background = Color.White.copy(alpha = 0.16f),
+                    )
+                }
+                LqAnimatedCount(
+                    value = knownCount,
+                    loading = loading,
                     color = Color.White,
                     fontSize = LqType.hero,
-                    fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.6).sp,
+                    pulseSize = DpSize(96.dp, 28.dp),
                 )
             }
             Button(
@@ -617,25 +632,36 @@ private fun KnownWordsCard(
         )
         Spacer(Modifier.height(LqSpace.sm))
         Text(
-            text = "${formatNumber(totalCount)} words tracked",
+            text = "${formatCompactNumber(totalCount)} words tracked",
             color = Color.White.copy(alpha = 0.82f),
             fontSize = 11.sp,
         )
         Spacer(Modifier.height(LqSpace.md))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BandMetric("Inputa", formatNumber(inputaCount), Modifier.weight(1f))
+            BandMetric("Inputa", inputaCount, loading, Modifier.weight(1f))
             BandDivider()
-            BandMetric("Ignored", formatNumber(ignoredCount), Modifier.weight(1f))
+            BandMetric("Ignored", ignoredCount, loading, Modifier.weight(1f))
             BandDivider()
-            BandMetric("Total", formatNumber(totalCount), Modifier.weight(1f))
+            BandMetric("Total", totalCount, loading, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun BandMetric(label: String, value: String, modifier: Modifier = Modifier) {
+private fun BandMetric(
+    label: String,
+    value: Int,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier = modifier) {
-        Text(value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        LqAnimatedCount(
+            value = value,
+            loading = loading,
+            color = Color.White,
+            fontSize = 16.sp,
+            pulseSize = DpSize(44.dp, 14.dp),
+        )
         Spacer(Modifier.height(1.dp))
         Text(label, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1)
     }
@@ -934,15 +960,6 @@ private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
     }
 }
 
-private fun formatNumber(value: Int): String {
-    return when {
-        value >= 1_000_000 -> String.format(Locale.US, "%.1fM", value / 1_000_000.0)
-        value >= 10_000 -> String.format(Locale.US, "%.1fK", value / 1_000.0)
-        value >= 1_000 -> String.format(Locale.US, "%,d", value)
-        else -> value.toString()
-    }
-}
-
 /** 语言切换面板：Miuix OverlayBottomSheet，不再手写遮罩和圆角外壳。 */
 @Composable
 private fun LanguageSheet(
@@ -1047,7 +1064,7 @@ internal fun LanguageRow(
                     }
                     language.knownWords?.let {
                         append(" · ")
-                        append(formatNumber(it))
+                        append(formatCompactNumber(it))
                         append(" known")
                     }
                 },
