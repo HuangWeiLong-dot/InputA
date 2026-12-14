@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/AuthContext'
 import { useWords } from '../../app/useWords'
 import { LessonImage, formatDuration } from '../../components/LessonCard'
+import { CountUp } from '../../components/CountUp'
 import { EmptyState, ErrorState, LoadingState } from '../../components/Feedback'
 import { lessonStats } from '../../domain/words'
 import { cacheLesson, deleteBookmark, getCachedLesson, listBookmarks, putBookmark } from '../../storage/db'
@@ -40,7 +41,7 @@ export function LessonPage() {
   if (query.isError || !query.data) return <ErrorState message={query.error?.message} onRetry={() => query.refetch()} />
   const { lesson, cached } = query.data
   if (lesson.isCourse) return <Navigate to={`/course/${lesson.libraryId}`} replace state={{ lesson }} />
-  const stats = lessonStats(lesson.text ?? '', language ?? 'en', wordMap)
+  const stats = lesson.text ? lessonStats(lesson.text, language ?? 'en', wordMap) : null
   const saved = bookmarks.data?.some((record) => record.lessonId === lesson.id) ?? false
   const duration = formatDuration(lesson.durationSec)
 
@@ -77,10 +78,11 @@ export function LessonPage() {
         </div>
       </section>
       <section className="detail-stats">
-        <div><strong>{stats.total}</strong><span>{t('totalWords')}</span></div>
-        <div><strong>{stats.unique}</strong><span>{t('uniqueWords')}</span></div>
-        <div className="accent"><strong>{stats.newWords}</strong><span>{t('newWords')}</span></div>
+        <div><strong>{stats ? <CountUp value={stats.total} /> : '—'}</strong><span>{t('totalWords')}</span></div>
+        <div><strong>{stats ? <CountUp value={stats.unique} /> : '—'}</strong><span>{t('uniqueWords')}</span></div>
+        <div className="accent"><strong>{stats ? <CountUp value={stats.newWords} /> : (lesson.newWordsCount ?? '—')}</strong><span>{t('newWords')}</span></div>
       </section>
+      <p className="stat-source">{stats ? t('computedLocally') : t('serverNumbers')}</p>
       {lesson.description && <section><h2>{t('description')}</h2><p className="detail-description">{lesson.description}</p></section>}
       {!lesson.text && <EmptyState title={t('noResults')} />}
     </div>
