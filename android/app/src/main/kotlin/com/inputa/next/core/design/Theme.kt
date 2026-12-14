@@ -154,7 +154,14 @@ private fun lqMiuixColors(): Colors = darkColorScheme(
     sliderBackground = Color.White.copy(alpha = 0.14f),
 )
 
-/** Miuix 文本等级映射到 [LqType]，保持原有字号节奏。 */
+/**
+ * Miuix 文本等级映射到 [LqType]。
+ *
+ * 这里的每一档都被 Miuix 组件按语义使用：`BasicComponent` 的行标题取 `headline1`、
+ * 副标题取 `body2`，`TextField` 取 `main`，所以只能按「行标题 / 正文 / 辅助文字」
+ * 的实际用途给字号，不能把手写页面的视觉字号直接搬过来，否则设置页那种
+ * 一行标题会被放大成 30sp 的巨型文本。
+ */
 private fun lqMiuixTextStyles(): TextStyles {
     fun style(
         size: Int,
@@ -167,20 +174,24 @@ private fun lqMiuixTextStyles(): TextStyles {
         letterSpacing = letterSpacing.sp,
     )
     return defaultTextStyles(
+        // 正文与输入框。
         main = style(15),
-        paragraph = style(14),
-        body1 = style(14),
-        body2 = style(12),
+        paragraph = style(15),
+        body1 = style(15),
+        // 行副标题 / 说明文字。
+        body2 = style(13),
         button = style(15, FontWeight.Medium),
         footnote1 = style(12),
         footnote2 = style(11),
-        headline1 = style(30, FontWeight.Bold, -0.6),
-        headline2 = style(24, FontWeight.Bold, -0.4),
-        subtitle = style(17, FontWeight.Medium),
-        title1 = style(19, FontWeight.SemiBold, -0.2),
-        title2 = style(17, FontWeight.SemiBold),
-        title3 = style(15, FontWeight.Medium),
-        title4 = style(14),
+        // 列表行标题，与 Miuix 的 17sp 基准对齐。
+        headline1 = style(16, FontWeight.Medium),
+        headline2 = style(16, FontWeight.SemiBold),
+        subtitle = style(13, FontWeight.Medium),
+        // 页面级大标题。
+        title1 = style(30, FontWeight.Bold, -0.6),
+        title2 = style(24, FontWeight.Bold, -0.4),
+        title3 = style(19, FontWeight.SemiBold, -0.2),
+        title4 = style(17, FontWeight.SemiBold),
     )
 }
 
