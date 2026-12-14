@@ -1,6 +1,13 @@
 package com.inputa.next.core.design
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +62,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -651,5 +662,107 @@ fun LqSearchField(
         } else {
             null
         },
+    )
+}
+
+/** 紧凑数字：1,234 / 12.3K / 1.2M。统计界面共用一套规则，避免各处小数位不一致。 */
+fun formatCompactNumber(value: Int): String = when {
+    value >= 1_000_000 -> String.format(Locale.US, "%.1fM", value / 1_000_000.0)
+    value >= 10_000 -> String.format(Locale.US, "%.1fK", value / 1_000.0)
+    value >= 1_000 -> String.format(Locale.US, "%,d", value)
+    else -> value.toString()
+}
+
+/**
+ * 统一的统计数字（#34 的动效）：加载中是呼吸骨架，拿到值后从 0 缓动到实际值。
+ * Home / Stats / 课程详情只调字号与颜色，不再各写一份动画。
+ */
+@Composable
+fun LqAnimatedCount(
+    value: Int?,
+    modifier: Modifier = Modifier,
+    loading: Boolean = false,
+    color: Color = LqColors.textStrong,
+    fontSize: TextUnit = LqType.title,
+    fontWeight: FontWeight? = FontWeight.Bold,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    pulseSize: DpSize = DpSize(36.dp, 18.dp),
+    durationMillis: Int = 700,
+) {
+    when {
+        loading -> LqCountPulse(modifier = modifier, size = pulseSize, color = color)
+        value == null -> Text(
+            text = "—",
+            modifier = modifier,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            letterSpacing = letterSpacing,
+        )
+
+        else -> {
+            val animated = remember { Animatable(0f) }
+            LaunchedEffect(value) {
+                animated.animateTo(
+                    targetValue = value.toFloat(),
+                    animationSpec = tween(durationMillis = durationMillis, easing = EaseOutCubic),
+                )
+            }
+            Text(
+                text = formatCompactNumber(animated.value.roundToInt()),
+                modifier = modifier,
+                color = color,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                letterSpacing = letterSpacing,
+            )
+        }
+    }
+}
+
+/** 加载占位：短骨架条按透明度呼吸，真实数字到达后滚动进场。 */
+@Composable
+fun LqCountPulse(
+    modifier: Modifier = Modifier,
+    size: DpSize = DpSize(36.dp, 18.dp),
+    color: Color = LqColors.textStrong,
+) {
+    val transition = rememberInfiniteTransition(label = "count-pulse")
+    val alpha = transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "count-pulse-alpha",
+    ).value
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(4.dp))
+            .background(color.copy(alpha = alpha)),
+    )
+}
+
+/** 标注数字来源的小胶囊：本机计算 vs LingQ 服务端值。 */
+@Composable
+fun LqSourceTag(
+    label: String,
+    modifier: Modifier = Modifier,
+    tint: Color = LqColors.faint,
+    background: Color = LqColors.surfaceHigh,
+) {
+    Text(
+        text = label,
+        modifier = modifier
+            .clip(RoundedCornerShape(LqRadius.pill))
+            .background(background)
+            .padding(horizontal = LqSpace.sm, vertical = 1.dp),
+        color = tint,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.4.sp,
+        maxLines = 1,
     )
 }

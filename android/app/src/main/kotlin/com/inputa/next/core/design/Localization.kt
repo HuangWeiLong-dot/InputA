@@ -118,6 +118,9 @@ private val ZH: Map<String, String> = mapOf(
     "Total tracked" to "已记录词汇",
     "Goal reached today." to "今日目标已完成。",
     "Stats are calculated from word statuses saved on this device." to "统计根据保存在此设备上的词汇状态计算。",
+    "Tap a number to see those words." to "点数字可以查看对应的单词。",
+    "Open in Vocabulary" to "在词库中查看",
+    "Local" to "本机",
 
     // 课程详情
     "Bookmark" to "收藏",
@@ -143,6 +146,9 @@ private val ZH: Map<String, String> = mapOf(
     "Total Words" to "总词数",
     "Unique Words" to "独立词数",
     "New Words" to "生词数",
+    "Counted on this device from the lesson text" to "按本机词库和课程正文计算",
+    "LingQ server numbers; this lesson's text is not on this device yet" to
+        "LingQ 服务端数字；本机还没有这节课的正文",
     "Lesson marked complete" to "已标记课程完成",
     "Saved to bookmarks" to "已加入收藏",
     "Bookmark removed" to "已取消收藏",

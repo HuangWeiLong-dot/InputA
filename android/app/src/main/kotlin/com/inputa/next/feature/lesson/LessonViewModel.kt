@@ -1,13 +1,17 @@
 package com.inputa.next.feature.lesson
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.CurrentLesson
 import com.inputa.next.core.data.LessonDetail
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonTextCache
+import com.inputa.next.core.data.LessonWordStats
 import com.inputa.next.core.data.LingqApi
+import com.inputa.next.core.data.MIN_PLAUSIBLE_LESSON_TOKENS
 import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.WordCountSource
 import com.inputa.next.core.data.computeLessonWordStats
 import com.inputa.next.core.data.local.BookmarkStore
 import com.inputa.next.core.data.local.LocalWordStore
@@ -97,25 +101,46 @@ class LessonViewModel @Inject constructor(
         }
         // 详情页有正文：Total / Unique / New 一律按本机词库算，服务端数字只作缺省。
         // 词状态只写本地、不回写 LingQ，服务端统计必然与阅读器里的颜色对不上。
+        val records = localWords.load(language)
         detail?.let { loaded ->
-            val text = resolveText(loaded.lesson.id, loaded.text)
-            if (!text.isNullOrBlank()) {
-                textCache.put(language, loaded.lesson.id, text)
-                val stats = computeLessonWordStats(api, text, language, localWords.load(language))
+            val resolved = resolveStats(loaded.lesson.id, loaded.text, records)
+            if (resolved != null) {
+                textCache.put(language, loaded.lesson.id, resolved.text)
+                Log.d(
+                    TAG,
+                    "lesson=${loaded.lesson.id} source=${resolved.source} tokens=${resolved.stats.total} " +
+                        "unique=${resolved.stats.unique} new=${resolved.stats.newWords} " +
+                        "server=${loaded.totalWords}/${loaded.uniqueWords}/${loaded.newWords}",
+                )
                 detail = loaded.copy(
-                    text = text,
-                    totalWords = stats.total,
-                    uniqueWords = stats.unique,
-                    newWords = stats.newWords,
-                    lesson = loaded.lesson.copy(newWordsCount = stats.newWords),
+                    text = resolved.text,
+                    totalWords = resolved.stats.total,
+                    uniqueWords = resolved.stats.unique,
+                    newWords = resolved.stats.newWords,
+                    lesson = loaded.lesson.copy(newWordsCount = resolved.stats.newWords),
+                    wordCountSource = WordCountSource.Local,
+                )
+            } else {
+                // 正文没拿到（刚导入的课常常只有 `processing` 之类的占位串）：保留服务端数字，
+                // 并在详情页标注“服务端值”。绝不把 0/1 个 token 当成算出来的结果。
+                Log.d(
+                    TAG,
+                    "lesson=${loaded.lesson.id} no plausible text; server numbers " +
+                        "${loaded.totalWords}/${loaded.uniqueWords}/${loaded.newWords}",
+                )
+                detail = loaded.copy(
+                    wordCountSource = WordCountSource.Server,
+                    lesson = loaded.lesson.copy(
+                        newWordsCount = loaded.newWords ?: loaded.lesson.newWordsCount,
+                    ),
                 )
             }
         }
         // 详情接口失败但本机有缓存正文时，仍然用本地词库把详情页填起来。
         if (detail == null) {
-            val cachedText = textCache.get(language, lesson.id)?.takeIf { it.hasLetters() }
-            if (!cachedText.isNullOrBlank()) {
-                val stats = computeLessonWordStats(api, cachedText, language, localWords.load(language))
+            val cachedText = textCache.get(language, lesson.id)
+            val stats = cachedText?.let { statsFor("text-cache", lesson.id, it, records) }
+            if (cachedText != null && stats != null) {
                 detail = LessonDetail(
                     lesson = lesson.copy(newWordsCount = stats.newWords),
                     description = null,
@@ -123,6 +148,7 @@ class LessonViewModel @Inject constructor(
                     totalWords = stats.total,
                     uniqueWords = stats.unique,
                     newWords = stats.newWords,
+                    wordCountSource = WordCountSource.Local,
                 )
             }
         }
@@ -142,20 +168,66 @@ class LessonViewModel @Inject constructor(
         }
     }
 
+    /** 已经确认可信的正文 + 它的来源，用于日志定位 1/1/1 这类异常。 */
+    private data class ResolvedLessonText(
+        val source: String,
+        val text: String,
+        val stats: LessonWordStats,
+    )
+
     /**
-     * 详情接口的 /text/ 有时返回空或统计字段；依次回落到本机缓存和阅读器同款 sentences 接口，
-     * 拿到真正的正文后就能完全用本机词库计算 Total / Unique / New。
+     * 详情接口的 /text/ 有时返回空或统计字段；依次回落到本机缓存和阅读器同款 sentences 接口。
+     * 每个来源都要过 [statsFor] 的可信度检查：只有 token 数达到下限的正文才算数，
+     * 否则继续回落到下一个来源；全部失败就返回 null，让调用方保留服务端数字。
      */
-    private suspend fun resolveText(lessonId: Int, text: String?): String? {
-        if (!text.isNullOrBlank() && text.hasLetters()) return text
-        textCache.get(language, lessonId)?.takeIf { it.hasLetters() }?.let { return it }
-        return runCatching {
+    private suspend fun resolveStats(
+        lessonId: Int,
+        detailText: String?,
+        records: Map<String, Int>,
+    ): ResolvedLessonText? {
+        if (!detailText.isNullOrBlank()) {
+            statsFor("lesson-detail", lessonId, detailText, records)?.let { stats ->
+                return ResolvedLessonText("lesson-detail", detailText, stats)
+            }
+        }
+        val cached = textCache.get(language, lessonId)
+        if (!cached.isNullOrBlank()) {
+            statsFor("text-cache", lessonId, cached, records)?.let { stats ->
+                return ResolvedLessonText("text-cache", cached, stats)
+            }
+        }
+        val sentencesText = runCatching {
             api.sentences(language, lessonId).joinToString("\n") { it.text }
-        }.getOrNull()?.takeIf { it.hasLetters() }
+        }.getOrNull()
+        if (!sentencesText.isNullOrBlank()) {
+            statsFor("sentences-api", lessonId, sentencesText, records)?.let { stats ->
+                return ResolvedLessonText("sentences-api", sentencesText, stats)
+            }
+        }
+        Log.d(TAG, "lesson=$lessonId no source returned plausible text")
+        return null
     }
 
-    /** 正文必须含字母；`{"text": 1}` 这类统计值不能被当成课文。 */
-    private fun String.hasLetters(): Boolean = any { it.isLetter() }
+    /**
+     * 按本机词库算词数，同时校验正文可信度：少于 [MIN_PLAUSIBLE_LESSON_TOKENS] 个 token
+     * 说明拿到的不是正文（占位串 / 被折成单词的残片），返回 null 并记日志，由调用方回落到服务端数字。
+     */
+    private fun statsFor(
+        source: String,
+        lessonId: Int,
+        text: String,
+        records: Map<String, Int>,
+    ): LessonWordStats? {
+        val stats = computeLessonWordStats(api, text, language, records)
+        if (stats.total < MIN_PLAUSIBLE_LESSON_TOKENS) {
+            Log.d(
+                TAG,
+                "lesson=$lessonId source=$source rejected: tokens=${stats.total} chars=${text.length}",
+            )
+            return null
+        }
+        return stats
+    }
 
     fun addToPlaylist() {
         val lesson = currentLessonSummary() ?: return
@@ -194,4 +266,9 @@ class LessonViewModel @Inject constructor(
 
     private fun currentLessonSummary(): LessonSummary? =
         _state.value.detail?.lesson ?: _state.value.selected ?: current.lesson
+
+    private companion object {
+        /** logcat 过滤用：`adb logcat -s LessonStats` 可以直接看到正文来源和词数。 */
+        const val TAG = "LessonStats"
+    }
 }

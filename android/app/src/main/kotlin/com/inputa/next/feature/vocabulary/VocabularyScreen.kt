@@ -75,6 +75,8 @@ private val VocabRowHeight = 58.dp
 fun VocabularyScreen(
     onOpenReview: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 统计页下钻时带来的筛选条件；null 表示沿用当前筛选。 */
+    initialFilter: VocabFilter? = null,
     viewModel: VocabularyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,6 +86,10 @@ fun VocabularyScreen(
     val appLanguage = LocalAppLanguage.current
 
     LaunchedEffect(Unit) { viewModel.load() }
+
+    LaunchedEffect(initialFilter) {
+        if (initialFilter != null) viewModel.setFilter(initialFilter)
+    }
 
     LaunchedEffect(state.notice) {
         val message = state.notice

@@ -7,6 +7,7 @@ import com.inputa.next.core.data.CurrentLesson
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonTextCache
 import com.inputa.next.core.data.LingqApi
+import com.inputa.next.core.data.MIN_PLAUSIBLE_LESSON_TOKENS
 import com.inputa.next.core.data.Meaning
 import com.inputa.next.core.data.ReaderSentence
 import com.inputa.next.core.data.ReaderToken
@@ -191,8 +192,9 @@ class ReaderViewModel @Inject constructor(
                 return
             }
         }
-        if (sentences.isNotEmpty()) {
-            // 正文到手就记下来：首页/详情的 new words 要用本机词库本地算。
+        // 正文到手就记下来：首页/详情的 new words 要用本机词库本地算。
+        // 只有 0/1 个 token 的是占位残片，缓存进去会让首页/详情长期把它当成「1 个生词」。
+        if (sentences.sumOf { it.tokens.size } >= MIN_PLAUSIBLE_LESSON_TOKENS) {
             textCache.put(language, lesson.id, sentences.joinToString("\n") { it.text })
         }
         _state.update { state ->
