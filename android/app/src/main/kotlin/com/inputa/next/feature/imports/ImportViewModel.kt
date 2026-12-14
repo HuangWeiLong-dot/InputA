@@ -5,14 +5,18 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.AiClient
+import com.inputa.next.core.data.ApiException
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LingqApi
 import com.inputa.next.core.data.MimoTtsClient
 import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.local.ImportHistoryStore
+import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.media.PreviewAudioPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.net.URI
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -24,12 +28,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val URL_INVALID = "Enter a full http:// or https:// URL."
+
+/** 空串不报错；填了链接就要求 http/https 且能解析出主机名，明显无效的串不必发给服务端。 */
+private fun urlValidationError(url: String): String? {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return null
+    val parsed = runCatching { URI(trimmed) }.getOrElse { return URL_INVALID }
+    val scheme = parsed.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") return URL_INVALID
+    if (parsed.host.isNullOrBlank()) return URL_INVALID
+    return null
+}
+
 @HiltViewModel
 class ImportViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
     private val ai: AiClient,
     private val tts: MimoTtsClient,
+    private val settings: SettingsStore,
+    private val importHistory: ImportHistoryStore,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -53,7 +72,13 @@ class ImportViewModel @Inject constructor(
         val ttsPlaying: Boolean = false,
         val ttsPreparing: Boolean = false,
         val error: String? = null,
+        /** 服务端或网络层返回的原始信息，原样展示，不进翻译词典。 */
+        val errorDetail: String? = null,
         val imported: LessonSummary? = null,
+        /** LingQ 收下了导入但还没返回可用课程：不是失败，页面按「等待索引」展示。 */
+        val pendingIndexing: Boolean = false,
+        /** 命中的重复导入标题；非空时先提示，不直接提交。 */
+        val duplicateTitle: String? = null,
     ) {
         val loading: Boolean get() = phase == Phase.Importing
         val idle: Boolean get() = phase == Phase.Idle
@@ -65,9 +90,20 @@ class ImportViewModel @Inject constructor(
 
         /** 提交、AI 清洗与试听统一取这份正文：文件优先，否则用粘贴区。 */
         val effectiveText: String get() = fileText ?: text
+
+        /** 会提交的字符数，摘要里展示。 */
+        val characters: Int get() = effectiveText.length
+
+        /** URL 本地校验结果；null 表示没填或合法。 */
+        val urlError: String? get() = urlValidationError(url)
     }
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(
+        State(
+            level = settings.importLevel.value,
+            collection = settings.importCollection.value,
+        ),
+    )
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val previewPlayer = PreviewAudioPlayer()
@@ -88,8 +124,13 @@ class ImportViewModel @Inject constructor(
         }
     }
 
-    fun setTitle(value: String) = _state.update { it.copy(title = value, error = null) }
-    fun setUrl(value: String) = _state.update { it.copy(url = value, error = null) }
+    fun setTitle(value: String) = _state.update {
+        it.copy(title = value, error = null, errorDetail = null, duplicateTitle = null)
+    }
+
+    fun setUrl(value: String) = _state.update {
+        it.copy(url = value, error = null, errorDetail = null, duplicateTitle = null)
+    }
 
     fun setText(value: String) {
         when (_state.value.phase) {
@@ -107,6 +148,8 @@ class ImportViewModel @Inject constructor(
                 aiProcessed = false,
                 ttsAudioPath = null,
                 error = null,
+                errorDetail = null,
+                duplicateTitle = null,
             )
         }
         stopTtsPlayback()
@@ -128,14 +171,30 @@ class ImportViewModel @Inject constructor(
                 aiProcessed = false,
                 ttsAudioPath = null,
                 error = null,
+                errorDetail = null,
+                duplicateTitle = null,
             )
         }
         stopTtsPlayback()
     }
 
     fun setCollection(value: String) = _state.update { it.copy(collection = value) }
-    fun setLevel(value: Int) = _state.update { it.copy(level = value) }
+
+    /** 等级是跨次沿用的小偏好，直接落到 [SettingsStore]，下次打开导入页就是上次的选择。 */
+    fun setLevel(value: Int) {
+        settings.setImportLevel(value)
+        _state.update { it.copy(level = value, error = null) }
+    }
+
     fun consumeImported() = _state.update { it.copy(imported = null) }
+
+    /** 结果态里的「再导入一节」：清空正文与结果，保留等级/合集默认值。 */
+    fun importAnother() {
+        previewPlayer.stop()
+        _state.update {
+            State(level = it.level, collection = settings.importCollection.value)
+        }
+    }
 
     fun toggleAi() {
         val current = _state.value
@@ -295,12 +354,19 @@ class ImportViewModel @Inject constructor(
                 ttsAudioPath = null,
                 fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
                 error = null,
+                errorDetail = null,
+                duplicateTitle = null,
             )
         }
         activeJob = viewModelScope.launch {
             try {
                 val extracted = withContext(Dispatchers.IO) {
-                    DocumentTextExtractor.extract(context, uri) { progress ->
+                    // 取消检查直接落到读取循环里，大文件不必等读完才生效。
+                    DocumentTextExtractor.extract(
+                        context = context,
+                        uri = uri,
+                        isCancelled = { opId != operationId },
+                    ) { progress ->
                         if (opId == operationId) {
                             _state.update { it.copy(fileProgress = progress) }
                         }
@@ -317,6 +383,7 @@ class ImportViewModel @Inject constructor(
                             aiProcessed = false,
                             fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
                             error = null,
+                            errorDetail = null,
                         )
                     } else {
                         it
@@ -331,6 +398,7 @@ class ImportViewModel @Inject constructor(
                             phase = Phase.Idle,
                             fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN,
                             error = (error as? ImportFileException)?.message ?: "Could not read the file.",
+                            errorDetail = null,
                         )
                     }
                 }
@@ -338,69 +406,126 @@ class ImportViewModel @Inject constructor(
         }
     }
 
-    private fun cancelFileRead() {
+    /** 放弃正在读取的文件：读取循环下一次检查就到 Idle，进度条随之消失。 */
+    fun cancelFileRead() {
+        if (_state.value.phase != Phase.ReadingFile) return
         operationId++
         activeJob?.cancel()
         activeJob = null
         _state.update {
-            if (it.phase == Phase.ReadingFile) {
-                it.copy(phase = Phase.Idle, fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN, error = null)
-            } else {
-                it
-            }
+            it.copy(phase = Phase.Idle, fileProgress = DocumentTextExtractor.PROGRESS_UNKNOWN, error = null)
         }
     }
 
-    fun submit() {
+    /** 放弃等待中的导入请求；服务端可能已经收到，所以不写导入历史。 */
+    fun cancelImport() {
+        if (_state.value.phase != Phase.Importing) return
+        operationId++
+        activeJob?.cancel()
+        activeJob = null
+        _state.update { it.copy(phase = Phase.Idle, error = null, errorDetail = null) }
+    }
+
+    /**
+     * 提交导入。[force] 为 true 时跳过重复内容提示（用户在提示里选了「仍然导入」）。
+     */
+    fun submit(force: Boolean = false) {
         val current = _state.value
         if (current.phase != Phase.Idle) return
         if (current.title.isBlank()) {
-            _state.update { it.copy(error = "Give the lesson a title.") }
+            _state.update { it.copy(error = "Give the lesson a title.", errorDetail = null) }
+            return
+        }
+        current.urlError?.let { message ->
+            _state.update { it.copy(error = message, errorDetail = null) }
             return
         }
         if (current.effectiveText.isBlank() && current.url.isBlank()) {
-            _state.update { it.copy(error = "Paste an article URL or some text.") }
+            _state.update { it.copy(error = "Paste an article URL or some text.", errorDetail = null) }
             return
         }
+        val fingerprint = ImportHistoryStore.fingerprintOf(
+            if (current.effectiveText.isNotBlank()) current.effectiveText else current.url,
+        )
+        if (!force) {
+            val duplicate = importHistory.findDuplicate(fingerprint)
+            if (duplicate != null) {
+                // 先提示再让用户决定，不静默产生第二份副本。
+                _state.update {
+                    it.copy(duplicateTitle = duplicate.title, error = null, errorDetail = null)
+                }
+                return
+            }
+        }
 
+        // 合集名跨次记住：等级在 setLevel 时已经写过。
+        settings.setImportCollection(current.collection)
         previewPlayer.stop()
         val opId = ++operationId
-        _state.update { it.copy(phase = Phase.Importing, error = null) }
+        _state.update {
+            it.copy(
+                phase = Phase.Importing,
+                error = null,
+                errorDetail = null,
+                duplicateTitle = null,
+                pendingIndexing = false,
+            )
+        }
         activeJob = viewModelScope.launch {
-            try {
-                val result = runCatching {
-                    api.importLesson(
-                        language = session.language(),
-                        title = current.title.trim(),
-                        text = current.effectiveText.takeIf { it.isNotBlank() },
-                        url = current.url.takeIf { it.isNotBlank() },
-                        level = current.level,
-                        collectionTitle = current.collection.takeIf { it.isNotBlank() },
+            val result = runCatching {
+                api.importLesson(
+                    language = session.language(),
+                    title = current.title.trim(),
+                    text = current.effectiveText.takeIf { it.isNotBlank() },
+                    url = current.url.takeIf { it.isNotBlank() },
+                    level = current.level,
+                    collectionTitle = current.collection.takeIf { it.isNotBlank() },
+                )
+            }.onFailure { cancellation ->
+                if (cancellation is CancellationException) throw cancellation
+            }
+            if (opId != operationId) return@launch
+
+            val lesson = result.getOrNull()
+            val failure = result.exceptionOrNull()
+            // 请求被服务端接受（含只返回空体的「已收下，稍后索引」）才记内容指纹。
+            if (failure == null) importHistory.recordContent(fingerprint, current.title.trim())
+
+            val detail = failure?.message?.takeIf { it.isNotBlank() }
+            val code = (failure as? ApiException)?.code
+            val authFailure = code == 401 || code == 403
+            val usedUrl = current.effectiveText.isBlank() && current.url.isNotBlank()
+            val urlFailure = usedUrl && failure != null && !authFailure
+
+            _state.update {
+                when {
+                    opId != operationId -> it
+                    lesson != null && lesson.id > 0 -> it.copy(
+                        phase = Phase.Idle,
+                        imported = lesson,
+                        pendingIndexing = false,
+                        error = null,
+                        errorDetail = null,
                     )
-                }.onFailure { cancellation ->
-                    if (cancellation is CancellationException) throw cancellation
-                }
-                if (opId != operationId) return@launch
-                val lesson = result.getOrNull()
-                val failure = result.exceptionOrNull()
-                _state.update {
-                    if (opId != operationId) {
-                        it
-                    } else if (lesson != null) {
-                        it.copy(phase = Phase.Idle, imported = lesson, error = null)
-                    } else {
-                        it.copy(
-                            phase = Phase.Idle,
-                            error = failure?.message
-                                ?: "Import started but LingQ didn't return the lesson yet. Check your library shortly.",
-                        )
-                    }
-                }
-            } finally {
-                if (opId == operationId) {
-                    _state.update {
-                        if (it.phase == Phase.Importing) it.copy(phase = Phase.Idle) else it
-                    }
+                    // 没抛错但也没给出可用 id：LingQ 收下了，只是还没索引完，不算失败。
+                    failure == null -> it.copy(
+                        phase = Phase.Idle,
+                        imported = null,
+                        pendingIndexing = true,
+                        error = null,
+                        errorDetail = null,
+                    )
+                    else -> it.copy(
+                        phase = Phase.Idle,
+                        pendingIndexing = false,
+                        error = when {
+                            urlFailure ->
+                                "LingQ could not fetch that URL. Check that it opens in a browser, or paste the article text instead."
+                            detail != null -> detail
+                            else -> "Import failed. Try again."
+                        },
+                        errorDetail = if (urlFailure) detail else null,
+                    )
                 }
             }
         }

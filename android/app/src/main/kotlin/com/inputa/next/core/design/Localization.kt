@@ -424,6 +424,33 @@ private val ZH: Map<String, String> = mapOf(
     "This PDF is password protected." to "PDF 有密码保护，无法读取。",
     "Unsupported file encoding. Save the file as UTF-8 and try again." to
         "不支持的文件编码。请另存为 UTF-8 后重试。",
+    "This file is too large to import. Split it into smaller files or paste the text instead." to
+        "文件太大，无法导入。请拆成小文件，或直接粘贴正文。",
+    "Enter a full http:// or https:// URL." to "请输入完整的 http:// 或 https:// 链接。",
+    "Cancel file read" to "取消读取文件",
+    "Cancel import" to "取消导入",
+    "What will be sent" to "将要提交的内容",
+    "Characters" to "字符数",
+    "Source" to "来源",
+    "Pasted text" to "粘贴的文本",
+    "Pasted text and URL" to "粘贴的文本和链接",
+    "URL" to "链接",
+    "Already imported" to "已经导入过",
+    "You already imported this text. Importing again creates a second copy in your library." to
+        "这段内容之前已经导入过，再次导入会在资料库里多出一份副本。",
+    "Import anyway" to "仍然导入",
+    "LingQ could not fetch that URL. Check that it opens in a browser, or paste the article text instead." to
+        "LingQ 没能抓取这个链接。请确认它能在浏览器打开，或直接粘贴正文。",
+    "Import failed. Try again." to "导入失败，请重试。",
+    "Lesson imported" to "导入完成",
+    "It now appears under Lessons → Imported." to "它已经出现在 课程 → 已导入 里。",
+    "View in Lessons" to "在课程页查看",
+    "Open lesson now" to "立即打开课程",
+    "Import another lesson" to "再导入一节",
+    "LingQ is still building this lesson" to "LingQ 还在处理这节课程",
+    "It will appear under Lessons → Imported once LingQ finishes. You don't need to import it again." to
+        "LingQ 处理完成后它就会出现在 课程 → 已导入 里，不用重复导入。",
+    "Back to Lessons" to "返回课程页",
     "Clean text with AI" to "用 AI 清洗文本",
     "Cancel AI processing" to "取消 AI 处理",
     "Cleaning with AI…" to "正在用 AI 清洗…",

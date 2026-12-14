@@ -99,6 +99,26 @@ class SettingsStore @Inject constructor(
     )
     val lessonSort = _lessonSort.asStateFlow()
 
+    /** 导入页上次用过的等级，下次打开直接沿用。 */
+    private val _importLevel = MutableStateFlow(prefs.getInt(KEY_IMPORT_LEVEL, 2).coerceIn(1, 6))
+    val importLevel = _importLevel.asStateFlow()
+
+    fun setImportLevel(level: Int) {
+        val clamped = level.coerceIn(1, 6)
+        prefs.edit().putInt(KEY_IMPORT_LEVEL, clamped).apply()
+        _importLevel.value = clamped
+    }
+
+    /** 导入页上次用过的合集名，作为下次的默认值。 */
+    private val _importCollection = MutableStateFlow(prefs.getString(KEY_IMPORT_COLLECTION, "").orEmpty())
+    val importCollection = _importCollection.asStateFlow()
+
+    fun setImportCollection(title: String) {
+        val normalized = title.trim()
+        prefs.edit().putString(KEY_IMPORT_COLLECTION, normalized).apply()
+        _importCollection.value = normalized
+    }
+
     fun setLessonSort(value: LessonSort) {
         prefs.edit().putString(KEY_SORT, value.name).apply()
         _lessonSort.value = value
@@ -261,6 +281,8 @@ class SettingsStore @Inject constructor(
         const val KEY_AI_DEFINITION_ONLY = "ai_definition_only"
         const val KEY_TRANSLATION_LANGUAGE = "translation_language"
         const val KEY_SORT = "lesson_sort"
+        const val KEY_IMPORT_LEVEL = "import_level"
+        const val KEY_IMPORT_COLLECTION = "import_collection"
         const val KEY_DAILY_GOAL = "daily_goal"
         const val KEY_REVIEW_SIZE = "review_session_size"
         const val KEY_REVIEW_RANDOM = "review_random"
