@@ -71,13 +71,13 @@ private enum class SettingsSheet {
  *
  * #37：AI 配置只保留一个入口（打开 ChatScreen 的 AI setup），其余 AI 界面深链到同一处；
  * 深色是唯一主题，原来的 Theme 行与 ThemeSheet 已删除。
+ *
+ * #78：Stats 与 Import Lesson 这两行和底栏/首页重复，已删除；设置只保留真正属于设置的东西。
  */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
-    onOpenStats: () -> Unit,
-    onOpenImport: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenLanguages: () -> Unit,
     onOpenMethod: () -> Unit,
@@ -196,8 +196,6 @@ fun SettingsScreen(
                     icon = LqIcons.BookOpen,
                     onClick = { sheet = SettingsSheet.Lesson },
                 )
-                SettingRow("Stats", null, LqIcons.BarChart, onOpenStats)
-                SettingRow("Import Lesson", null, LqIcons.Plus, onOpenImport)
             }
 
             SettingsGroup("AI") {
@@ -290,81 +288,84 @@ fun SettingsScreen(
                     },
                 )
             }
+
+            // 面板必须留在 Scaffold 的 content 里：Miuix 的弹层靠 Scaffold 通过
+            // CompositionLocal 提供的 host 渲染，写在 Scaffold 外面会拿不到 host，
+            // 面板被静默丢弃，表现就是点了设置行完全没有反应。
+            when (sheet) {
+                SettingsSheet.DailyGoal -> DailyGoalSheet(
+                    goal = dailyGoal,
+                    learnedToday = viewModel.learnedToday,
+                    onIncrease = viewModel::increaseDailyGoal,
+                    onDecrease = viewModel::decreaseDailyGoal,
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.Review -> ReviewSettingsSheet(
+                    sessionSize = reviewSize,
+                    random = reviewRandom,
+                    onSessionSize = viewModel::setReviewSessionSize,
+                    onRandom = viewModel::setReviewRandom,
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.WordPopup -> WordPopupSheet(
+                    pronounceOnTap = pronounceOnTap,
+                    autoCreateLingq = autoCreateLingq,
+                    autoTranslate = autoTranslate,
+                    translationLanguage = translationLanguage,
+                    onPronounceOnTap = viewModel::setPronounceOnTap,
+                    onAutoCreateLingq = viewModel::setAutoCreateLingq,
+                    onAutoTranslate = viewModel::setAutoTranslate,
+                    onTranslationLanguage = viewModel::setTranslationLanguage,
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.Lesson -> LessonSettingsSheet(
+                    mode = readerMode,
+                    onMode = viewModel::setReaderMode,
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.Notifications -> NotificationsSheet(
+                    enabled = reminderEnabled,
+                    hour = reminderHour,
+                    minute = reminderMinute,
+                    onToggle = toggleReminder,
+                    onTime = viewModel::setReminderTime,
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.Interface -> InterfaceLanguageSheet(
+                    current = appLanguage,
+                    onSelect = viewModel::setAppLanguage,
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.MimoKey -> MimoApiKeySheet(
+                    initialKey = viewModel.mimoKey(),
+                    onSave = { key ->
+                        viewModel.saveMimoKey(key)
+                        sheet = null
+                    },
+                    onDismiss = { sheet = null },
+                )
+
+                SettingsSheet.Profile -> ProfileSheet(
+                    username = displayName,
+                    avatarPath = avatarPath,
+                    onPickAvatar = viewModel::saveAvatar,
+                    onSave = { name ->
+                        viewModel.saveDisplayName(name)
+                        sheet = null
+                    },
+                    onDismiss = { sheet = null },
+                    bottomPadding = LqSpace.xxxl,
+                )
+
+                null -> Unit
+            }
         }
-    }
-
-    when (sheet) {
-        SettingsSheet.DailyGoal -> DailyGoalSheet(
-            goal = dailyGoal,
-            learnedToday = viewModel.learnedToday,
-            onIncrease = viewModel::increaseDailyGoal,
-            onDecrease = viewModel::decreaseDailyGoal,
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.Review -> ReviewSettingsSheet(
-            sessionSize = reviewSize,
-            random = reviewRandom,
-            onSessionSize = viewModel::setReviewSessionSize,
-            onRandom = viewModel::setReviewRandom,
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.WordPopup -> WordPopupSheet(
-            pronounceOnTap = pronounceOnTap,
-            autoCreateLingq = autoCreateLingq,
-            autoTranslate = autoTranslate,
-            translationLanguage = translationLanguage,
-            onPronounceOnTap = viewModel::setPronounceOnTap,
-            onAutoCreateLingq = viewModel::setAutoCreateLingq,
-            onAutoTranslate = viewModel::setAutoTranslate,
-            onTranslationLanguage = viewModel::setTranslationLanguage,
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.Lesson -> LessonSettingsSheet(
-            mode = readerMode,
-            onMode = viewModel::setReaderMode,
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.Notifications -> NotificationsSheet(
-            enabled = reminderEnabled,
-            hour = reminderHour,
-            minute = reminderMinute,
-            onToggle = toggleReminder,
-            onTime = viewModel::setReminderTime,
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.Interface -> InterfaceLanguageSheet(
-            current = appLanguage,
-            onSelect = viewModel::setAppLanguage,
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.MimoKey -> MimoApiKeySheet(
-            initialKey = viewModel.mimoKey(),
-            onSave = { key ->
-                viewModel.saveMimoKey(key)
-                sheet = null
-            },
-            onDismiss = { sheet = null },
-        )
-
-        SettingsSheet.Profile -> ProfileSheet(
-            username = displayName,
-            avatarPath = avatarPath,
-            onPickAvatar = viewModel::saveAvatar,
-            onSave = { name ->
-                viewModel.saveDisplayName(name)
-                sheet = null
-            },
-            onDismiss = { sheet = null },
-            bottomPadding = LqSpace.xxxl,
-        )
-
-        null -> Unit
     }
 }
 

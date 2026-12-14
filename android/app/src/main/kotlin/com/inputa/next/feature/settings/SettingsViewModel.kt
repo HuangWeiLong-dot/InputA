@@ -85,6 +85,9 @@ class SettingsViewModel @Inject constructor(
     fun saveMimoKey(key: String) = session.saveMimoApiKey(key)
 
     fun setReminderEnabled(enabled: Boolean) {
+        // 先落盘再排期：只调 AlarmManager 不写设置的话，开关不会亮、
+        // 重进设置页又变回 Off，看起来就是点了没反应。
+        settings.setReminderEnabled(enabled)
         if (enabled) {
             reminder.schedule(settings.reminderHour.value, settings.reminderMinute.value)
         } else {
@@ -92,7 +95,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setReminderTime(hour: Int, minute: Int) = reminder.reschedule(hour, minute)
+    fun setReminderTime(hour: Int, minute: Int) {
+        settings.setReminderTime(hour, minute)
+        reminder.reschedule(hour, minute)
+    }
 
     fun saveDisplayName(name: String) {
         session.saveDisplayUsername(name)
