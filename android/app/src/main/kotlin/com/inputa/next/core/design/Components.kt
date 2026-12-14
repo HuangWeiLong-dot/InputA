@@ -355,14 +355,28 @@ fun LqSectionHeader(
 /**
  * 课程等级徽章。LingQ 用 1–6 级，这里按 Beginner / Intermediate / Advanced
  * 三档着色，与筛选器文案一致。
+ *
+ * `compact` 用于封面左上角：底片是深色半透明，保证在浅色封面上也读得出来；
+ * 等级未知时显示问号，而不是一个几乎看不见的破折号。
  */
 @Composable
 fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val (tint, background) = when {
-        level == null -> LqColors.muted to LqColors.surfaceHigh
-        level <= 2 -> LqColors.blue to LqColors.blueSoft
-        level <= 4 -> LqColors.yellow to LqColors.yellowSoft
-        else -> LqColors.red to LqColors.red.copy(alpha = 0.14f)
+    val onCover = compact
+    val (tint, background) = if (onCover) {
+        val coverTint = when {
+            level == null -> Color.White
+            level <= 2 -> LqColors.blue
+            level <= 4 -> LqColors.yellow
+            else -> Color(0xFFFF8A80)
+        }
+        coverTint to Color.Black.copy(alpha = 0.55f)
+    } else {
+        when {
+            level == null -> LqColors.muted to LqColors.surfaceHigh
+            level <= 2 -> LqColors.blue to LqColors.blueSoft
+            level <= 4 -> LqColors.yellow to LqColors.yellowSoft
+            else -> LqColors.red to LqColors.red.copy(alpha = 0.14f)
+        }
     }
     Row(
         modifier = modifier
@@ -375,7 +389,7 @@ fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = if (level == null) "—" else level.toString(),
+            text = if (level == null) "?" else level.toString(),
             color = tint,
             fontSize = if (compact) 10.sp else 11.sp,
             fontWeight = FontWeight.Bold,
@@ -764,5 +778,45 @@ fun LqSourceTag(
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.4.sp,
         maxLines = 1,
+    )
+}
+
+/**
+ * 内容到达前的占位块：一条从右往左扫过的浅色高光。
+ *
+ * 卡片、行、统计数字都用它，避免加载过程中出现空白或跳动。
+ */
+@Composable
+fun LqShimmerBox(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = LqRadius.control,
+    color: Color = LqColors.surfaceHigh,
+    highlight: Color = LqColors.surfaceHigh.copy(alpha = 0.45f),
+) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = EaseOutCubic),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "shimmer-progress",
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(color)
+            .drawBehind {
+                val sweep = size.width * 1.2f
+                val start = -sweep + progress * (size.width + sweep * 2f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, highlight, Color.Transparent),
+                        startX = start,
+                        endX = start + sweep,
+                    ),
+                )
+            },
     )
 }
