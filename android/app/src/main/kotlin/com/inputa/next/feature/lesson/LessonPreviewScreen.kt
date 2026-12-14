@@ -3,10 +3,10 @@ package com.inputa.next.feature.lesson
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,7 +55,15 @@ import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
+import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
+import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 /** 课程预览：封面、标题、词数统计、Start Lesson。 */
 @Composable
@@ -116,19 +123,23 @@ fun LessonPreviewScreen(
                             ),
                         ),
                 )
-                Box(
+                IconButton(
+                    onClick = onBack,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
-                        .padding(LqSpace.lg)
-                        .shadow(8.dp, CircleShape)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
+                        .padding(LqSpace.lg),
+                    backgroundColor = Color.Black.copy(alpha = 0.42f),
+                    cornerRadius = 20.dp,
+                    minWidth = 40.dp,
+                    minHeight = 40.dp,
                 ) {
-                    Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(
+                        LqIcons.ArrowLeft,
+                        contentDescription = localized("Back"),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
                 Column(
                     modifier = Modifier
@@ -292,11 +303,10 @@ fun LessonPreviewScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(LqSpace.sm))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LqRadius.card))
-                        .background(LqColors.surface),
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = LqRadius.card,
+                    insideMargin = PaddingValues(0.dp),
                 ) {
                     StudyToolRow(
                         icon = LqIcons.Cards,
@@ -304,7 +314,10 @@ fun LessonPreviewScreen(
                         subtitle = "Flip through the words you are learning",
                         onClick = onOpenReview,
                     )
-                    InfoDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = LqSpace.lg),
+                        color = LqColors.border,
+                    )
                     StudyToolRow(
                         icon = LqIcons.Bot,
                         title = "AI Tutor",
@@ -321,21 +334,29 @@ fun LessonPreviewScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(LqSpace.sm))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LqRadius.card))
-                        .background(LqColors.surface),
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = LqRadius.card,
+                    insideMargin = PaddingValues(0.dp),
                 ) {
                     InfoRow("Level", LessonSummary.levelLabel(lesson?.level))
-                    InfoDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = LqSpace.lg),
+                        color = LqColors.border,
+                    )
                     InfoRow(
                         "Duration",
                         lesson?.durationSec?.let { "${(it / 60).coerceAtLeast(1)} min" } ?: "—",
                     )
-                    InfoDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = LqSpace.lg),
+                        color = LqColors.border,
+                    )
                     InfoRow("Collection", lesson?.collectionTitle?.takeIf { it.isNotBlank() } ?: "—", rawValue = true)
-                    InfoDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = LqSpace.lg),
+                        color = LqColors.border,
+                    )
                     InfoRow(
                         "Status",
                         when {
@@ -381,82 +402,72 @@ private fun StudyToolRow(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = LqSpace.lg, vertical = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
+    BasicComponent(
+        onClick = onClick,
+        insideMargin = PaddingValues(horizontal = LqSpace.lg, vertical = LqSpace.md),
+        startAction = {
+            Box(
+                modifier = Modifier
+                    .padding(end = LqSpace.md)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(LqColors.blueSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(18.dp))
+            }
+        },
+        endActions = {
+            Icon(
+                MiuixIcons.Basic.ArrowRight,
+                contentDescription = null,
+                tint = LqColors.faint,
+                modifier = Modifier.size(10.dp, 16.dp),
+            )
+        },
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(LqColors.blueSoft),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(title, color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = LqColors.muted, fontSize = 11.sp)
         }
-        Icon(LqIcons.ChevronRight, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(16.dp))
     }
 }
 
 @Composable
 private fun InfoRow(label: String, value: String, rawValue: Boolean = false) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LqSpace.lg, vertical = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
+    BasicComponent(
+        insideMargin = PaddingValues(horizontal = LqSpace.lg, vertical = LqSpace.md),
+        endActions = {
+            if (rawValue) {
+                RawText(
+                    text = value,
+                    color = LqColors.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = value,
+                    color = LqColors.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
     ) {
         Text(
             text = label,
             color = LqColors.muted,
             fontSize = 13.sp,
             maxLines = 1,
-            modifier = Modifier.width(96.dp),
         )
-        Spacer(Modifier.width(LqSpace.md))
-        if (rawValue) {
-            RawText(
-                text = value,
-                color = LqColors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.End,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Text(
-                text = value,
-                color = LqColors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.End,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
-}
-
-@Composable
-private fun InfoDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LqSpace.lg)
-            .height(1.dp)
-            .background(LqColors.border),
-    )
 }
 
 @Composable
@@ -528,13 +539,12 @@ private fun LessonAction(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(if (active) LqColors.blueSoft else LqColors.surface)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = onClick,
+            backgroundColor = if (active) LqColors.blueSoft else LqColors.surface,
+            cornerRadius = 23.dp,
+            minWidth = 46.dp,
+            minHeight = 46.dp,
         ) {
             Icon(
                 imageVector = icon,

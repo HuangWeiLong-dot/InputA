@@ -1,30 +1,19 @@
 package com.inputa.next.feature.saved
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -34,7 +23,14 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqSpace
+import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.localized
 import com.inputa.next.feature.common.LessonListRow
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 
 /** 全部本机书签课程；点右侧书签可直接移除。 */
 @Composable
@@ -48,78 +44,101 @@ fun SavedScreen(
 
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LqSpace.xl, vertical = LqSpace.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            SmallTopAppBar(
+                title = localized("Saved Lessons"),
+                color = LqColors.bg,
+                titleColor = LqColors.textStrong,
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        backgroundColor = Color.Transparent,
+                        cornerRadius = 20.dp,
+                        minWidth = 40.dp,
+                        minHeight = 40.dp,
+                    ) {
+                        Icon(
+                            LqIcons.ArrowLeft,
+                            contentDescription = localized("Back"),
+                            tint = LqColors.text,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                },
+                actions = {
+                    Text(
+                        text = "${state.lessons.size}",
+                        color = LqColors.muted,
+                        fontSize = 13.sp,
+                    )
+                },
+            )
+        },
+    ) { padding ->
+        if (state.lessons.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surface)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .padding(padding),
             ) {
-                Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = LqColors.text, modifier = Modifier.size(19.dp))
+                LqEmptyState(
+                    title = "No saved lessons",
+                    message = "Open a lesson and tap Bookmark to keep it here.",
+                    icon = LqIcons.Bookmark,
+                )
             }
-            Spacer(Modifier.width(LqSpace.md))
-            Text(
-                text = "Saved Lessons",
-                color = LqColors.textStrong,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "${state.lessons.size}",
-                color = LqColors.muted,
-                fontSize = 13.sp,
-            )
-        }
-
-        if (state.lessons.isEmpty()) {
-            LqEmptyState(
-                title = "No saved lessons",
-                message = "Open a lesson and tap Bookmark to keep it here.",
-                icon = LqIcons.Bookmark,
-            )
         } else {
             LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
                 contentPadding = PaddingValues(
-                    start = LqSpace.xl,
-                    end = LqSpace.xl,
+                    start = LqSpace.lg,
+                    end = LqSpace.lg,
+                    top = LqSpace.sm,
                     bottom = LqSpace.xxxl,
                 ),
             ) {
-                items(state.lessons, key = { it.id }) { lesson ->
-                    LessonListRow(
-                        lesson = lesson,
-                        onClick = { onOpenLesson(lesson) },
-                        trailing = {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable { viewModel.remove(lesson) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    LqIcons.Bookmarked,
-                                    contentDescription = "Remove bookmark",
-                                    tint = LqColors.blue,
-                                    modifier = Modifier.size(18.dp),
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(0.dp),
+                    ) {
+                        val lessons = state.lessons
+                        lessons.forEachIndexed { index, lesson ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = LqSpace.md),
+                                    color = LqColors.border,
                                 )
                             }
-                        },
-                    )
+                            LessonListRow(
+                                lesson = lesson,
+                                onClick = { onOpenLesson(lesson) },
+                                modifier = Modifier.padding(horizontal = LqSpace.md),
+                                trailing = {
+                                    IconButton(
+                                        onClick = { viewModel.remove(lesson) },
+                                        backgroundColor = Color.Transparent,
+                                        cornerRadius = 20.dp,
+                                        minWidth = 40.dp,
+                                        minHeight = 40.dp,
+                                    ) {
+                                        Icon(
+                                            LqIcons.Bookmarked,
+                                            contentDescription = localized("Remove bookmark"),
+                                            tint = LqColors.blue,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
