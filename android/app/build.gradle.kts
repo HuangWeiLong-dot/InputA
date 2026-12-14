@@ -92,4 +92,8 @@ dependencies {
     implementation(libs.androidx.security.crypto)
     implementation(libs.pdfbox.android)
     implementation(libs.androidx.media)
+
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
+    implementation(libs.miuix.squircle)
 }

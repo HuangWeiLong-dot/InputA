@@ -1,8 +1,5 @@
 package com.inputa.next.core.design
 
-import androidx.compose.foundation.IndicationNodeFactory
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
@@ -10,13 +7,17 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.TextStyles
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 /**
  * LingQ 7 深色令牌。只做深色，避免两套色板互相污染。
@@ -91,45 +92,128 @@ object LqType {
     val hero = 30.sp
 }
 
+/**
+ * 把 LingQ 深色令牌映射成 Miuix 的语义色板。
+ *
+ * Miuix 组件只认 [Colors] 里的 primary / surfaceContainer / outline 这些名字，
+ * 这里保证它们全部落在 [LqColors] 上，避免出现两套互相打架的配色。
+ */
+private fun lqMiuixColors(): Colors = darkColorScheme(
+    primary = LqColors.blueStrong,
+    onPrimary = Color.White,
+    primaryVariant = LqColors.blue,
+    onPrimaryVariant = Color(0xFFCFE3FF),
+    error = LqColors.red,
+    onError = Color.White,
+    errorContainer = Color(0xFF3A1614),
+    onErrorContainer = Color(0xFFFFDAD6),
+    disabledPrimary = LqColors.surfaceHigh,
+    disabledOnPrimary = LqColors.muted,
+    disabledPrimaryButton = LqColors.surfaceHigh,
+    disabledOnPrimaryButton = LqColors.faint,
+    disabledPrimarySlider = LqColors.border,
+    primaryContainer = LqColors.blueSoft,
+    onPrimaryContainer = LqColors.blue,
+    secondary = LqColors.surfaceHigh,
+    onSecondary = LqColors.text,
+    secondaryVariant = LqColors.border,
+    onSecondaryVariant = LqColors.muted,
+    disabledSecondary = LqColors.surface,
+    disabledOnSecondary = LqColors.faint,
+    disabledSecondaryVariant = LqColors.surface,
+    disabledOnSecondaryVariant = LqColors.faint,
+    secondaryContainer = LqColors.surfaceHigh,
+    onSecondaryContainer = LqColors.muted,
+    secondaryContainerVariant = LqColors.surfaceHigh,
+    onSecondaryContainerVariant = LqColors.muted,
+    tertiaryContainer = LqColors.greenSoft,
+    onTertiaryContainer = LqColors.green,
+    tertiaryContainerVariant = LqColors.yellowSoft,
+    background = LqColors.bg,
+    onBackground = LqColors.text,
+    onBackgroundVariant = LqColors.muted,
+    surface = LqColors.surface,
+    onSurface = LqColors.text,
+    surfaceVariant = LqColors.surfaceHigh,
+    onSurfaceSecondary = LqColors.text,
+    onSurfaceVariantSummary = LqColors.muted,
+    onSurfaceVariantActions = LqColors.faint,
+    disabledOnSurface = LqColors.faint,
+    surfaceContainer = LqColors.surface,
+    onSurfaceContainer = LqColors.text,
+    onSurfaceContainerVariant = LqColors.muted,
+    surfaceContainerHigh = LqColors.surfaceHigh,
+    onSurfaceContainerHigh = LqColors.text,
+    surfaceContainerHighest = LqColors.surfaceHigh,
+    onSurfaceContainerHighest = LqColors.textStrong,
+    outline = LqColors.border,
+    dividerLine = LqColors.border,
+    windowDimming = LqColors.scrim,
+    sliderKeyPoint = LqColors.blue.copy(alpha = 0.3f),
+    sliderKeyPointForeground = LqColors.blue,
+    sliderBackground = Color.White.copy(alpha = 0.14f),
+)
+
+/** Miuix 文本等级映射到 [LqType]，保持原有字号节奏。 */
+private fun lqMiuixTextStyles(): TextStyles {
+    fun style(
+        size: Int,
+        weight: FontWeight = FontWeight.Normal,
+        letterSpacing: Double = 0.0,
+    ) = TextStyle(
+        fontSize = size.sp,
+        lineHeight = (size * 1.28).sp,
+        fontWeight = weight,
+        letterSpacing = letterSpacing.sp,
+    )
+    return defaultTextStyles(
+        main = style(15),
+        paragraph = style(14),
+        body1 = style(14),
+        body2 = style(12),
+        button = style(15, FontWeight.Medium),
+        footnote1 = style(12),
+        footnote2 = style(11),
+        headline1 = style(30, FontWeight.Bold, -0.6),
+        headline2 = style(24, FontWeight.Bold, -0.4),
+        subtitle = style(17, FontWeight.Medium),
+        title1 = style(19, FontWeight.SemiBold, -0.2),
+        title2 = style(17, FontWeight.SemiBold),
+        title3 = style(15, FontWeight.Medium),
+        title4 = style(14),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NextTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = LqColors.blue,
-            onPrimary = Color(0xFF08131F),
-            secondary = LqColors.green,
-            background = LqColors.bg,
-            onBackground = LqColors.text,
-            surface = LqColors.surface,
-            onSurface = LqColors.text,
-            surfaceVariant = LqColors.surfaceHigh,
-            onSurfaceVariant = LqColors.muted,
-            outline = LqColors.border,
-            error = LqColors.red,
-        ),
-        typography = lingqTypography(),
-    ) {
-        // 放在 MaterialTheme 内层，确保覆盖它自带的 ripple 指示。
-        CompositionLocalProvider(
-            LocalIndication provides EmptyIndication,
-            LocalRippleConfiguration provides null,
+    val colors = remember { lqMiuixColors() }
+    val textStyles = remember { lqMiuixTextStyles() }
+    MiuixTheme(colors = colors, textStyles = textStyles) {
+        // Material3 只作为过渡期的后备主题，页面全面换成 Miuix 组件后可以移除。
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = LqColors.blue,
+                onPrimary = Color(0xFF08131F),
+                secondary = LqColors.green,
+                background = LqColors.bg,
+                onBackground = LqColors.text,
+                surface = LqColors.surface,
+                onSurface = LqColors.text,
+                surfaceVariant = LqColors.surfaceHigh,
+                onSurfaceVariant = LqColors.muted,
+                outline = LqColors.border,
+                error = LqColors.red,
+            ),
+            typography = lingqTypography(),
         ) {
-            content()
+            // Miuix 自带按下反馈，这里只关掉 Material3 的涟漪，避免双层叠加。
+            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                content()
+            }
         }
     }
 }
-
-/** 取消默认的点击涟漪；按钮是否做按下反馈由各组件自己决定。 */
-private class NoIndication : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode =
-        object : Modifier.Node() {}
-
-    override fun equals(other: Any?): Boolean = other is NoIndication
-    override fun hashCode(): Int = 0
-}
-
-private val EmptyIndication = NoIndication()
 
 private fun lingqTypography(): Typography {
     val base = Typography()
