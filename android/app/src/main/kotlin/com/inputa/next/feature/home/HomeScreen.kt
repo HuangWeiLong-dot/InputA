@@ -45,6 +45,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LearningLanguage
 import com.inputa.next.core.data.LessonSort
+import com.inputa.next.core.data.nativeNameForLanguage
+import com.inputa.next.core.data.scriptForLanguage
+import com.inputa.next.core.design.LqFlagBadge
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.flagForLanguage
 import com.inputa.next.core.design.AvatarImage
@@ -478,17 +481,13 @@ private fun HomeHeader(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(LqColors.bg)
-                        .border(1.dp, LqColors.surfaceHigh, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = flagForLanguage(languageCode), fontSize = 11.sp)
-                }
+                    LqFlagBadge(
+                        code = languageCode,
+                        size = 20.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .border(1.dp, LqColors.surfaceHigh, RoundedCornerShape(7.dp)),
+                    )
             }
             Spacer(Modifier.width(LqSpace.md))
             Column(
@@ -1073,65 +1072,82 @@ private fun LanguageSheet(
     }
 }
 
+/**
+ * 语言行：旗帜徽章 + 语言名 + 自称与书写系统 + 学习进度，选中态整行高亮。
+ *
+ * 首页的语言面板和学习语言页共用同一行，两处保持一致的层级。
+ */
 @Composable
 internal fun LanguageRow(
     language: LearningLanguage,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(LqRadius.control))
-            .clickable(onClick = onClick)
-            .padding(horizontal = LqSpace.sm, vertical = LqSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
+    val native = nativeNameForLanguage(language.code)?.takeIf { it != language.name }
+    val script = scriptForLanguage(language.code)
+    val subtitle = listOfNotNull(native, script).joinToString(" · ")
+    val stats = listOfNotNull(
+        language.level?.let { "Lv.$it" },
+        language.knownWords?.let { "${formatCompactNumber(it)} known" },
+        language.lingqCount?.let { "$it LingQs" },
+    ).joinToString(" · ")
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = LqRadius.control,
+        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
+        colors = CardDefaults.defaultColors(
+            color = if (selected) LqColors.blueSoft else LqColors.surface,
+            contentColor = LqColors.text,
+        ),
+        pressFeedbackType = PressFeedbackType.Sink,
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(LqColors.surfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(flagForLanguage(language.code), fontSize = 20.sp)
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = language.name,
-                color = if (selected) LqColors.blue else LqColors.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = buildString {
-                    append(language.code.uppercase())
-                    language.level?.let {
-                        append(" · Lv.")
-                        append(it)
-                    }
-                    language.knownWords?.let {
-                        append(" · ")
-                        append(formatCompactNumber(it))
-                        append(" known")
-                    }
-                },
-                color = LqColors.muted,
-                fontSize = 11.sp,
-            )
-        }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.blueSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.Check, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LqFlagBadge(code = language.code)
+            Spacer(Modifier.width(LqSpace.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = language.name,
+                    color = if (selected) LqColors.blue else LqColors.textStrong,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        color = LqColors.muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (stats.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stats,
+                        color = if (selected) LqColors.blue else LqColors.faint,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.width(LqSpace.sm))
+            if (selected) {
+                Icon(
+                    LqIcons.Check,
+                    contentDescription = null,
+                    tint = LqColors.blue,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else {
+                Icon(
+                    LqIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = LqColors.faint,
+                    modifier = Modifier.size(15.dp),
+                )
             }
         }
     }

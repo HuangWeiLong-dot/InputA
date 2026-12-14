@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,12 +33,15 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
+import com.inputa.next.core.design.LqRadius
+import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import com.inputa.next.feature.home.HomeViewModel
 import com.inputa.next.feature.home.LanguageRow
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
@@ -111,22 +115,45 @@ fun LanguagePickerScreen(
                     onAction = { viewModel.load(refresh = true) },
                 )
 
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = LqSpace.xl,
-                        end = LqSpace.xl,
-                        bottom = LqSpace.xxxl,
-                    ),
-                ) {
-                    items(state.languages, key = { it.code }) { language ->
-                        LanguageRow(
-                            language = language,
-                            selected = language.code == state.languageCode,
-                            onClick = {
-                                viewModel.selectLanguage(language.code)
-                                onBack()
-                            },
-                        )
+                else -> {
+                    val active = state.languages.firstOrNull { it.code == state.languageCode }
+                    val others = state.languages.filterNot { it.code == state.languageCode }
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = LqSpace.xl,
+                            end = LqSpace.xl,
+                            bottom = LqSpace.xxxl,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(LqSpace.sm),
+                    ) {
+                        if (active != null) {
+                            item(key = "current-header") {
+                                LqSectionHeader(title = "Current language")
+                                Spacer(Modifier.height(LqSpace.xs))
+                            }
+                            item(key = "current") {
+                                LanguageRow(
+                                    language = active,
+                                    selected = true,
+                                    onClick = {},
+                                )
+                            }
+                        }
+                        item(key = "all-header") {
+                            Spacer(Modifier.height(LqSpace.md))
+                            LqSectionHeader(title = "All languages")
+                            Spacer(Modifier.height(LqSpace.xs))
+                        }
+                        items(others, key = { it.code }) { language ->
+                            LanguageRow(
+                                language = language,
+                                selected = false,
+                                onClick = {
+                                    viewModel.selectLanguage(language.code)
+                                    onBack()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -143,7 +170,11 @@ private fun LevelSlider(
 ) {
     var sliderValue by remember(level) { mutableStateOf((level ?: 0).toFloat()) }
     val selectedLevel = sliderValue.roundToInt().coerceIn(0, 6).takeIf { it in 1..6 }
-    Column(modifier = modifier) {
+    Card(
+        modifier = modifier,
+        cornerRadius = LqRadius.card,
+        insideMargin = PaddingValues(LqSpace.lg),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -180,5 +211,12 @@ private fun LevelSlider(
             Text("All", color = LqColors.faint, fontSize = 10.sp)
             Text("Level 6", color = LqColors.faint, fontSize = 10.sp)
         }
+        Spacer(Modifier.height(LqSpace.sm))
+        Text(
+            text = "Sets the course level for the language you pick; Home and Explore use it to filter lessons.",
+            color = LqColors.faint,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+        )
     }
 }

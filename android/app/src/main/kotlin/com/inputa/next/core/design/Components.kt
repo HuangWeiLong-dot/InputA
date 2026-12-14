@@ -1,5 +1,7 @@
 package com.inputa.next.core.design
 
+import com.inputa.next.core.data.flagForLanguageOrNull
+import com.inputa.next.core.data.normalizeLanguage
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.RepeatMode
@@ -757,6 +759,39 @@ fun LqCountPulse(
             .clip(RoundedCornerShape(4.dp))
             .background(color.copy(alpha = alpha)),
     )
+}
+
+/**
+ * 语言徽章：能拿到国旗就画国旗，拿不到就退化成两字母代码。
+ *
+ * 之前直接用 `flagForLanguage`，未收录的语种会渲染成一个地球，看起来像图标没加载；
+ * 兜底用代码后至少能看出是哪门语言。
+ */
+@Composable
+fun LqFlagBadge(
+    code: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+) {
+    val flag = flagForLanguageOrNull(code)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / 3))
+            .background(if (flag == null) LqColors.blueSoft else LqColors.surfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (flag != null) {
+            Text(text = flag, fontSize = (size.value * 0.5f).sp)
+        } else {
+            Text(
+                text = normalizeLanguage(code).uppercase().take(2),
+                color = LqColors.blue,
+                fontSize = (size.value * 0.3f).sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
 }
 
 /** 标注数字来源的小胶囊：本机计算 vs LingQ 服务端值。 */
