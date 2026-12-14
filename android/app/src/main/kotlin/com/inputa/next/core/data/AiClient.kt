@@ -100,6 +100,9 @@ class AiClient @Inject constructor(
     /**
      * 单词精讲：输出语言独立于学习语言，返回带固定标签的纯文本，
      * UI 解析 [MEANING] / [GRAMMAR] / [USAGE] / [EXAMPLES] 后分区展示。
+     *
+     * [definitionOnly] 为 true 时只要求一句释义，输出里不会出现另外三个标签，
+     * 弹窗那边会把整段当成纯文本渲染。
      */
     suspend fun explainWord(
         word: String,
@@ -107,19 +110,30 @@ class AiClient @Inject constructor(
         learningLanguage: String,
         outputLanguage: String,
         lessonTitle: String? = null,
+        definitionOnly: Boolean = false,
     ): String {
         val target = languageEnglishName(learningLanguage)
         val output = explanationLanguageName(outputLanguage)
-        val system = """
-            You are an expert $target tutor for a learner reading $target content.
-            Explain exactly one word from a lesson. Write the whole answer in $output, except the target word, its forms and example sentences.
-            Use this exact plain-text structure and keep the bracketed tags:
-            [MEANING] Explain the meaning in the given context in one or two sentences, then mention other common meanings briefly.
-            [GRAMMAR] Part of speech, base form, gender/plural or conjugation, and any irregularity worth knowing.
-            [USAGE] Register, collocations, common mistakes and when to use it.
-            [EXAMPLES] Two short $target sentences with $output translations.
-            Be accurate, practical and concise. No markdown headings and no code blocks. At most 220 words.
-        """.trimIndent()
+        val system = if (definitionOnly) {
+            """
+                You are an expert $target tutor for a learner reading $target content.
+                Explain exactly one word from a lesson. Write the whole answer in $output, except the target word.
+                Use this exact plain-text structure and keep the bracketed tag:
+                [MEANING] The meaning in the given context in one or two sentences, then the other common meanings in one short clause.
+                Do not add grammar, usage or example sections. No markdown headings and no code blocks. At most 60 words.
+            """.trimIndent()
+        } else {
+            """
+                You are an expert $target tutor for a learner reading $target content.
+                Explain exactly one word from a lesson. Write the whole answer in $output, except the target word, its forms and example sentences.
+                Use this exact plain-text structure and keep the bracketed tags:
+                [MEANING] Explain the meaning in the given context in one or two sentences, then mention other common meanings briefly.
+                [GRAMMAR] Part of speech, base form, gender/plural or conjugation, and any irregularity worth knowing.
+                [USAGE] Register, collocations, common mistakes and when to use it.
+                [EXAMPLES] Two short $target sentences with $output translations.
+                Be accurate, practical and concise. No markdown headings and no code blocks. At most 220 words.
+            """.trimIndent()
+        }
         val user = buildString {
             appendLine("Word: $word")
             if (!lessonTitle.isNullOrBlank()) appendLine("Lesson: $lessonTitle")
@@ -129,7 +143,7 @@ class AiClient @Inject constructor(
         return chat(
             messages = listOf(AiMessage("system", system), AiMessage("user", user)),
             temperature = 0.3,
-            maxTokens = 700,
+            maxTokens = if (definitionOnly) 220 else 700,
         )
     }
 

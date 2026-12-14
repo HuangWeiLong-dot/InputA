@@ -61,6 +61,17 @@ class SettingsStore @Inject constructor(
             if (appLanguage.value == "zh") "zh" else "en"
         }
 
+    /** AI 单词解释只要释义（不开语法/用法/例句四段式）。 */
+    private val _aiDefinitionOnly = MutableStateFlow(
+        prefs.getBoolean(KEY_AI_DEFINITION_ONLY, false),
+    )
+    val aiDefinitionOnly = _aiDefinitionOnly.asStateFlow()
+
+    fun setAiDefinitionOnly(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AI_DEFINITION_ONLY, enabled).apply()
+        _aiDefinitionOnly.value = enabled
+    }
+
     /**
      * 点词弹窗里释义/译文的语言（`zh` / `en` / `ja` / `ko`）。
      * 空串表示跟随界面语言 —— 界面是中文就看中文释义。
@@ -247,6 +258,7 @@ class SettingsStore @Inject constructor(
         const val KEY_TTS = "reader_auto_tts"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_AI_EXPLAIN_LANGUAGE = "ai_explain_language"
+        const val KEY_AI_DEFINITION_ONLY = "ai_definition_only"
         const val KEY_TRANSLATION_LANGUAGE = "translation_language"
         const val KEY_SORT = "lesson_sort"
         const val KEY_DAILY_GOAL = "daily_goal"

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +42,7 @@ import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.Text
+import top.yukonga.miuix.kmp.basic.Switch
 
 private val AiLanguageOptions = listOf(
     "zh" to "中文",
@@ -59,6 +61,7 @@ private val AiSectionRegex = Regex(
 internal fun AiWordSheet(
     state: ReaderViewModel.AiWordState,
     onSelectLanguage: (String) -> Unit,
+    onDefinitionOnly: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
     onOpenAiSettings: () -> Unit,
@@ -135,6 +138,22 @@ internal fun AiWordSheet(
                         onClick = { onSelectLanguage(code) },
                     )
                 }
+            }
+            Spacer(Modifier.height(LqSpace.md))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Definition only", color = LqColors.text, fontSize = 13.sp)
+                    Text(
+                        "Ask for the meaning alone instead of grammar, usage and examples.",
+                        color = LqColors.muted,
+                        fontSize = 10.sp,
+                    )
+                }
+                Spacer(Modifier.width(LqSpace.md))
+                Switch(
+                    checked = state.definitionOnly,
+                    onCheckedChange = { onDefinitionOnly(it) },
+                )
             }
             Spacer(Modifier.height(LqSpace.md))
             Box(

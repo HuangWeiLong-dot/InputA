@@ -83,6 +83,7 @@ class ReaderViewModel @Inject constructor(
         val context: String,
         val lessonTitle: String?,
         val outputLanguage: String,
+        val definitionOnly: Boolean = false,
         val loading: Boolean = false,
         val text: String? = null,
         val error: String? = null,
@@ -531,9 +532,25 @@ class ReaderViewModel @Inject constructor(
             context = context.trim(),
             lessonTitle = _state.value.lesson?.title,
             outputLanguage = settings.effectiveAiExplainLanguage(),
+            definitionOnly = settings.aiDefinitionOnly.value,
             loading = true,
         )
         _state.update { it.copy(selection = null, aiWord = request) }
+        loadAiWord(request, force = false)
+    }
+
+    /** 切换「仅释义 / 四段式精讲」：模式进缓存键，切换后重新查缓存或请求。 */
+    fun setAiDefinitionOnly(enabled: Boolean) {
+        settings.setAiDefinitionOnly(enabled)
+        val current = _state.value.aiWord ?: return
+        val request = current.copy(
+            definitionOnly = enabled,
+            loading = true,
+            text = null,
+            error = null,
+            fromCache = false,
+        )
+        _state.update { it.copy(aiWord = request) }
         loadAiWord(request, force = false)
     }
 
@@ -569,10 +586,13 @@ class ReaderViewModel @Inject constructor(
     private fun loadAiWord(request: AiWordState, force: Boolean) {
         aiJob?.cancel()
         if (!force) {
-            aiCache.get(language, request.outputLanguage, request.word)?.let { cached ->
+            aiCache.get(language, request.outputLanguage, request.word, request.definitionOnly)?.let { cached ->
                 _state.update { state ->
-                    if (state.aiWord?.word == request.word &&
-                        state.aiWord?.outputLanguage == request.outputLanguage
+                    val current = state.aiWord
+                    if (current != null &&
+                        current.word == request.word &&
+                        current.outputLanguage == request.outputLanguage &&
+                        current.definitionOnly == request.definitionOnly
                     ) {
                         state.copy(
                             aiWord = request.copy(loading = false, text = cached, error = null, fromCache = true),
@@ -602,6 +622,7 @@ class ReaderViewModel @Inject constructor(
                     learningLanguage = language,
                     outputLanguage = request.outputLanguage,
                     lessonTitle = request.lessonTitle,
+                    definitionOnly = request.definitionOnly,
                 )
             }
             val text = result.getOrNull()?.trim().orEmpty()
@@ -609,11 +630,18 @@ class ReaderViewModel @Inject constructor(
                 val current = state.aiWord
                 if (current == null ||
                     current.word != request.word ||
-                    current.outputLanguage != request.outputLanguage
+                    current.outputLanguage != request.outputLanguage ||
+                    current.definitionOnly != request.definitionOnly
                 ) {
                     state
                 } else if (text.isNotBlank()) {
-                    aiCache.put(language, request.outputLanguage, request.word, text)
+                    aiCache.put(
+                        language,
+                        request.outputLanguage,
+                        request.word,
+                        request.definitionOnly,
+                        text,
+                    )
                     state.copy(
                         aiWord = current.copy(
                             loading = false,
