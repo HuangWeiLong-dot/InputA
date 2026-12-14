@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -28,7 +27,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -50,20 +49,33 @@ import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqRadius
+import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.SecondaryButton
+import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.translate
 import com.inputa.next.feature.settings.SheetToggle
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 
-/** 导入课程：URL、纯文本或本地文件，走 LingQ 自己的 lessons/import/。 */
+/**
+ * 导入课程：URL、纯文本或本地文件，走 LingQ 自己的 lessons/import/。
+ *
+ * 成功的处理分两条：拿到可用课程就展示结果态，点「在课程页查看」落到 Lessons → Imported；
+ * LingQ 还没索引完（没返回 id）也只算「等待索引」，不报错。
+ */
 @Composable
 fun ImportScreen(
     onBack: () -> Unit,
     onImported: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
+    onImportRecorded: (LessonSummary) -> Unit = {},
+    onViewImported: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
     viewModel: ImportViewModel = hiltViewModel(),
 ) {
@@ -73,267 +85,543 @@ fun ImportScreen(
         uri?.let(viewModel::importFromFile)
     }
 
-    LaunchedEffect(state.imported) {
-        state.imported?.let {
-            onImported(it)
-            viewModel.consumeImported()
-        }
+    // 一拿到课程就记入导入历史：用户直接返回也能在课程页的 Imported 区找到它。
+    LaunchedEffect(state.imported?.id) {
+        state.imported?.let(onImportRecorded)
     }
 
     DisposableEffect(Unit) {
         onDispose { viewModel.stopTtsPlayback() }
     }
 
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        topBar = {
+            SmallTopAppBar(
+                title = "Import Lesson",
+                color = LqColors.bg,
+                titleColor = LqColors.textStrong,
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        backgroundColor = Color.Transparent,
+                        cornerRadius = 20.dp,
+                        minWidth = 40.dp,
+                        minHeight = 40.dp,
+                    ) {
+                        Icon(
+                            LqIcons.ArrowLeft,
+                            contentDescription = "Back",
+                            tint = LqColors.text,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = LqSpace.xl)
+                .padding(bottom = LqSpace.xxxl),
+        ) {
+            val imported = state.imported
+            when {
+                imported != null -> ImportSuccess(
+                    lesson = imported,
+                    onViewImported = onViewImported,
+                    onOpenLesson = { onImported(imported) },
+                    onAnother = viewModel::importAnother,
+                )
+
+                state.pendingIndexing -> ImportPending(
+                    onViewImported = onViewImported,
+                    onAnother = viewModel::importAnother,
+                )
+
+                else -> ImportForm(
+                    state = state,
+                    viewModel = viewModel,
+                    onPickFile = { filePicker.launch(ImportFileMimeTypes) },
+                    onOpenAiSettings = onOpenAiSettings,
+                )
+            }
+        }
+    }
+}
+
+/** 结果态：课程已经进资料库，主操作落到 Imported 列表，次操作直接打开课程。 */
+@Composable
+private fun ImportSuccess(
+    lesson: LessonSummary,
+    onViewImported: () -> Unit,
+    onOpenLesson: () -> Unit,
+    onAnother: () -> Unit,
+) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = LqSpace.xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(LqColors.greenSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LqIcons.Check, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        Text("Lesson imported", color = LqColors.textStrong, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(LqSpace.sm))
+        RawText(
+            text = lesson.title,
+            color = LqColors.text,
+            fontSize = 15.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(LqSpace.md))
+        LqLevelBadge(level = lesson.level)
+        Spacer(Modifier.height(LqSpace.md))
+        Text(
+            text = "It now appears under Lessons → Imported.",
+            color = LqColors.muted,
+            fontSize = 13.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+    Spacer(Modifier.height(LqSpace.xl))
+    PrimaryButton(label = "View in Lessons", onClick = onViewImported)
+    Spacer(Modifier.height(LqSpace.sm))
+    SecondaryButton(
+        label = "Open lesson now",
+        onClick = onOpenLesson,
+        icon = LqIcons.Play,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(LqSpace.sm))
+    SecondaryButton(
+        label = "Import another lesson",
+        onClick = onAnother,
+        icon = LqIcons.Plus,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** LingQ 收下了导入但还没返回课程：给出等待索引的说明，而不是红色错误。 */
+@Composable
+private fun ImportPending(onViewImported: () -> Unit, onAnother: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = LqSpace.xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(LqColors.yellowSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.yellow, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        Text(
+            text = "LingQ is still building this lesson",
+            color = LqColors.textStrong,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        Text(
+            text = "It will appear under Lessons → Imported once LingQ finishes. You don't need to import it again.",
+            color = LqColors.muted,
+            fontSize = 13.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+    Spacer(Modifier.height(LqSpace.xl))
+    PrimaryButton(label = "Back to Lessons", onClick = onViewImported)
+    Spacer(Modifier.height(LqSpace.sm))
+    SecondaryButton(
+        label = "Import another lesson",
+        onClick = onAnother,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ImportForm(
+    state: ImportViewModel.State,
+    viewModel: ImportViewModel,
+    onPickFile: () -> Unit,
+    onOpenAiSettings: () -> Unit,
+) {
+    Text(
+        text = "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account.",
+        color = LqColors.muted,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        modifier = Modifier.padding(top = LqSpace.md),
+    )
+    Spacer(Modifier.height(LqSpace.xl))
+
+    ImportLabel("Title")
+    ImportField(
+        value = state.title,
+        onValueChange = viewModel::setTitle,
+        placeholder = "Lesson title",
+    )
+    Spacer(Modifier.height(LqSpace.lg))
+
+    ImportLabel("Source URL (optional)")
+    ImportField(
+        value = state.url,
+        onValueChange = viewModel::setUrl,
+        placeholder = "https://example.com/article",
+        isError = state.urlError != null,
+    )
+    state.urlError?.let {
+        Spacer(Modifier.height(LqSpace.sm))
+        Text(it, color = LqColors.red, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(LqSpace.lg))
+
+    ImportLabel("Text")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 170.dp)
+            .clip(RoundedCornerShape(LqRadius.control))
+            .background(LqColors.surface)
+            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
+            .padding(LqSpace.md),
+    ) {
+        BasicTextField(
+            value = state.text,
+            onValueChange = viewModel::setText,
+            textStyle = TextStyle(color = LqColors.text, fontSize = 14.sp, lineHeight = 21.sp),
+            cursorBrush = SolidColor(LqColors.blue),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                if (state.text.isEmpty()) {
+                    Text(
+                        "Paste the article or any text you want to read…",
+                        color = LqColors.faint,
+                        fontSize = 14.sp,
+                    )
+                }
+                inner()
+            },
+        )
+    }
+    Spacer(Modifier.height(LqSpace.lg))
+
+    if (state.fileLoaded) {
+        FileLoadedChip(
+            name = state.fileName.orEmpty(),
+            characters = state.fileText?.length ?: 0,
+            onClear = viewModel::clearFile,
+        )
+        Spacer(Modifier.height(LqSpace.lg))
+    }
+
+    SecondaryButton(
+        label = "Import from file",
+        onClick = onPickFile,
+        icon = LqIcons.FileText,
+        enabled = state.idle,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (state.fileReading) {
+        Spacer(Modifier.height(LqSpace.sm))
+        Text(
+            "Reading file…",
+            color = LqColors.blue,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        if (state.fileProgress < 0f) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = LqColors.blue,
+                trackColor = LqColors.surfaceHigh,
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { state.fileProgress },
+                modifier = Modifier.fillMaxWidth(),
+                color = LqColors.blue,
+                trackColor = LqColors.surfaceHigh,
+            )
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        SecondaryButton(
+            label = "Cancel file read",
+            onClick = viewModel::cancelFileRead,
+            icon = LqIcons.X,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Spacer(Modifier.height(LqSpace.lg))
+
+    if (state.aiLoading) {
+        Text(
+            "Cleaning with AI…",
+            color = LqColors.blue,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+    } else if (state.aiProcessed) {
+        Text(
+            "AI cleaned the text. Review it, then import.",
+            color = LqColors.blue,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+    }
+    SecondaryButton(
+        label = if (state.aiLoading) {
+            "Cancel AI processing"
+        } else {
+            "Clean text with AI"
+        },
+        onClick = viewModel::toggleAi,
+        icon = LqIcons.Bot,
+        enabled = !state.loading && !state.ttsLoading && !state.fileReading,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(LqSpace.lg))
+
+    SheetToggle(
+        label = "Read-aloud preview (MiMo TTS)",
+        description = "Turn the text into speech and listen before importing.",
+        checked = state.ttsEnabled,
+        onToggle = { viewModel.setTtsEnabled(!state.ttsEnabled) },
+    )
+    if (state.ttsEnabled) {
+        Spacer(Modifier.height(LqSpace.sm))
+        when {
+            state.ttsLoading -> Text(
+                "Generating audio…",
+                color = LqColors.blue,
+                fontSize = 12.sp,
+            )
+
+            state.ttsReady -> Text(
+                "Preview ready. Play it before importing.",
+                color = LqColors.blue,
+                fontSize = 12.sp,
+            )
+        }
+        if (state.ttsLoading || state.ttsReady) {
+            Spacer(Modifier.height(LqSpace.sm))
+        }
+        SecondaryButton(
+            label = if (state.ttsLoading) {
+                "Cancel audio generation"
+            } else {
+                "Generate preview audio"
+            },
+            onClick = viewModel::toggleTts,
+            icon = LqIcons.Sparkles,
+            enabled = !state.loading && !state.aiLoading && !state.fileReading,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (state.ttsReady && !state.ttsLoading) {
+            Spacer(Modifier.height(LqSpace.sm))
+            val previewActive = state.ttsPlaying || state.ttsPreparing
+            SecondaryButton(
+                label = if (previewActive) "Stop preview" else "Play preview",
+                onClick = {
+                    if (previewActive) {
+                        viewModel.stopTtsPlayback()
+                    } else {
+                        viewModel.toggleTtsPlayback()
+                    }
+                },
+                icon = if (previewActive) LqIcons.Pause else LqIcons.Play,
+                enabled = !state.ttsLoading,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    Spacer(Modifier.height(LqSpace.lg))
+
+    ImportLabel("Collection (optional)")
+    ImportField(
+        value = state.collection,
+        onValueChange = viewModel::setCollection,
+        placeholder = "Collection title",
+    )
+    Spacer(Modifier.height(LqSpace.lg))
+
+    ImportLabel("Level")
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        contentPadding = PaddingValues(vertical = LqSpace.xs),
+    ) {
+        items((1..6).toList()) { level ->
+            LqChip(
+                label = lessonLevelLabel(level),
+                selected = state.level == level,
+                onClick = { viewModel.setLevel(level) },
+            )
+        }
+    }
+
+    // 提交前把要发出去的东西摆出来：标题、字数、内容来源。
+    val hasContent = state.title.isNotBlank() || state.effectiveText.isNotBlank() || state.url.isNotBlank()
+    if (hasContent) {
+        Spacer(Modifier.height(LqSpace.lg))
+        LqSectionHeader(title = "What will be sent")
+        Spacer(Modifier.height(LqSpace.sm))
+        ImportSummary(
+            title = state.title,
+            characters = state.characters,
+            source = when {
+                state.fileLoaded -> state.fileName.orEmpty()
+                state.text.isNotBlank() && state.url.isNotBlank() -> "Pasted text and URL"
+                state.text.isNotBlank() -> "Pasted text"
+                else -> "URL"
+            },
+            sourceIsRaw = state.fileLoaded,
+        )
+    }
+
+    state.duplicateTitle?.let { previous ->
+        Spacer(Modifier.height(LqSpace.md))
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LqSpace.xl, vertical = LqSpace.md),
-            verticalAlignment = Alignment.CenterVertically,
+                .clip(RoundedCornerShape(LqRadius.control))
+                .background(LqColors.yellowSoft)
+                .padding(LqSpace.md),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surface)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = LqColors.text, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Text("Import Lesson", color = LqColors.textStrong, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        }
-
-        Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
+            Text("Already imported", color = LqColors.yellow, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(LqSpace.xs))
+            RawText(
+                text = previous,
+                color = LqColors.text,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(LqSpace.xs))
             Text(
-                text = "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account.",
+                "You already imported this text. Importing again creates a second copy in your library.",
                 color = LqColors.muted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
             )
-            Spacer(Modifier.height(LqSpace.xl))
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        SecondaryButton(
+            label = "Import anyway",
+            onClick = { viewModel.submit(force = true) },
+            icon = LqIcons.Plus,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
-            ImportLabel("Title")
-            ImportField(
-                value = state.title,
-                onValueChange = viewModel::setTitle,
-                placeholder = "Lesson title",
-            )
-            Spacer(Modifier.height(LqSpace.lg))
-
-            ImportLabel("Source URL (optional)")
-            ImportField(
-                value = state.url,
-                onValueChange = viewModel::setUrl,
-                placeholder = "https://example.com/article",
-            )
-            Spacer(Modifier.height(LqSpace.lg))
-
-            ImportLabel("Text")
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 170.dp)
-                    .clip(RoundedCornerShape(LqRadius.control))
-                    .background(LqColors.surface)
-                    .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
-                    .padding(LqSpace.md),
-            ) {
-                BasicTextField(
-                    value = state.text,
-                    onValueChange = viewModel::setText,
-                    textStyle = TextStyle(color = LqColors.text, fontSize = 14.sp, lineHeight = 21.sp),
-                    cursorBrush = SolidColor(LqColors.blue),
-                    modifier = Modifier.fillMaxWidth(),
-                    decorationBox = { inner ->
-                        if (state.text.isEmpty()) {
-                            Text(
-                                "Paste the article or any text you want to read…",
-                                color = LqColors.faint,
-                                fontSize = 14.sp,
-                            )
-                        }
-                        inner()
-                    },
-                )
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-
-            if (state.fileLoaded) {
-                FileLoadedChip(
-                    name = state.fileName.orEmpty(),
-                    characters = state.fileText?.length ?: 0,
-                    onClear = viewModel::clearFile,
-                )
-                Spacer(Modifier.height(LqSpace.lg))
-            }
-
+    state.error?.let {
+        Spacer(Modifier.height(LqSpace.md))
+        Text(it, color = LqColors.red, fontSize = 12.sp)
+        state.errorDetail?.let { detail ->
+            Spacer(Modifier.height(LqSpace.xs))
+            RawText(detail, color = LqColors.faint, fontSize = 11.sp)
+        }
+        // #37：AI 未配置时不再让用户自己找设置，直接深链到唯一的 AI 入口。
+        if (it == "AI is not configured") {
+            Spacer(Modifier.height(LqSpace.sm))
             SecondaryButton(
-                label = "Import from file",
-                onClick = { filePicker.launch(ImportFileMimeTypes) },
-                icon = LqIcons.FileText,
-                enabled = state.idle,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (state.fileReading) {
-                Spacer(Modifier.height(LqSpace.sm))
-                Text(
-                    "Reading file…",
-                    color = LqColors.blue,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-                if (state.fileProgress < 0f) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = LqColors.blue,
-                        trackColor = LqColors.surfaceHigh,
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = { state.fileProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = LqColors.blue,
-                        trackColor = LqColors.surfaceHigh,
-                    )
-                }
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-
-            if (state.aiLoading) {
-                Text(
-                    "Cleaning with AI…",
-                    color = LqColors.blue,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-            } else if (state.aiProcessed) {
-                Text(
-                    "AI cleaned the text. Review it, then import.",
-                    color = LqColors.blue,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-            }
-            SecondaryButton(
-                label = if (state.aiLoading) {
-                    "Cancel AI processing"
-                } else {
-                    "Clean text with AI"
-                },
-                onClick = viewModel::toggleAi,
+                label = "Open AI settings",
+                onClick = onOpenAiSettings,
                 icon = LqIcons.Bot,
-                enabled = !state.loading && !state.ttsLoading && !state.fileReading,
-                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(LqSpace.lg))
+        }
+    }
 
-            SheetToggle(
-                label = "Read-aloud preview (MiMo TTS)",
-                description = "Turn the text into speech and listen before importing.",
-                checked = state.ttsEnabled,
-                onToggle = { viewModel.setTtsEnabled(!state.ttsEnabled) },
+    Spacer(Modifier.height(LqSpace.xl))
+    PrimaryButton(
+        label = if (state.loading) "Importing…" else "Import Lesson",
+        onClick = { viewModel.submit() },
+        loading = state.loading,
+        enabled = !state.loading && !state.aiLoading && !state.ttsLoading && !state.fileReading,
+    )
+    if (state.loading) {
+        Spacer(Modifier.height(LqSpace.sm))
+        SecondaryButton(
+            label = "Cancel import",
+            onClick = viewModel::cancelImport,
+            icon = LqIcons.X,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Spacer(Modifier.height(LqSpace.xl))
+}
+
+/** 提交摘要：标题 / 字数 / 来源（粘贴、链接或文件名）。 */
+@Composable
+private fun ImportSummary(title: String, characters: Int, source: String, sourceIsRaw: Boolean) {
+    val shape = RoundedCornerShape(LqRadius.control)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(LqColors.surface)
+            .border(1.dp, LqColors.border, shape)
+            .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
+    ) {
+        SummaryLine(label = "Title", value = title.ifBlank { "—" }, raw = true)
+        if (characters > 0) {
+            SummaryLine(
+                label = "Characters",
+                value = "%,d".format(characters),
+                raw = true,
             )
-            if (state.ttsEnabled) {
-                Spacer(Modifier.height(LqSpace.sm))
-                when {
-                    state.ttsLoading -> Text(
-                        "Generating audio…",
-                        color = LqColors.blue,
-                        fontSize = 12.sp,
-                    )
+        }
+        SummaryLine(label = "Source", value = source, raw = sourceIsRaw)
+    }
+}
 
-                    state.ttsReady -> Text(
-                        "Preview ready. Play it before importing.",
-                        color = LqColors.blue,
-                        fontSize = 12.sp,
-                    )
-                }
-                if (state.ttsLoading || state.ttsReady) {
-                    Spacer(Modifier.height(LqSpace.sm))
-                }
-                SecondaryButton(
-                    label = if (state.ttsLoading) {
-                        "Cancel audio generation"
-                    } else {
-                        "Generate preview audio"
-                    },
-                    onClick = viewModel::toggleTts,
-                    icon = LqIcons.Sparkles,
-                    enabled = !state.loading && !state.aiLoading && !state.fileReading,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.ttsReady && !state.ttsLoading) {
-                    Spacer(Modifier.height(LqSpace.sm))
-                    val previewActive = state.ttsPlaying || state.ttsPreparing
-                    SecondaryButton(
-                        label = if (previewActive) "Stop preview" else "Play preview",
-                        onClick = {
-                            if (previewActive) {
-                                viewModel.stopTtsPlayback()
-                            } else {
-                                viewModel.toggleTtsPlayback()
-                            }
-                        },
-                        icon = if (previewActive) LqIcons.Pause else LqIcons.Play,
-                        enabled = !state.ttsLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-
-            ImportLabel("Collection (optional)")
-            ImportField(
-                value = state.collection,
-                onValueChange = viewModel::setCollection,
-                placeholder = "Collection title",
+@Composable
+private fun SummaryLine(label: String, value: String, raw: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = LqColors.muted, fontSize = 12.sp)
+        Spacer(Modifier.width(LqSpace.md))
+        if (raw) {
+            RawText(
+                text = value,
+                color = LqColors.text,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
-            Spacer(Modifier.height(LqSpace.lg))
-
-            ImportLabel("Level")
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-                contentPadding = PaddingValues(vertical = LqSpace.xs),
-            ) {
-                items((1..6).toList()) { level ->
-                    LqChip(
-                        label = lessonLevelLabel(level),
-                        selected = state.level == level,
-                        onClick = { viewModel.setLevel(level) },
-                    )
-                }
-            }
-
-            state.error?.let {
-                Spacer(Modifier.height(LqSpace.md))
-                Text(it, color = LqColors.red, fontSize = 12.sp)
-                // #37：AI 未配置时不再让用户自己找设置，直接深链到唯一的 AI 入口。
-                if (it == "AI is not configured") {
-                    Spacer(Modifier.height(LqSpace.sm))
-                    SecondaryButton(
-                        label = "Open AI settings",
-                        onClick = onOpenAiSettings,
-                        icon = LqIcons.Bot,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(LqSpace.xl))
-            PrimaryButton(
-                label = if (state.loading) "Importing…" else "Import Lesson",
-                onClick = viewModel::submit,
-                loading = state.loading,
-                enabled = !state.loading && !state.aiLoading && !state.ttsLoading && !state.fileReading,
+        } else {
+            Text(
+                text = value,
+                color = LqColors.text,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
-            Spacer(Modifier.height(LqSpace.xxxl))
         }
     }
 }
@@ -418,14 +706,16 @@ private fun ImportField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    isError: Boolean = false,
 ) {
+    val borderColor = if (isError) LqColors.red else LqColors.border
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
             .clip(RoundedCornerShape(LqRadius.control))
             .background(LqColors.surface)
-            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
+            .border(1.dp, borderColor, RoundedCornerShape(LqRadius.control))
             .padding(horizontal = LqSpace.md),
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -358,11 +358,11 @@ private fun Shell(
 
             Screen.Import -> ImportScreen(
                 onBack = { onScreen(importReturn) },
-                onImported = { lesson ->
-                    openLingqLesson(lesson)
-                    // 记入导入历史，课程页的 Imported 区才有入口。
-                    onImportRecorded(lesson)
-                },
+                onImported = { lesson -> openLingqLesson(lesson) },
+                // 导入成功即记入导入历史（页面负责调用一次），课程页的 Imported 区才有入口。
+                onImportRecorded = onImportRecorded,
+                // 结果态的主操作：落到底栏 Lessons 的 Imported 区。
+                onViewImported = { onTab(NextTab.Playlist) },
                 onOpenAiSettings = {
                     // 导入页的 AI 清洗和设置页共用同一个 AI 配置入口。
                     chatReturn = Screen.Import

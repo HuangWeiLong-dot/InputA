@@ -5,6 +5,7 @@ import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.int
 import com.inputa.next.core.data.string
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,9 @@ fun ImportedLesson.toLessonSummary() = LessonSummary(
     libraryId = lessonId,
 )
 
+/** 内容指纹命中：同一份正文/链接已经导入过，界面据此先提示而不是直接重复提交。 */
+data class DuplicateImport(val title: String, val importedAt: Long)
+
 /**
  * 导入历史（正向记录）：让导入过的课程在课程页有入口。
  * 只记录本功能上线后的导入；服务端资料库才是课程本身的权威存储。
@@ -52,10 +56,15 @@ class ImportHistoryStore @Inject constructor(
     @ApplicationContext context: Context,
     private val json: Json,
 ) {
+    private data class ContentEntry(val fingerprint: String, val title: String, val importedAt: Long)
+
     private val prefs = context.getSharedPreferences("inputa_next_import_history", Context.MODE_PRIVATE)
 
     private val _items = MutableStateFlow(load())
     val items = _items.asStateFlow()
+
+    /** 内容指纹索引：只服务重复导入提示，不出现在任何列表里。 */
+    private var contentEntries: List<ContentEntry> = loadContent()
 
     fun add(lesson: LessonSummary) {
         val entry = ImportedLesson(
@@ -74,6 +83,23 @@ class ImportHistoryStore @Inject constructor(
     fun remove(lessonId: Int) {
         _items.value = _items.value.filterNot { it.lessonId == lessonId }
         persist()
+    }
+
+    /** 同一个内容指纹命中过的上一次导入；没有命中返回 null。 */
+    fun findDuplicate(fingerprint: String): DuplicateImport? =
+        contentEntries.firstOrNull { it.fingerprint == fingerprint }
+            ?.let { DuplicateImport(title = it.title, importedAt = it.importedAt) }
+
+    /** 记下这次导入的内容指纹，供下次重复导入时提示。 */
+    fun recordContent(fingerprint: String, title: String) {
+        val entry = ContentEntry(
+            fingerprint = fingerprint,
+            title = title.trim().ifBlank { "Lesson" },
+            importedAt = System.currentTimeMillis(),
+        )
+        contentEntries = (contentEntries.filterNot { it.fingerprint == fingerprint } + entry)
+            .takeLast(MAX_CONTENT_ENTRIES)
+        persistContent()
     }
 
     private fun persist() {
@@ -108,10 +134,51 @@ class ImportHistoryStore @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
+    private fun persistContent() {
+        val array = JsonArray(
+            contentEntries.map { entry ->
+                buildJsonObject {
+                    put("fingerprint", entry.fingerprint)
+                    put("title", entry.title)
+                    put("importedAt", entry.importedAt)
+                }
+            },
+        )
+        prefs.edit().putString(KEY_CONTENT, array.toString()).apply()
+    }
+
+    private fun loadContent(): List<ContentEntry> {
+        val raw = prefs.getString(KEY_CONTENT, null) ?: return emptyList()
+        return runCatching {
+            json.parseToJsonElement(raw).jsonArray.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val fingerprint = obj.string("fingerprint") ?: return@mapNotNull null
+                ContentEntry(
+                    fingerprint = fingerprint,
+                    title = obj.string("title") ?: "Lesson",
+                    importedAt = obj.longValue("importedAt"),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private fun JsonObject.longValue(key: String): Long =
         (this[key] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
 
-    private companion object {
-        const val KEY_ITEMS = "items"
+    companion object {
+        private const val KEY_ITEMS = "items"
+        private const val KEY_CONTENT = "content_fingerprints"
+        private const val MAX_CONTENT_ENTRIES = 100
+
+        /**
+         * 内容指纹：忽略空白与大小写差异后取 SHA-256，只有同一份正文/链接才会命中，
+         * 换个标题重复导入也能认出来。
+         */
+        fun fingerprintOf(content: String): String {
+            val normalized = content.trim().replace(Regex("""\s+"""), " ").lowercase()
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(normalized.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
     }
 }

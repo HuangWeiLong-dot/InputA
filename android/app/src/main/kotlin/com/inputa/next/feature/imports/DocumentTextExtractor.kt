@@ -14,6 +14,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipInputStream
+import kotlin.coroutines.cancellation.CancellationException
 
 /** 文件导入失败时抛出，message 是英文 key，由界面层的 Text 统一翻译。 */
 class ImportFileException(message: String) : Exception(message)
@@ -29,6 +30,14 @@ object DocumentTextExtractor {
     private const val NO_TEXT = "No text found in the file. Scanned or image-only files are not supported."
     private const val ENCODING = "Unsupported file encoding. Save the file as UTF-8 and try again."
     private const val PASSWORD = "This PDF is password protected."
+    private const val TOO_LARGE =
+        "This file is too large to import. Split it into smaller files or paste the text instead."
+
+    /** 超过这个字节数直接拒绝：PDF/EPUB 解析会把整份内容读进内存，大文件必 OOM。 */
+    private const val MAX_FILE_BYTES = 32L * 1024 * 1024
+
+    /** 抽取后的正文上限；再长 LingQ 也切不动，留着只会拖垮输入与提交。 */
+    private const val MAX_TEXT_CHARS = 400_000
 
     private enum class Format { Pdf, Epub, Docx, Text, Html }
 
@@ -37,18 +46,27 @@ object DocumentTextExtractor {
 
     data class Extracted(val name: String, val title: String, val text: String)
 
-    /** [onProgress] 收到 0f..1f 的字节进度；文件大小未知时保持 [PROGRESS_UNKNOWN]。 */
-    fun extract(context: Context, uri: Uri, onProgress: (Float) -> Unit = {}): Extracted {
+    /**
+     * [onProgress] 收到 0f..1f 的字节进度；文件大小未知时保持 [PROGRESS_UNKNOWN]。
+     * [isCancelled] 在每次读取前调用，返回 true 时抛 [CancellationException]，长文件可以中途放弃。
+     */
+    fun extract(
+        context: Context,
+        uri: Uri,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Float) -> Unit = {},
+    ): Extracted {
         val (name, totalBytes) = mediaInfo(context, uri)
+        if (totalBytes > MAX_FILE_BYTES) throw ImportFileException(TOO_LARGE)
         val format = detectFormat(name, context.contentResolver.getType(uri))
             ?: throw ImportFileException(UNSUPPORTED)
         val text = context.contentResolver.openInputStream(uri)?.use { stream ->
-            val input = if (totalBytes > 0) progressStream(stream, totalBytes, onProgress) else stream
+            val input = GuardedInputStream(stream, totalBytes, onProgress, isCancelled)
             when (format) {
                 Format.Pdf -> pdfText(context, input)
-                Format.Epub -> epubText(readTextEntries(input))
+                Format.Epub -> epubText(readTextEntries(input, isCancelled))
                 Format.Docx -> docxText(
-                    readTextEntries(input)["word/document.xml"]
+                    readTextEntries(input, isCancelled)["word/document.xml"]
                         ?: throw ImportFileException(NO_TEXT),
                 )
                 Format.Text -> decodeText(input.readBytes())
@@ -57,6 +75,7 @@ object DocumentTextExtractor {
         } ?: throw ImportFileException(OPEN_FAILED)
         val trimmed = text.trim()
         if (trimmed.isEmpty()) throw ImportFileException(NO_TEXT)
+        if (trimmed.length > MAX_TEXT_CHARS) throw ImportFileException(TOO_LARGE)
         return Extracted(
             name = name,
             title = name.substringBeforeLast('.').ifBlank { name },
@@ -86,28 +105,39 @@ object DocumentTextExtractor {
         }
     }
 
-    /** 按读过的字节数上报进度；百分比取整变化才回调，避免刷屏重组。 */
-    private fun progressStream(
+    /**
+     * 读取时上报进度并检查取消：百分比取整变化才回调，避免刷屏重组；
+     * 取消检查放在每次 read 之前，PDF/大文本也能及时停下。
+     */
+    private class GuardedInputStream(
         source: InputStream,
-        totalBytes: Long,
-        onProgress: (Float) -> Unit,
-    ): InputStream = object : FilterInputStream(source) {
+        private val totalBytes: Long,
+        private val onProgress: (Float) -> Unit,
+        private val isCancelled: () -> Boolean,
+    ) : FilterInputStream(source) {
         private var readBytes = 0L
         private var lastPercent = -1
 
         override fun read(): Int {
+            checkCancelled()
             val byte = `in`.read()
             if (byte >= 0) track(1)
             return byte
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
+            checkCancelled()
             val count = `in`.read(b, off, len)
             if (count > 0) track(count.toLong())
             return count
         }
 
+        private fun checkCancelled() {
+            if (isCancelled()) throw CancellationException("File read cancelled")
+        }
+
         private fun track(count: Long) {
+            if (totalBytes <= 0) return
             readBytes += count
             val percent = ((readBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
             if (percent != lastPercent) {
@@ -145,10 +175,11 @@ object DocumentTextExtractor {
     }
 
     /** 只收文本型条目：epub 的容器/目录/章节、docx 的 document.xml 都在里面。 */
-    private fun readTextEntries(stream: InputStream): Map<String, ByteArray> {
+    private fun readTextEntries(stream: InputStream, isCancelled: () -> Boolean): Map<String, ByteArray> {
         val entries = mutableMapOf<String, ByteArray>()
         ZipInputStream(stream.buffered()).use { zip ->
             while (true) {
+                if (isCancelled()) throw CancellationException("File read cancelled")
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory && TEXT_ENTRY.matches(entry.name)) {
                     entries[entry.name] = zip.readBytes()
