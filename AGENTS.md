@@ -54,6 +54,7 @@ History follows Conventional Commits. Nothing enforces this automatically — th
 - Breaking changes: `feat(api)!: …` plus a `BREAKING CHANGE:` footer.
 - PR titles use the same format. The repository allows squash merges, so the PR title (or the single commit headline) becomes the headline on `main`; treat it as the final commit message.
 - Reference issues in the footer (`Refs #12`), not in the summary.
+- One issue per PR by default; multiple issues only for inseparable changes; umbrella issues ship through child-issue PRs.
 - After opening a PR, complete the required follow-up in [PR follow-up checklist](#pr-follow-up-checklist). Creating the PR alone does not finish triage.
 - For every code or documentation commit, follow [Mandatory change workflow](#mandatory-change-workflow). Do not commit directly to `main`.
 - When starting local development, immediately create the matching Git worktree required by [Local development worktrees](#local-development-worktrees). Do not perform feature work directly in the main repository checkout while other agents or parallel tasks may need it.
