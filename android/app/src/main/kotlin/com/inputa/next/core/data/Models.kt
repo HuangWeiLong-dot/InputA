@@ -306,6 +306,32 @@ internal fun JsonObject.array(vararg keys: String): JsonArray? {
     return null
 }
 
+/**
+ * 解析课程等级。LingQ 的 `level` 有三种形态，必须都能读出来，否则封面角标只能显示问号：
+ * 数字、数字字符串，或 `{id, value, label}` 对象；少数接口只给 "Beginner 1" 这样的标签。
+ */
+internal fun JsonObject.levelValue(): Int? =
+    int("level", "levelId", "level_id")
+        ?: obj("level")?.let { nested ->
+            nested.int("id", "value", "level")
+                ?: levelFromLabel(nested.string("label", "name", "title"))
+        }
+        ?: levelFromLabel(string("levelLabel", "level_label", "levelName", "level_name"))
+
+/** "Beginner 1" / "intermediate" / "2" 之类的标签转成 1–6。 */
+internal fun levelFromLabel(label: String?): Int? {
+    val text = label?.trim()?.lowercase() ?: return null
+    if (text.isEmpty()) return null
+    val number = Regex("(\\d)").find(text)?.groupValues?.get(1)?.toIntOrNull()
+    val base = when {
+        "begin" in text -> 0
+        "intermed" in text -> 2
+        "advanc" in text -> 4
+        else -> return number?.coerceIn(1, 6)
+    }
+    return (base + (number ?: 1)).coerceIn(1, 6)
+}
+
 /** 展开 DRF 的 `{results:[...]}` / `{data:{...}}` / 单对象包装。 */
 internal fun unwrapSingle(root: JsonElement): JsonObject? {
     if (root is JsonObject) {
@@ -425,8 +451,7 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
             ?: string("audioUrl", "audio_url")
             ?: obj("audio")?.string("url", "audioUrl", "audio_url"),
         durationSec = duration,
-        level = stats.int("level") ?: int("level")
-            ?: collection?.int("level"),
+        level = stats.levelValue() ?: levelValue() ?: collection?.levelValue(),
         newWordsCount = stats.int("newWordsCount", "new_words_count", "newWords", "new_words"),
         collectionTitle = if (isCourse) {
             null

@@ -61,6 +61,7 @@ import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
+import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqSourceTag
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -180,9 +181,9 @@ fun HomeScreen(
                     }
                 }
 
-                if (state.loading) {
+                if (state.loading && state.continueLessons.isEmpty() && state.picked.isEmpty()) {
                     item(key = "loading") {
-                        LqLoading(label = "Loading your lessons…")
+                        HomeSkeleton()
                     }
                 }
 
@@ -675,6 +676,56 @@ private fun BandDivider() {
             .height(24.dp),
     ) {
         VerticalDivider(color = Color.White.copy(alpha = 0.16f))
+    }
+}
+
+/**
+ * 首页首次加载时的骨架：区块标题、横向课程卡、列表行都用同一套占位块，
+ * 数据到达后原地替换，不会出现空白或高度跳动。
+ */
+@Composable
+private fun HomeSkeleton() {
+    Column {
+        Spacer(Modifier.height(LqSpace.xxl))
+        LqShimmerBox(modifier = Modifier.width(150.dp).height(18.dp), cornerRadius = 6.dp)
+        Spacer(Modifier.height(LqSpace.md))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(LqSpace.md)) {
+            items(2) {
+                Column {
+                    LqShimmerBox(
+                        modifier = Modifier.width(272.dp).height(150.dp),
+                        cornerRadius = LqRadius.card,
+                    )
+                    Spacer(Modifier.height(LqSpace.sm))
+                    LqShimmerBox(modifier = Modifier.width(180.dp).height(14.dp), cornerRadius = 4.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(LqSpace.xxl))
+        LqShimmerBox(modifier = Modifier.width(120.dp).height(18.dp), cornerRadius = 6.dp)
+        Spacer(Modifier.height(LqSpace.md))
+        repeat(3) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = LqSpace.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LqShimmerBox(modifier = Modifier.size(56.dp), cornerRadius = LqRadius.control)
+                Spacer(Modifier.width(LqSpace.md))
+                Column(modifier = Modifier.weight(1f)) {
+                    LqShimmerBox(
+                        modifier = Modifier.fillMaxWidth(0.75f).height(14.dp),
+                        cornerRadius = 4.dp,
+                    )
+                    Spacer(Modifier.height(LqSpace.xs))
+                    LqShimmerBox(
+                        modifier = Modifier.fillMaxWidth(0.45f).height(12.dp),
+                        cornerRadius = 4.dp,
+                    )
+                }
+            }
+        }
     }
 }
 
