@@ -363,6 +363,11 @@ private fun Shell(
                     // 记入导入历史，课程页的 Imported 区才有入口。
                     onImportRecorded(lesson)
                 },
+                onOpenAiSettings = {
+                    // 导入页的 AI 清洗和设置页共用同一个 AI 配置入口。
+                    chatReturn = Screen.Import
+                    onScreen(Screen.Chat)
+                },
                 viewModel = importViewModel,
             )
 

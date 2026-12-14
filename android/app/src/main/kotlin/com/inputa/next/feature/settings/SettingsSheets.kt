@@ -1,32 +1,21 @@
 package com.inputa.next.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,15 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inputa.next.core.design.AppLanguage
@@ -53,6 +38,13 @@ import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
+import com.inputa.next.core.design.Text
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal fun formatGoal(value: Int): String = String.format("%,d", value)
 
@@ -71,7 +63,7 @@ internal val translationLanguageOptions: List<Pair<String, String>> = listOf(
 internal fun translationLanguageLabel(code: String): String =
     translationLanguageOptions.firstOrNull { it.first == code }?.second ?: "Auto"
 
-/** 设置页所有底部面板共用的外壳：遮罩 + 圆角面板 + 标题 + 关闭。 */
+/** 设置页所有底部面板共用的外壳：Miuix 底部面板 + 标题 + 关闭。 */
 @Composable
 fun SettingsSheetScaffold(
     title: String,
@@ -79,63 +71,46 @@ fun SettingsSheetScaffold(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val noRipple = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LqColors.scrim)
-            .clickable(interactionSource = noRipple, indication = null, onClick = onDismiss),
+    OverlayBottomSheet(
+        show = true,
+        title = title,
+        backgroundColor = LqColors.surface,
+        onDismissRequest = onDismiss,
+        endAction = {
+            IconButton(
+                onClick = onDismiss,
+                backgroundColor = Color.Transparent,
+                cornerRadius = 16.dp,
+                minWidth = 32.dp,
+                minHeight = 32.dp,
+            ) {
+                Icon(
+                    LqIcons.X,
+                    contentDescription = "Close",
+                    tint = LqColors.muted,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = LqRadius.sheet, topEnd = LqRadius.sheet))
-                .background(LqColors.surface)
-                .clickable(interactionSource = noRipple, indication = null) {}
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = LqSpace.xl)
-                .padding(top = LqSpace.md, bottom = LqSpace.xxxl),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .width(38.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.surfaceHigh),
-                )
+            if (subtitle != null) {
+                Text(text = subtitle, color = LqColors.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(LqSpace.lg))
             }
-            Spacer(Modifier.height(LqSpace.lg))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = LqColors.textStrong,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (subtitle != null) {
-                        Text(text = subtitle, color = LqColors.muted, fontSize = 12.sp)
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(LqColors.surfaceHigh)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LqIcons.X, contentDescription = "Close", tint = LqColors.muted, modifier = Modifier.size(15.dp))
-                }
-            }
-            Spacer(Modifier.height(LqSpace.xl))
             content()
         }
     }
+}
+
+@Composable
+private fun SheetSectionLabel(text: String) {
+    Text(text, color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    Spacer(Modifier.height(LqSpace.sm))
 }
 
 @Composable
@@ -154,13 +129,11 @@ fun DailyGoalSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(LqRadius.card))
-                .background(LqColors.bg)
-                .padding(LqSpace.xl),
+                .padding(vertical = LqSpace.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StepButton("-", onDecrease)
+                SheetStepButton("-", onDecrease)
                 Spacer(Modifier.width(LqSpace.xl))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -172,22 +145,22 @@ fun DailyGoalSheet(
                     Text("words per day", color = LqColors.muted, fontSize = 11.sp)
                 }
                 Spacer(Modifier.width(LqSpace.xl))
-                StepButton("+", onIncrease)
+                SheetStepButton("+", onIncrease)
             }
-            Spacer(Modifier.height(LqSpace.xl))
-            Text(
-                text = "Today  ${formatGoal(learnedToday)} / ${formatGoal(goal)}",
-                color = LqColors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(LqSpace.sm))
-            LqProgressBar(
-                progress = if (goal <= 0) 0f else learnedToday.toFloat() / goal,
-                height = 6.dp,
-            )
         }
+        Spacer(Modifier.height(LqSpace.md))
+        Text(
+            text = "Today  ${formatGoal(learnedToday)} / ${formatGoal(goal)}",
+            color = LqColors.text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        LqProgressBar(
+            progress = if (goal <= 0) 0f else learnedToday.toFloat() / goal,
+            height = 6.dp,
+        )
         Spacer(Modifier.height(LqSpace.md))
         Text(
             text = "A word counts once on the day its status changes. Adjust in steps of 100.",
@@ -210,8 +183,7 @@ fun ReviewSettingsSheet(
         subtitle = "Tune your flashcard sessions",
         onDismiss = onDismiss,
     ) {
-        Text("Cards per session", color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(LqSpace.sm))
+        SheetSectionLabel("Cards per session")
         Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             listOf(10, 20, 50).forEach { size ->
                 LqChip(
@@ -253,8 +225,7 @@ fun WordPopupSheet(
         subtitle = "What happens when you tap a word",
         onDismiss = onDismiss,
     ) {
-        Text("Translation language", color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(LqSpace.sm))
+        SheetSectionLabel("Translation language")
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
@@ -314,8 +285,7 @@ fun LessonSettingsSheet(
         subtitle = "Defaults for newly opened lessons",
         onDismiss = onDismiss,
     ) {
-        Text("Reading mode", color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(LqSpace.sm))
+        SheetSectionLabel("Reading mode")
         Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             listOf("Page", "Sentence", "Scroll").forEach { item ->
                 LqChip(
@@ -363,8 +333,7 @@ fun NotificationsSheet(
             onToggle = { onToggle(!enabled) },
         )
         Spacer(Modifier.height(LqSpace.lg))
-        Text("Reminder time", color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(LqSpace.sm))
+        SheetSectionLabel("Reminder time")
         Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             listOf(8 to 0, 12 to 0, 18 to 0, 20 to 0).forEach { (h, m) ->
                 LqChip(
@@ -384,23 +353,6 @@ fun NotificationsSheet(
 }
 
 @Composable
-fun ThemeSheet(onDismiss: () -> Unit) {
-    SettingsSheetScaffold(
-        title = "Theme",
-        subtitle = "Appearance",
-        onDismiss = onDismiss,
-    ) {
-        LockedOption(label = "Dark", selected = true)
-        Spacer(Modifier.height(LqSpace.md))
-        Text(
-            text = "This build is dark-only. Light and parchment themes are not available yet.",
-            color = LqColors.muted,
-            fontSize = 11.sp,
-        )
-    }
-}
-
-@Composable
 fun InterfaceLanguageSheet(
     current: String,
     onSelect: (String) -> Unit,
@@ -413,41 +365,14 @@ fun InterfaceLanguageSheet(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             AppLanguage.entries.forEach { language ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LqRadius.control))
-                        .background(LqColors.bg)
-                        .clickable {
-                            onSelect(language.code)
-                            onDismiss()
-                        }
-                        .padding(horizontal = LqSpace.lg, vertical = LqSpace.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = language.label,
-                        color = LqColors.text,
-                        fontSize = 14.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (current == language.code) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(LqColors.blueSoft),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                LqIcons.Check,
-                                contentDescription = null,
-                                tint = LqColors.blue,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
+                SheetSelectRow(
+                    label = language.label,
+                    selected = current == language.code,
+                    onClick = {
+                        onSelect(language.code)
+                        onDismiss()
+                    },
+                )
             }
         }
         Spacer(Modifier.height(LqSpace.md))
@@ -457,6 +382,16 @@ fun InterfaceLanguageSheet(
             fontSize = 11.sp,
         )
     }
+}
+
+@Composable
+private fun SheetSelectRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    com.inputa.next.core.design.LqChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -471,11 +406,27 @@ fun MimoApiKeySheet(
         subtitle = "Preview audio for imported articles",
         onDismiss = onDismiss,
     ) {
-        PasswordField(
-            label = "API Key",
+        Text("API Key", color = LqColors.muted, fontSize = 12.sp)
+        Spacer(Modifier.height(LqSpace.sm))
+        TextField(
             value = apiKey,
             onValueChange = { apiKey = it },
-            placeholder = "MiMo API Key",
+            modifier = Modifier.fillMaxWidth(),
+            label = "MiMo API Key",
+            useLabelAsPlaceholder = apiKey.isEmpty(),
+            singleLine = true,
+            cornerRadius = LqRadius.control,
+            visualTransformation = PasswordVisualTransformation(),
+            textStyle = MiuixTheme.textStyles.main,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = LqColors.surfaceHigh,
+                labelColor = LqColors.faint,
+                borderColor = LqColors.blue,
+            ),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
         )
         Spacer(Modifier.height(LqSpace.lg))
         PrimaryButton(
@@ -493,70 +444,15 @@ fun MimoApiKeySheet(
 }
 
 @Composable
-private fun PasswordField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = LqColors.muted, fontSize = 12.sp)
-        Spacer(Modifier.height(LqSpace.sm))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(LqRadius.control))
-                .background(LqColors.surface)
-                .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
-                .padding(horizontal = LqSpace.md),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = LqColors.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(LqColors.blue),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner ->
-                    if (value.isEmpty()) {
-                        Text(placeholder, color = LqColors.faint, fontSize = 14.sp)
-                    }
-                    inner()
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun LockedOption(label: String, selected: Boolean) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(LqRadius.control))
-            .background(LqColors.bg)
-            .padding(horizontal = LqSpace.lg, vertical = LqSpace.lg),
-        verticalAlignment = Alignment.CenterVertically,
+private fun SheetStepButton(label: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        backgroundColor = LqColors.surfaceHigh,
+        cornerRadius = 20.dp,
+        minWidth = 40.dp,
+        minHeight = 40.dp,
     ) {
-        Text(label, color = LqColors.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.blueSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.Check, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(14.dp))
-            }
-        }
+        Text(label, color = LqColors.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -567,50 +463,13 @@ internal fun SheetToggle(
     checked: Boolean,
     onToggle: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(LqRadius.control))
-            .background(LqColors.bg)
-            .clickable(onClick = onToggle)
-            .padding(LqSpace.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = LqColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(2.dp))
-            Text(description, color = LqColors.muted, fontSize = 11.sp)
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Box(
-            modifier = Modifier
-                .width(44.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(LqRadius.pill))
-                .background(if (checked) LqColors.greenStrong else LqColors.surfaceHigh)
-                .padding(3.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StepButton(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(LqColors.surfaceHigh)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = LqColors.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
-    }
+    top.yukonga.miuix.kmp.basic.BasicComponent(
+        title = label,
+        summary = description,
+        summaryColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.summaryColor(color = LqColors.muted),
+        endActions = {
+            Switch(checked = checked, onCheckedChange = { onToggle() })
+        },
+        onClick = onToggle,
+    )
 }

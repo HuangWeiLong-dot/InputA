@@ -7,25 +7,20 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,11 +29,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -47,10 +40,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.design.AppLanguage
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
+import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.translate
 import com.inputa.next.feature.common.ProfileSheet
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 private enum class SettingsSheet {
     DailyGoal,
@@ -58,13 +61,17 @@ private enum class SettingsSheet {
     WordPopup,
     Lesson,
     Notifications,
-    Theme,
     Interface,
     Profile,
     MimoKey,
 }
 
-/** 设置页。所有行都接到真实存储或页面，不再有「下一阶段」的占位提示。 */
+/**
+ * 设置页。所有行都接到真实存储或页面，不再有「下一阶段」的占位提示。
+ *
+ * #37：AI 配置只保留一个入口（打开 ChatScreen 的 AI setup），其余 AI 界面深链到同一处；
+ * 深色是唯一主题，原来的 Theme 行与 ThemeSheet 已删除。
+ */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -130,176 +137,160 @@ fun SettingsScreen(
 
     BackHandler(enabled = sheet != null) { sheet = null }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Row(
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        topBar = {
+            SmallTopAppBar(
+                title = "Settings",
+                color = LqColors.bg,
+                titleColor = LqColors.textStrong,
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        backgroundColor = Color.Transparent,
+                        cornerRadius = 20.dp,
+                        minWidth = 40.dp,
+                        minHeight = 40.dp,
+                    ) {
+                        Icon(
+                            LqIcons.ArrowLeft,
+                            contentDescription = "Back",
+                            tint = LqColors.text,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LqSpace.xl, vertical = LqSpace.md),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = LqSpace.xxxl),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surface)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = LqColors.text, modifier = Modifier.size(19.dp))
+            SettingsGroup("LEARNING") {
+                SettingRow(
+                    label = "Daily Goal",
+                    value = "${formatGoal(dailyGoal)} words",
+                    icon = LqIcons.TrendingUp,
+                    onClick = { sheet = SettingsSheet.DailyGoal },
+                )
+                SettingRow(
+                    label = "Review Settings",
+                    value = if (reviewSize <= 0) "All cards" else "$reviewSize cards",
+                    icon = LqIcons.Cards,
+                    onClick = { sheet = SettingsSheet.Review },
+                )
+                SettingRow(
+                    label = "Word Popup",
+                    value = translationLanguageLabel(translationLanguage),
+                    icon = LqIcons.Layers,
+                    onClick = { sheet = SettingsSheet.WordPopup },
+                )
+                SettingRow(
+                    label = "Lesson Settings",
+                    value = readerMode,
+                    icon = LqIcons.BookOpen,
+                    onClick = { sheet = SettingsSheet.Lesson },
+                )
+                SettingRow("Stats", null, LqIcons.BarChart, onOpenStats)
+                SettingRow("Import Lesson", null, LqIcons.Plus, onOpenImport)
             }
-            Spacer(Modifier.width(LqSpace.md))
-            Text(
-                text = "Settings",
-                color = LqColors.textStrong,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
 
-        SettingsGroup("LEARNING") {
-            SettingRow(
-                label = "Daily Goal",
-                value = "${formatGoal(dailyGoal)} words",
-                icon = LqIcons.TrendingUp,
-                onClick = { sheet = SettingsSheet.DailyGoal },
-            )
-            SettingRow(
-                label = "Review Settings",
-                value = if (reviewSize <= 0) "All cards" else "$reviewSize cards",
-                icon = LqIcons.Cards,
-                onClick = { sheet = SettingsSheet.Review },
-            )
-            SettingRow(
-                label = "Word Popup",
-                value = translationLanguageLabel(translationLanguage),
-                icon = LqIcons.Layers,
-                onClick = { sheet = SettingsSheet.WordPopup },
-            )
-            SettingRow(
-                label = "Lesson Settings",
-                value = readerMode,
-                icon = LqIcons.BookOpen,
-                onClick = { sheet = SettingsSheet.Lesson },
-            )
-            SettingRow("Stats", null, LqIcons.BarChart, onOpenStats)
-            SettingRow("Import Lesson", null, LqIcons.Plus, onOpenImport)
-            SettingRow("AI Tutor", null, LqIcons.Bot, onOpenChat)
-        }
+            SettingsGroup("AI") {
+                // 唯一的 AI 入口：Provider / Model / 编辑配置都收进这一行。
+                SettingRow(
+                    label = "AI settings",
+                    value = viewModel.aiSummary(),
+                    icon = LqIcons.Bot,
+                    onClick = onOpenChat,
+                )
+                SettingRow(
+                    label = "MiMo API Key",
+                    value = if (viewModel.mimoKeyConfigured) "Configured" else "Not configured",
+                    icon = LqIcons.MusicNote,
+                    onClick = { sheet = SettingsSheet.MimoKey },
+                )
+            }
 
-        SettingsGroup("AI") {
-            SettingRow(
-                label = "Provider",
-                value = viewModel.aiBaseUrl.takeIf { it.isNotBlank() } ?: "Not configured",
-                icon = LqIcons.Globe,
-                onClick = onOpenChat,
-            )
-            SettingRow(
-                label = "Model",
-                value = viewModel.aiModel.takeIf { it.isNotBlank() } ?: "—",
-                icon = LqIcons.Layers,
-                onClick = onOpenChat,
-            )
-            SettingRow(
-                label = if (viewModel.aiConfigured) "Edit AI settings" else "Connect your AI",
-                value = null,
-                icon = LqIcons.Settings,
-                onClick = onOpenChat,
-            )
-            SettingRow(
-                label = "MiMo API Key",
-                value = if (viewModel.mimoKeyConfigured) "Configured" else "Not configured",
-                icon = LqIcons.MusicNote,
-                onClick = { sheet = SettingsSheet.MimoKey },
-            )
-        }
+            SettingsGroup("READER") {
+                StepperRow(
+                    label = "Font Size",
+                    value = fontSize.toInt().toString(),
+                    icon = LqIcons.Type,
+                    onMinus = viewModel::decreaseFont,
+                    onPlus = viewModel::increaseFont,
+                )
+                StepperRow(
+                    label = "Line Spacing",
+                    value = String.format("%.1fx", lineHeight),
+                    icon = LqIcons.List,
+                    onMinus = viewModel::decreaseLineHeight,
+                    onPlus = viewModel::increaseLineHeight,
+                )
+                ToggleRow(
+                    label = "Auto Text-to-Speech",
+                    checked = autoTts,
+                    icon = LqIcons.Volume,
+                    onToggle = viewModel::toggleAutoTts,
+                )
+            }
 
-        SettingsGroup("READER") {
-            StepperRow(
-                label = "Font Size",
-                value = fontSize.toInt().toString(),
-                icon = LqIcons.Type,
-                onMinus = viewModel::decreaseFont,
-                onPlus = viewModel::increaseFont,
-            )
-            StepperRow(
-                label = "Line Spacing",
-                value = String.format("%.1fx", lineHeight),
-                icon = LqIcons.List,
-                onMinus = viewModel::decreaseLineHeight,
-                onPlus = viewModel::increaseLineHeight,
-            )
-            ToggleRow(
-                label = "Auto Text-to-Speech",
-                checked = autoTts,
-                icon = LqIcons.Volume,
-                onToggle = viewModel::toggleAutoTts,
-            )
-        }
+            SettingsGroup("LANGUAGES") {
+                SettingRow(
+                    label = "Active Language",
+                    value = viewModel.language.uppercase(),
+                    icon = LqIcons.Globe,
+                    onClick = onOpenLanguages,
+                )
+                SettingRow(
+                    label = "Interface Language",
+                    value = AppLanguage.fromCode(appLanguage).label,
+                    icon = LqIcons.Type,
+                    onClick = { sheet = SettingsSheet.Interface },
+                )
+            }
 
-        SettingsGroup("LANGUAGES") {
-            SettingRow(
-                label = "Active Language",
-                value = viewModel.language.uppercase(),
-                icon = LqIcons.Globe,
-                onClick = onOpenLanguages,
-            )
-            SettingRow(
-                label = "Interface Language",
-                value = AppLanguage.fromCode(appLanguage).label,
-                icon = LqIcons.Type,
-                onClick = { sheet = SettingsSheet.Interface },
-            )
-        }
+            SettingsGroup("APP") {
+                SettingRow(
+                    label = "Notifications",
+                    value = if (reminderEnabled) {
+                        "Daily at ${reminderTimeLabel(reminderHour, reminderMinute)}"
+                    } else {
+                        "Off"
+                    },
+                    icon = LqIcons.Bell,
+                    onClick = { sheet = SettingsSheet.Notifications },
+                )
+            }
 
-        SettingsGroup("APP") {
-            SettingRow(
-                label = "Theme",
-                value = "Dark",
-                icon = LqIcons.Settings,
-                onClick = { sheet = SettingsSheet.Theme },
-            )
-            SettingRow(
-                label = "Notifications",
-                value = if (reminderEnabled) {
-                    "Daily at ${reminderTimeLabel(reminderHour, reminderMinute)}"
-                } else {
-                    "Off"
-                },
-                icon = LqIcons.Bell,
-                onClick = { sheet = SettingsSheet.Notifications },
-            )
-        }
+            SettingsGroup("HELP") {
+                SettingRow("The LingQ Method", null, LqIcons.BookOpen, onOpenMethod)
+                SettingRow("Help & Support", null, LqIcons.Info, onOpenHelp)
+            }
 
-        SettingsGroup("HELP") {
-            SettingRow("The LingQ Method", null, LqIcons.BookOpen, onOpenMethod)
-            SettingRow("Help & Support", null, LqIcons.Info, onOpenHelp)
+            SettingsGroup("ACCOUNT") {
+                SettingRow(
+                    label = "Signed in as",
+                    value = displayName,
+                    icon = LqIcons.Check,
+                    onClick = { sheet = SettingsSheet.Profile },
+                )
+                SettingRow(
+                    label = "Sign Out",
+                    value = null,
+                    icon = LqIcons.LogOut,
+                    danger = true,
+                    onClick = {
+                        viewModel.signOut()
+                        onSignedOut()
+                    },
+                )
+            }
         }
-
-        SettingsGroup("ACCOUNT") {
-            SettingRow(
-                label = "Signed in as",
-                value = displayName,
-                icon = LqIcons.Check,
-                onClick = { sheet = SettingsSheet.Profile },
-            )
-            SettingRow(
-                label = "Sign Out",
-                value = null,
-                icon = LqIcons.LogOut,
-                danger = true,
-                onClick = {
-                    viewModel.signOut()
-                    onSignedOut()
-                },
-            )
-        }
-        Spacer(Modifier.height(LqSpace.xxxl))
     }
 
     when (sheet) {
@@ -346,8 +337,6 @@ fun SettingsScreen(
             onDismiss = { sheet = null },
         )
 
-        SettingsSheet.Theme -> ThemeSheet(onDismiss = { sheet = null })
-
         SettingsSheet.Interface -> InterfaceLanguageSheet(
             current = appLanguage,
             onSelect = viewModel::setAppLanguage,
@@ -379,22 +368,20 @@ fun SettingsScreen(
     }
 }
 
+/** 分组标题 + Miuix Card，行间距和圆角交给主题。 */
 @Composable
-private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.padding(top = LqSpace.xl)) {
-        Text(
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.padding(top = LqSpace.md)) {
+        SmallTitle(
             text = title,
-            color = LqColors.faint,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
-            modifier = Modifier.padding(horizontal = LqSpace.xl, vertical = LqSpace.sm),
+            textColor = LqColors.faint,
+            insideMargin = PaddingValues(horizontal = LqSpace.xl, vertical = LqSpace.xs),
         )
-        Column(
+        Card(
             modifier = Modifier
-                .padding(horizontal = LqSpace.xl)
-                .clip(RoundedCornerShape(LqRadius.card))
-                .background(LqColors.surface),
+                .fillMaxWidth()
+                .padding(horizontal = LqSpace.lg),
+            insideMargin = PaddingValues(0.dp),
         ) {
             content()
         }
@@ -409,39 +396,37 @@ private fun SettingRow(
     onClick: () -> Unit,
     danger: Boolean = false,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = LqSpace.lg, vertical = LqSpace.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (danger) LqColors.red else LqColors.muted,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(LqSpace.md))
-        Text(
-            text = label,
+    BasicComponent(
+        title = label,
+        titleColor = BasicComponentDefaults.titleColor(
             color = if (danger) LqColors.red else LqColors.text,
-            fontSize = 14.sp,
-            modifier = Modifier.weight(1f),
-        )
-        if (!value.isNullOrBlank()) {
-            Text(value, color = LqColors.muted, fontSize = 13.sp)
-            Spacer(Modifier.width(LqSpace.xs))
-        }
-        if (!danger) {
+        ),
+        summary = value?.takeIf { it.isNotBlank() },
+        summaryColor = BasicComponentDefaults.summaryColor(color = LqColors.muted),
+        startAction = {
             Icon(
-                LqIcons.ChevronRight,
+                imageVector = icon,
                 contentDescription = null,
-                tint = LqColors.faint,
-                modifier = Modifier.size(15.dp),
+                tint = if (danger) LqColors.red else LqColors.muted,
+                modifier = Modifier
+                    .padding(end = LqSpace.md)
+                    .size(18.dp),
             )
-        }
-    }
+        },
+        endActions = if (danger) {
+            null
+        } else {
+            {
+                Icon(
+                    MiuixIcons.Basic.ArrowRight,
+                    contentDescription = null,
+                    tint = LqColors.faint,
+                    modifier = Modifier.size(10.dp, 16.dp),
+                )
+            }
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -452,34 +437,40 @@ private fun StepperRow(
     onMinus: () -> Unit,
     onPlus: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LqSpace.lg, vertical = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(LqSpace.md))
-        Text(label, color = LqColors.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = LqColors.muted, fontSize = 13.sp)
-        Spacer(Modifier.width(LqSpace.md))
-        StepButton("-", onMinus)
-        Spacer(Modifier.width(LqSpace.xs))
-        StepButton("+", onPlus)
-    }
+    BasicComponent(
+        title = label,
+        summary = value,
+        summaryColor = BasicComponentDefaults.summaryColor(color = LqColors.muted),
+        startAction = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = LqColors.muted,
+                modifier = Modifier
+                    .padding(end = LqSpace.md)
+                    .size(18.dp),
+            )
+        },
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StepButton("-", onMinus)
+                Spacer(Modifier.width(LqSpace.sm))
+                StepButton("+", onPlus)
+            }
+        },
+    )
 }
 
 @Composable
 private fun StepButton(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .background(LqColors.surfaceHigh)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    IconButton(
+        onClick = onClick,
+        backgroundColor = LqColors.surfaceHigh,
+        cornerRadius = 15.dp,
+        minWidth = 30.dp,
+        minHeight = 30.dp,
     ) {
-        Text(label, color = LqColors.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = LqColors.text, fontSize = 16.sp)
     }
 }
 
@@ -490,31 +481,24 @@ private fun ToggleRow(
     icon: ImageVector,
     onToggle: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = LqSpace.lg, vertical = LqSpace.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(LqSpace.md))
-        Text(label, color = LqColors.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .width(44.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(LqRadius.pill))
-                .background(if (checked) LqColors.greenStrong else LqColors.surfaceHigh)
-                .padding(3.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(
+    BasicComponent(
+        title = label,
+        startAction = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = LqColors.muted,
                 modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
+                    .padding(end = LqSpace.md)
+                    .size(18.dp),
             )
-        }
-    }
+        },
+        endActions = {
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+            )
+        },
+        onClick = onToggle,
+    )
 }

@@ -64,6 +64,7 @@ fun ImportScreen(
     onBack: () -> Unit,
     onImported: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAiSettings: () -> Unit = {},
     viewModel: ImportViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -314,6 +315,15 @@ fun ImportScreen(
             state.error?.let {
                 Spacer(Modifier.height(LqSpace.md))
                 Text(it, color = LqColors.red, fontSize = 12.sp)
+                // #37：AI 未配置时不再让用户自己找设置，直接深链到唯一的 AI 入口。
+                if (it == "AI is not configured") {
+                    Spacer(Modifier.height(LqSpace.sm))
+                    SecondaryButton(
+                        label = "Open AI settings",
+                        onClick = onOpenAiSettings,
+                        icon = LqIcons.Bot,
+                    )
+                }
             }
 
             Spacer(Modifier.height(LqSpace.xl))
