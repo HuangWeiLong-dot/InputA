@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -100,6 +102,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1759,6 +1762,18 @@ private fun ModeMenuItem(
     }
 }
 
+/**
+ * 底部面板的底部留白。手势导航的设备（这台 MIUI 就是）根本不上报 navigationBars 内边距，
+ * Miuix 底部面板的 insideMargin 上下又是 0，所以这里给一个保底间距：
+ * 否则面板最后一行会直接贴着屏幕底边，被底部手势条截断。
+ */
+@Composable
+private fun sheetBottomGap(): Dp {
+    val density = LocalDensity.current
+    val navigationBars = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    return maxOf(navigationBars, LqSpace.xxxl)
+}
+
 @Composable
 private fun ReaderSettingsSheet(
     mode: ReaderMode,
@@ -1785,7 +1800,7 @@ private fun ReaderSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .padding(bottom = sheetBottomGap()),
         ) {
             Column(
                 modifier = Modifier
@@ -1990,7 +2005,7 @@ private fun WordPopup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .padding(bottom = sheetBottomGap()),
         ) {
             Column(
                 modifier = Modifier
@@ -2253,7 +2268,7 @@ private fun SentenceTranslationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .padding(bottom = sheetBottomGap()),
         ) {
             Column(
                 modifier = Modifier
