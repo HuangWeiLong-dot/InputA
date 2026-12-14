@@ -2,17 +2,14 @@ package com.inputa.next.feature.reader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,15 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,13 +31,16 @@ import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
-import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
+import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.translate
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 
 private val AiLanguageOptions = listOf(
     "zh" to "中文",
@@ -66,66 +64,33 @@ internal fun AiWordSheet(
     onClose: () -> Unit,
     onOpenAiSettings: () -> Unit,
 ) {
-    val noRipple = remember { MutableInteractionSource() }
+    // 面板恒为打开态，返回键在这里拦下，避免命中 Activity 的全局返回。
     BackHandler(onBack = onClose)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LqColors.scrim)
-            .clickable(interactionSource = noRipple, indication = null, onClick = onClose),
+    val language = LocalAppLanguage.current
+    OverlayBottomSheet(
+        show = true,
+        title = language.translate("AI explanation"),
+        backgroundColor = LqColors.surface,
+        onDismissRequest = onClose,
+        endAction = {
+            IconButton(
+                onClick = onClose,
+                backgroundColor = Color.Transparent,
+                cornerRadius = 16.dp,
+                minWidth = 32.dp,
+                minHeight = 32.dp,
+            ) {
+                Icon(LqIcons.X, contentDescription = "Close", tint = LqColors.muted, modifier = Modifier.size(15.dp))
+            }
+        },
     ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .clip(RoundedCornerShape(topStart = LqRadius.sheet, topEnd = LqRadius.sheet))
-                .background(LqColors.surface)
-                .clickable(interactionSource = noRipple, indication = null) {}
-                .navigationBarsPadding()
-                .padding(horizontal = LqSpace.xl)
-                .padding(top = LqSpace.md, bottom = LqSpace.lg),
-        ) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 38.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.surfaceHigh),
-                )
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "AI explanation",
-                        color = LqColors.textStrong,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    RawText(
-                        text = state.word,
-                        color = LqColors.blue,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(LqColors.surfaceHigh)
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        LqIcons.X,
-                        contentDescription = "Close",
-                        tint = LqColors.muted,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+            RawText(
+                text = state.word,
+                color = LqColors.blue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
             Spacer(Modifier.height(LqSpace.md))
             Text("Explanation language", color = LqColors.muted, fontSize = 11.sp)
             Spacer(Modifier.height(LqSpace.sm))
@@ -166,7 +131,8 @@ internal fun AiWordSheet(
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 when {
