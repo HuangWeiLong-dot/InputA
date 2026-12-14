@@ -38,6 +38,14 @@ class SettingsViewModel @Inject constructor(
     val aiModel: String get() = session.aiModel()
     val mimoKeyConfigured: Boolean get() = session.hasMimoKey()
 
+    /** AI 入口行的一句话摘要：没配置就提示去配置，配置了就显示模型和端点。 */
+    fun aiSummary(): String {
+        if (!aiConfigured) return "Not configured"
+        val model = aiModel.takeIf { it.isNotBlank() } ?: "—"
+        val host = aiBaseUrl.substringAfter("://").substringBefore("/").takeIf { it.isNotBlank() }
+        return if (host == null) model else "$model · $host"
+    }
+
     val fontSize = settings.fontSize
     val lineHeight = settings.lineHeight
     val autoTts = settings.autoTts
