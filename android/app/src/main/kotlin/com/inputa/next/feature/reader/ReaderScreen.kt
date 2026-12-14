@@ -8,9 +8,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -18,7 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,13 +42,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,12 +81,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -106,17 +99,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,6 +110,7 @@ import com.inputa.next.core.data.Meaning
 import com.inputa.next.core.data.ReaderSentence
 import com.inputa.next.core.data.ReaderToken
 import com.inputa.next.core.design.LqColors
+import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
@@ -136,6 +123,17 @@ import com.inputa.next.core.media.RepeatMode
 import com.inputa.next.core.util.Speaker
 import com.inputa.next.core.util.rememberSpeaker
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 
 /**
  * LingQ 7 阅读器：
@@ -166,11 +164,9 @@ fun ReaderScreen(
         usesFullHeightGlyphs(viewModel.language)
     }
     val context = LocalContext.current
-    val appLanguage = com.inputa.next.core.design.LocalAppLanguage.current
+    val appLanguage = LocalAppLanguage.current
     var showSettings by remember { mutableStateOf(false) }
-    var modeMenu by remember { mutableStateOf(false) }
     var immersive by remember { mutableStateOf(false) }
-    var tokenAnchor by remember { mutableStateOf<Rect?>(null) }
     // 播放前只请求一次通知权限：拒绝后不再打扰，音频照常播放，只是通知栏不展示。
     var notificationPermissionAsked by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -256,7 +252,10 @@ fun ReaderScreen(
             .count { state.wordStates[it] == null }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(LqColors.bg)) {
+    // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
+    // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
+    Scaffold(modifier = modifier.fillMaxSize(), containerColor = LqColors.bg) {
+    Box(modifier = Modifier.fillMaxSize().background(LqColors.bg)) {
         // 阅读正文先录进 layer，底栏用它做实时模糊，文字会透出来。
         Box(
             modifier = Modifier
@@ -273,6 +272,7 @@ fun ReaderScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             if (!immersive) {
                 ReaderTopBar(
+                    title = state.lesson?.title.orEmpty(),
                     progress = progress,
                     newWordsCount = lessonNewWordCount,
                     onNewWords = onOpenReview,
@@ -322,13 +322,12 @@ fun ReaderScreen(
                         onPageSelected = viewModel::setPage,
                         onPageBreaks = viewModel::setPageBreaks,
                         onSentenceLongPress = viewModel::translateSentence,
-                        onToken = { sentenceIndex, tokenIndex, anchor ->
+                        onToken = { sentenceIndex, tokenIndex, _ ->
                             val token = state.sentences
                                 .getOrNull(sentenceIndex)
                                 ?.tokens
                                 ?.getOrNull(tokenIndex)
                             if (autoTts && token != null) viewModel.pronounce(token.text)
-                            tokenAnchor = anchor
                             viewModel.select(sentenceIndex, tokenIndex)
                         },
                     )
@@ -338,16 +337,6 @@ fun ReaderScreen(
         }
 
         if (!immersive && state.sentences.isNotEmpty()) {
-            if (modeMenu) {
-                ModeMenuOverlay(
-                    mode = state.mode,
-                    onSelect = { mode ->
-                        viewModel.setMode(mode)
-                        modeMenu = false
-                    },
-                    onDismiss = { modeMenu = false },
-                )
-            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -394,7 +383,7 @@ fun ReaderScreen(
                         requestNotificationPermission()
                         viewModel.playPauseAudio()
                     },
-                    onMode = { modeMenu = true },
+                    onMode = viewModel::setMode,
                     onCards = onOpenVocabulary,
                     onExpand = { immersive = true },
                     onAi = onOpenChat,
@@ -410,12 +399,20 @@ fun ReaderScreen(
                     .statusBarsPadding()
                     .padding(LqSpace.md),
             ) {
-                CircleButton(
-                    icon = LqIcons.ChevronDown,
-                    description = "Exit fullscreen",
+                IconButton(
                     onClick = { immersive = false },
-                    background = LqColors.surface.copy(alpha = 0.8f),
-                )
+                    backgroundColor = LqColors.surface.copy(alpha = 0.8f),
+                    cornerRadius = 19.dp,
+                    minWidth = 38.dp,
+                    minHeight = 38.dp,
+                ) {
+                    Icon(
+                        LqIcons.ChevronDown,
+                        contentDescription = "Exit fullscreen",
+                        tint = LqColors.text,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
 
@@ -426,7 +423,6 @@ fun ReaderScreen(
                 WordPopup(
                     token = token,
                     sentence = sentence,
-                    anchor = tokenAnchor,
                     speaker = speaker,
                     onPronounce = { viewModel.pronounce(token.text) },
                     onExplain = { viewModel.explainWord(token, sentence.text) },
@@ -436,14 +432,8 @@ fun ReaderScreen(
                     machineLoading = state.machineLoading,
                     translateEnabled = autoTranslate,
                     currentLevel = wordLevel(token, state.wordStates),
-                    onDismiss = {
-                        tokenAnchor = null
-                        viewModel.dismissSelection()
-                    },
-                    onState = { wordState ->
-                        tokenAnchor = null
-                        viewModel.markWord(token, wordState)
-                    },
+                    onDismiss = { viewModel.dismissSelection() },
+                    onState = { wordState -> viewModel.markWord(token, wordState) },
                 )
             }
         }
@@ -461,10 +451,12 @@ fun ReaderScreen(
 
         if (showSettings) {
             ReaderSettingsSheet(
+                mode = state.mode,
                 fontSize = fontSize,
                 lineHeight = lineHeight,
                 paragraphSpacing = paragraphSpacing,
                 wordSpacing = wordSpacing,
+                onMode = viewModel::setMode,
                 onFontSize = viewModel::setFontSize,
                 onLineHeight = viewModel::setLineHeight,
                 onParagraphSpacing = viewModel::setParagraphSpacing,
@@ -497,6 +489,7 @@ fun ReaderScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -528,6 +521,7 @@ private fun ReaderProgress(progress: Float, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ReaderTopBar(
+    title: String,
     progress: Float,
     newWordsCount: Int,
     onNewWords: () -> Unit,
@@ -538,135 +532,152 @@ private fun ReaderTopBar(
     onFullscreen: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircleButton(icon = LqIcons.ArrowLeft, description = "Back", onClick = onBack)
-        Spacer(Modifier.width(LqSpace.md))
-        ReaderProgress(progress = progress, modifier = Modifier.weight(1f))
-        if (newWordsCount > 0) {
-            Spacer(Modifier.width(LqSpace.sm))
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(LqRadius.pill))
-                    .background(LqColors.blueSoft)
-                    .clickable(onClick = onNewWords)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    // 顶栏用 Miuix 的小标题栏：返回键、课程标题、新词入口与 ⋯ 菜单都保持原样，
+    // 阅读进度条放进 bottomContent，仍然贴在标题下方整宽显示。
+    SmallTopAppBar(
+        title = title,
+        color = LqColors.bg,
+        titleColor = LqColors.textStrong,
+        navigationIcon = {
+            IconButton(
+                onClick = onBack,
+                backgroundColor = Color.Transparent,
+                cornerRadius = 20.dp,
+                minWidth = 40.dp,
+                minHeight = 40.dp,
             ) {
                 Icon(
-                    LqIcons.Sparkles,
-                    contentDescription = null,
-                    tint = LqColors.blue,
-                    modifier = Modifier.size(13.dp),
-                )
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = newWordsCount.toString(),
-                    color = LqColors.blue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.width(2.dp))
-                Text("new", color = LqColors.blue, fontSize = 10.sp)
-            }
-        }
-        Spacer(Modifier.width(LqSpace.sm))
-        Box {
-            CircleButton(
-                icon = LqIcons.MoreHorizontal,
-                description = "More",
-                onClick = { menuOpen = true },
-            )
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = LqColors.surfaceHigh,
-            ) {
-                ReaderMenuItem(
-                    icon = LqIcons.Settings,
-                    label = "Reading settings",
-                    onClick = {
-                        menuOpen = false
-                        onSettings()
-                    },
-                )
-                ReaderMenuItem(
-                    icon = LqIcons.Cards,
-                    label = "Review words",
-                    onClick = {
-                        menuOpen = false
-                        onNewWords()
-                    },
-                )
-                ReaderMenuItem(
-                    icon = LqIcons.Bot,
-                    label = "AI Tutor",
-                    onClick = {
-                        menuOpen = false
-                        onOpenChat()
-                    },
-                )
-                ReaderMenuItem(
-                    icon = LqIcons.Expand,
-                    label = "Fullscreen",
-                    onClick = {
-                        menuOpen = false
-                        onFullscreen()
-                    },
-                )
-                ReaderMenuItem(
-                    icon = LqIcons.Check,
-                    label = "Mark lesson complete",
-                    tint = LqColors.green,
-                    onClick = {
-                        menuOpen = false
-                        onFinish()
-                    },
+                    LqIcons.ArrowLeft,
+                    contentDescription = "Back",
+                    tint = LqColors.text,
+                    modifier = Modifier.size(19.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ReaderMenuItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    tint: Color = LqColors.text,
-) {
-    DropdownMenuItem(
-        text = { Text(label, color = tint, fontSize = 14.sp) },
-        leadingIcon = {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
         },
-        onClick = onClick,
+        actions = {
+            if (newWordsCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .padding(end = LqSpace.sm)
+                        .clip(RoundedCornerShape(LqRadius.pill))
+                        .background(LqColors.blueSoft)
+                        .clickable(onClick = onNewWords)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        LqIcons.Sparkles,
+                        contentDescription = null,
+                        tint = LqColors.blue,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = newWordsCount.toString(),
+                        color = LqColors.blue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text("new", color = LqColors.blue, fontSize = 10.sp)
+                }
+            }
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    backgroundColor = Color.Transparent,
+                    cornerRadius = 20.dp,
+                    minWidth = 40.dp,
+                    minHeight = 40.dp,
+                ) {
+                    Icon(
+                        LqIcons.MoreHorizontal,
+                        contentDescription = "More",
+                        tint = LqColors.text,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                OverlayListPopup(
+                    show = menuOpen,
+                    alignment = PopupPositionProvider.Align.End,
+                    enableWindowDim = false,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    ListPopupColumn {
+                        ReaderMenuItem(
+                            icon = LqIcons.Settings,
+                            label = "Reading settings",
+                            onClick = {
+                                menuOpen = false
+                                onSettings()
+                            },
+                        )
+                        ReaderMenuItem(
+                            icon = LqIcons.Cards,
+                            label = "Review words",
+                            onClick = {
+                                menuOpen = false
+                                onNewWords()
+                            },
+                        )
+                        ReaderMenuItem(
+                            icon = LqIcons.Bot,
+                            label = "AI Tutor",
+                            onClick = {
+                                menuOpen = false
+                                onOpenChat()
+                            },
+                        )
+                        ReaderMenuItem(
+                            icon = LqIcons.Expand,
+                            label = "Fullscreen",
+                            onClick = {
+                                menuOpen = false
+                                onFullscreen()
+                            },
+                        )
+                        ReaderMenuItem(
+                            icon = LqIcons.Check,
+                            label = "Mark lesson complete",
+                            tint = LqColors.green,
+                            onClick = {
+                                menuOpen = false
+                                onFinish()
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        bottomContent = {
+            ReaderProgress(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LqSpace.xl)
+                    .padding(bottom = LqSpace.xs),
+            )
+        },
     )
 }
 
 @Composable
-private fun CircleButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
+private fun ReaderMenuItem(
+    icon: ImageVector,
+    label: String,
     onClick: () -> Unit,
     tint: Color = LqColors.text,
-    background: Color = LqColors.surface,
-    size: Int = 38,
 ) {
-    Box(
+    Row(
         modifier = Modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(background)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = LqSpace.lg, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size((size * 0.5f).dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(LqSpace.md))
+        Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1287,13 +1298,12 @@ private fun RepeatModeMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(LqColors.surfaceHigh)
-                .clickable { expanded = true },
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = { expanded = true },
+            backgroundColor = LqColors.surfaceHigh,
+            cornerRadius = 17.dp,
+            minWidth = 34.dp,
+            minHeight = 34.dp,
         ) {
             Icon(
                 imageVector = when (mode) {
@@ -1310,34 +1320,36 @@ private fun RepeatModeMenu(
                 modifier = Modifier.size(17.dp),
             )
         }
-        DropdownMenu(
-            expanded = expanded,
+        OverlayListPopup(
+            show = expanded,
+            enableWindowDim = false,
             onDismissRequest = { expanded = false },
-            containerColor = LqColors.surfaceHigh,
         ) {
-            RepeatModeMenuItem(
-                icon = LqIcons.RepeatOff,
-                label = "Loop off",
-                selected = mode == RepeatMode.Off,
-            ) {
-                expanded = false
-                onSelect(RepeatMode.Off)
-            }
-            RepeatModeMenuItem(
-                icon = LqIcons.RepeatOne,
-                label = "Repeat one",
-                selected = mode == RepeatMode.One,
-            ) {
-                expanded = false
-                onSelect(RepeatMode.One)
-            }
-            RepeatModeMenuItem(
-                icon = LqIcons.Repeat,
-                label = "Repeat all",
-                selected = mode == RepeatMode.All,
-            ) {
-                expanded = false
-                onSelect(RepeatMode.All)
+            ListPopupColumn {
+                RepeatModeMenuItem(
+                    icon = LqIcons.RepeatOff,
+                    label = "Loop off",
+                    selected = mode == RepeatMode.Off,
+                ) {
+                    expanded = false
+                    onSelect(RepeatMode.Off)
+                }
+                RepeatModeMenuItem(
+                    icon = LqIcons.RepeatOne,
+                    label = "Repeat one",
+                    selected = mode == RepeatMode.One,
+                ) {
+                    expanded = false
+                    onSelect(RepeatMode.One)
+                }
+                RepeatModeMenuItem(
+                    icon = LqIcons.Repeat,
+                    label = "Repeat all",
+                    selected = mode == RepeatMode.All,
+                ) {
+                    expanded = false
+                    onSelect(RepeatMode.All)
+                }
             }
         }
     }
@@ -1345,35 +1357,36 @@ private fun RepeatModeMenu(
 
 @Composable
 private fun RepeatModeMenuItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = label,
-                color = if (selected) LqColors.blue else LqColors.text,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) LqColors.blue else LqColors.text,
-                modifier = Modifier.size(17.dp),
-            )
-        },
-        trailingIcon = {
-            if (selected) {
-                Icon(LqIcons.Check, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(15.dp))
-            }
-        },
-        onClick = onClick,
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = LqSpace.lg, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) LqColors.blue else LqColors.text,
+            modifier = Modifier.size(17.dp),
+        )
+        Spacer(Modifier.width(LqSpace.md))
+        Text(
+            text = label,
+            color = if (selected) LqColors.blue else LqColors.text,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(LqIcons.Check, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(15.dp))
+        }
+    }
 }
 
 /** 应用内音量控制：弹出横向滑条，0–100%，与系统媒体音量独立。 */
@@ -1385,13 +1398,12 @@ private fun VolumeMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(LqColors.surfaceHigh)
-                .clickable { expanded = true },
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = { expanded = true },
+            backgroundColor = LqColors.surfaceHigh,
+            cornerRadius = 17.dp,
+            minWidth = 34.dp,
+            minHeight = 34.dp,
         ) {
             Icon(
                 imageVector = LqIcons.Volume,
@@ -1400,35 +1412,32 @@ private fun VolumeMenu(
                 modifier = Modifier.size(17.dp),
             )
         }
-        DropdownMenu(
-            expanded = expanded,
+        OverlayListPopup(
+            show = expanded,
+            enableWindowDim = false,
             onDismissRequest = { expanded = false },
-            containerColor = LqColors.surfaceHigh,
-            modifier = Modifier.width(180.dp),
         ) {
-            Column(modifier = Modifier.padding(horizontal = LqSpace.md, vertical = LqSpace.xs)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Volume",
-                        color = LqColors.text,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${(volume * 100).roundToInt()}%",
-                        color = LqColors.muted,
-                        fontSize = 12.sp,
+            ListPopupColumn {
+                Column(modifier = Modifier.padding(horizontal = LqSpace.lg, vertical = LqSpace.md)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Volume",
+                            color = LqColors.text,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${(volume * 100).roundToInt()}%",
+                            color = LqColors.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Slider(
+                        value = volume,
+                        onValueChange = onVolume,
+                        valueRange = 0f..1f,
                     )
                 }
-                Slider(
-                    value = volume,
-                    onValueChange = onVolume,
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = LqColors.blue,
-                        inactiveTrackColor = LqColors.surfaceHigh,
-                        thumbColor = Color.White,
-                    ),
-                )
             }
         }
     }
@@ -1513,7 +1522,7 @@ private fun ReaderMediaBar(
     mode: ReaderMode,
     lingqCount: Int,
     onPlay: () -> Unit,
-    onMode: () -> Unit,
+    onMode: (ReaderMode) -> Unit,
     onCards: () -> Unit,
     onExpand: () -> Unit,
     onAi: () -> Unit,
@@ -1524,6 +1533,11 @@ private fun ReaderMediaBar(
     var playOrigin by remember { mutableStateOf(Offset.Zero) }
     var pillOrigin by remember { mutableStateOf(Offset.Zero) }
     var aiOrigin by remember { mutableStateOf(Offset.Zero) }
+    // 阅读模式菜单贴着模式键弹出；三种模式的切换仍然走同一个回调。
+    var modeMenuOpen by remember { mutableStateOf(false) }
+    // 玻璃底：真模糊来自正文图层，Miuix 按钮只负责按下反馈与形状。
+    val glass = Color(0xFF101014).copy(alpha = 0.42f)
+    val glassBorder = Color.White.copy(alpha = 0.08f)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1531,17 +1545,21 @@ private fun ReaderMediaBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左侧播放键独立；中间三枚带文字的玻璃按钮；右侧 A 为 AI 入口。
-        Box(
+        // 左侧播放键独立；中间三枚玻璃按钮；右侧 A 为 AI 入口。
+        IconButton(
+            onClick = onPlay,
+            enabled = audioAvailable,
             modifier = Modifier
-                .onGloballyPositioned { playOrigin = it.positionInRoot() }
                 .size(46.dp)
+                .onGloballyPositioned { playOrigin = it.positionInRoot() }
                 .drawBehind { drawCircleBackdrop(backdrop, playOrigin) }
                 .clip(CircleShape)
-                .background(Color(0xFF101014).copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                .clickable(enabled = audioAvailable, onClick = onPlay),
-            contentAlignment = Alignment.Center,
+                .background(glass)
+                .border(1.dp, glassBorder, CircleShape),
+            backgroundColor = Color.Transparent,
+            cornerRadius = 23.dp,
+            minWidth = 46.dp,
+            minHeight = 46.dp,
         ) {
             if (loading) {
                 CircularProgressIndicator(
@@ -1576,16 +1594,38 @@ private fun ReaderMediaBar(
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaBarButton(
-                icon = when (mode) {
-                    ReaderMode.Page -> LqIcons.Grid
-                    ReaderMode.Sentence -> LqIcons.List
-                    ReaderMode.Scroll -> LqIcons.Layers
-                },
-                description = mode.label,
-                tint = LqColors.blue,
-                onClick = onMode,
-            )
+            Box {
+                MediaBarButton(
+                    icon = when (mode) {
+                        ReaderMode.Page -> LqIcons.Grid
+                        ReaderMode.Sentence -> LqIcons.List
+                        ReaderMode.Scroll -> LqIcons.Layers
+                    },
+                    description = mode.label,
+                    tint = LqColors.blue,
+                    onClick = { modeMenuOpen = true },
+                )
+                OverlayListPopup(
+                    show = modeMenuOpen,
+                    enableWindowDim = false,
+                    onDismissRequest = { modeMenuOpen = false },
+                ) {
+                    ListPopupColumn {
+                        ModeMenuItem(LqIcons.Grid, "Page Mode", mode == ReaderMode.Page) {
+                            modeMenuOpen = false
+                            onMode(ReaderMode.Page)
+                        }
+                        ModeMenuItem(LqIcons.List, "Sentence Mode", mode == ReaderMode.Sentence) {
+                            modeMenuOpen = false
+                            onMode(ReaderMode.Sentence)
+                        }
+                        ModeMenuItem(LqIcons.Layers, "Scroll Mode", mode == ReaderMode.Scroll) {
+                            modeMenuOpen = false
+                            onMode(ReaderMode.Scroll)
+                        }
+                    }
+                }
+            }
             Box {
                 MediaBarButton(
                     icon = LqIcons.Cards,
@@ -1619,16 +1659,19 @@ private fun ReaderMediaBar(
             )
         }
 
-        Box(
+        IconButton(
+            onClick = onAi,
             modifier = Modifier
-                .onGloballyPositioned { aiOrigin = it.positionInRoot() }
                 .size(46.dp)
+                .onGloballyPositioned { aiOrigin = it.positionInRoot() }
                 .drawBehind { drawCircleBackdrop(backdrop, aiOrigin) }
                 .clip(CircleShape)
-                .background(Color(0xFF101014).copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                .clickable(onClick = onAi),
-            contentAlignment = Alignment.Center,
+                .background(glass)
+                .border(1.dp, glassBorder, CircleShape),
+            backgroundColor = Color.Transparent,
+            cornerRadius = 23.dp,
+            minWidth = 46.dp,
+            minHeight = 46.dp,
         ) {
             Text(
                 text = "A",
@@ -1642,17 +1685,18 @@ private fun ReaderMediaBar(
 
 @Composable
 private fun MediaBarButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     description: String,
     onClick: () -> Unit,
     tint: Color = LqColors.text,
 ) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp),
+        backgroundColor = Color.Transparent,
+        cornerRadius = 24.dp,
+        minWidth = 48.dp,
+        minHeight = 48.dp,
     ) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp))
     }
@@ -1682,44 +1726,8 @@ private fun DrawScope.drawPillBackdrop(layer: GraphicsLayer?, origin: Offset, ra
 }
 
 @Composable
-private fun ModeMenuOverlay(
-    mode: ReaderMode,
-    onSelect: (ReaderMode) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val noRipple = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable(interactionSource = noRipple, indication = null, onClick = onDismiss),
-    ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .navigationBarsPadding()
-                .padding(start = 16.dp, bottom = 72.dp)
-                .width(250.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(LqColors.surfaceHigh)
-                .border(1.dp, LqColors.border, RoundedCornerShape(18.dp))
-                .padding(6.dp),
-        ) {
-            ModeMenuItem(LqIcons.Grid, "Page Mode", mode == ReaderMode.Page) {
-                onSelect(ReaderMode.Page)
-            }
-            ModeMenuItem(LqIcons.List, "Sentence Mode", mode == ReaderMode.Sentence) {
-                onSelect(ReaderMode.Sentence)
-            }
-            ModeMenuItem(LqIcons.Layers, "Scroll Mode", mode == ReaderMode.Scroll) {
-                onSelect(ReaderMode.Scroll)
-            }
-        }
-    }
-}
-
-@Composable
 private fun ModeMenuItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1727,10 +1735,8 @@ private fun ModeMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) LqColors.blueSoft else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = LqSpace.lg, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1739,57 +1745,69 @@ private fun ModeMenuItem(
             tint = if (selected) LqColors.blue else LqColors.text,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(LqSpace.md))
         Text(
             text = label,
             color = if (selected) LqColors.blue else LqColors.text,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
         )
+        if (selected) {
+            Icon(LqIcons.Check, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(15.dp))
+        }
     }
 }
 
 @Composable
 private fun ReaderSettingsSheet(
+    mode: ReaderMode,
     fontSize: Float,
     lineHeight: Float,
     paragraphSpacing: Float,
     wordSpacing: Float,
+    onMode: (ReaderMode) -> Unit,
     onFontSize: (Float) -> Unit,
     onLineHeight: (Float) -> Unit,
     onParagraphSpacing: (Float) -> Unit,
     onWordSpacing: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val noRipple = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LqColors.scrim)
-            .clickable(interactionSource = noRipple, indication = null, onClick = onDismiss),
+    val language = LocalAppLanguage.current
+    OverlayBottomSheet(
+        show = true,
+        title = language.translate("Reading Settings"),
+        backgroundColor = LqColors.surface,
+        onDismissRequest = onDismiss,
+        endAction = { SheetCloseButton(onDismiss) },
     ) {
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = LqRadius.sheet, topEnd = LqRadius.sheet))
-                .background(LqColors.surface)
-                .clickable(interactionSource = noRipple, indication = null) {}
                 .navigationBarsPadding()
-                .padding(horizontal = LqSpace.xl)
-                .padding(top = LqSpace.md, bottom = LqSpace.xl),
+                .verticalScroll(rememberScrollState()),
         ) {
-            SheetHandle()
-            Spacer(Modifier.height(LqSpace.lg))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Reading Settings",
-                    color = LqColors.textStrong,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+            Text("Reading mode", color = LqColors.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(LqSpace.sm))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            ) {
+                LqChip(
+                    label = "Page Mode",
+                    selected = mode == ReaderMode.Page,
+                    onClick = { onMode(ReaderMode.Page) },
                 )
-                CircleButton(icon = LqIcons.X, description = "Close", onClick = onDismiss, size = 32)
+                LqChip(
+                    label = "Sentence Mode",
+                    selected = mode == ReaderMode.Sentence,
+                    onClick = { onMode(ReaderMode.Sentence) },
+                )
+                LqChip(
+                    label = "Scroll Mode",
+                    selected = mode == ReaderMode.Scroll,
+                    onClick = { onMode(ReaderMode.Scroll) },
+                )
             }
             Spacer(Modifier.height(LqSpace.lg))
             StepperLine(
@@ -1844,6 +1862,20 @@ private fun ReaderSettingsSheet(
     }
 }
 
+/** 底部面板右上角的关闭键，与设置页的面板保持一致。 */
+@Composable
+private fun SheetCloseButton(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        backgroundColor = Color.Transparent,
+        cornerRadius = 16.dp,
+        minWidth = 32.dp,
+        minHeight = 32.dp,
+    ) {
+        Icon(LqIcons.X, contentDescription = "Close", tint = LqColors.muted, modifier = Modifier.size(15.dp))
+    }
+}
+
 @Composable
 private fun StepperLine(
     label: String,
@@ -1872,61 +1904,14 @@ private fun StepperLine(
 
 @Composable
 private fun StepButton(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(LqColors.surfaceHigh)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    IconButton(
+        onClick = onClick,
+        backgroundColor = LqColors.surfaceHigh,
+        cornerRadius = 17.dp,
+        minWidth = 34.dp,
+        minHeight = 34.dp,
     ) {
         Text(label, color = LqColors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun SheetHandle() {
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(38.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(LqRadius.pill))
-                .background(LqColors.surfaceHigh),
-        )
-    }
-}
-
-/** 单词弹窗贴着被点的词出现：默认在上方，空间不够就翻到下方。 */
-private class WordPopupPositionProvider(private val anchor: Rect) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset {
-        val margin = 12
-        val gap = 8
-        if (anchor.width <= 0f || anchor.height <= 0f) {
-            return IntOffset(
-                (windowSize.width - popupContentSize.width) / 2,
-                (windowSize.height - popupContentSize.height) / 2,
-            )
-        }
-        val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
-        val x = (anchor.center.x.roundToInt() - popupContentSize.width / 2).coerceIn(margin, maxX)
-        val spaceAbove = anchor.top.roundToInt()
-        val spaceBelow = windowSize.height - anchor.bottom.roundToInt()
-        val y = if (spaceAbove >= popupContentSize.height + gap || spaceAbove >= spaceBelow) {
-            (anchor.top.roundToInt() - popupContentSize.height - gap).coerceAtLeast(margin)
-        } else {
-            (anchor.bottom.roundToInt() + gap)
-                .coerceAtMost((windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin))
-        }
-        return IntOffset(x, y)
     }
 }
 
@@ -1934,7 +1919,6 @@ private class WordPopupPositionProvider(private val anchor: Rect) : PopupPositio
 private fun WordPopup(
     token: ReaderToken,
     sentence: ReaderSentence,
-    anchor: Rect?,
     speaker: Speaker,
     onPronounce: () -> Unit,
     onExplain: () -> Unit,
@@ -1947,135 +1931,102 @@ private fun WordPopup(
     onDismiss: () -> Unit,
     onState: (WordState) -> Unit,
 ) {
-    val noRipple = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(18.dp)
-    val provider = remember(anchor) { WordPopupPositionProvider(anchor ?: Rect.Zero) }
-    val popupWidth = (LocalConfiguration.current.screenWidthDp * 0.92f).dp.coerceAtMost(400.dp)
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val scale by animateFloatAsState(if (shown) 1f else 0.94f, tween(140), label = "popup-scale")
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(140), label = "popup-alpha")
-    Popup(
-        popupPositionProvider = provider,
+    // 词弹窗改成 Miuix 底部面板：单词本身是标题（原样显示），熟练度徽章与 AI 入口放左侧，
+    // 发音在右侧；释义、整句朗读和 −1/0/1..4 状态按钮全部保留在面板内容里。
+    OverlayBottomSheet(
+        show = true,
+        title = token.text,
+        backgroundColor = LqColors.surface,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
+        startAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (currentLevel != null) {
+                    LevelBadge(currentLevel)
+                    Spacer(Modifier.width(LqSpace.sm))
+                }
+                Button(
+                    onClick = onExplain,
+                    cornerRadius = LqRadius.pill,
+                    minWidth = 0.dp,
+                    minHeight = 28.dp,
+                    colors = ButtonDefaults.buttonColors(
+                        color = LqColors.blueSoft,
+                        contentColor = LqColors.blue,
+                    ),
+                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                ) {
+                    Icon(LqIcons.Bot, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        endAction = {
+            IconButton(
+                onClick = onPronounce,
+                backgroundColor = LqColors.surfaceHigh,
+                cornerRadius = 17.dp,
+                minWidth = 34.dp,
+                minHeight = 34.dp,
+            ) {
+                Icon(
+                    LqIcons.Volume,
+                    contentDescription = "Pronounce",
+                    tint = LqColors.text,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
-                .width(popupWidth)
-                .heightIn(min = 260.dp, max = 520.dp)
-                .animateContentSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
-                }
-                .shadow(24.dp, shape)
-                .clip(shape)
-                .background(LqColors.surface)
-                .border(1.dp, LqColors.border, shape)
-                .clickable(interactionSource = noRipple, indication = null) {},
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(LqSpace.lg),
+            token.transliteration?.takeIf { it.isNotBlank() }?.let {
+                RawText(it, color = LqColors.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(LqSpace.sm))
+            }
+            MeaningList(
+                meanings = meanings,
+                loading = meaningsLoading,
+                // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
+                // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
+                inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+            )
+            Spacer(Modifier.height(LqSpace.lg))
+            Button(
+                onClick = { speaker.speak(sentence.text) },
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = LqRadius.pill,
+                minWidth = 0.dp,
+                minHeight = 42.dp,
+                colors = ButtonDefaults.buttonColors(
+                    color = LqColors.surfaceHigh,
+                    contentColor = LqColors.text,
+                ),
+                insideMargin = PaddingValues(0.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RawText(
-                        text = token.text,
-                        color = LqColors.textStrong,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (currentLevel != null) {
-                        Spacer(Modifier.width(LqSpace.sm))
-                        LevelBadge(currentLevel)
-                    }
-                    Spacer(Modifier.width(LqSpace.sm))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(LqRadius.pill))
-                            .background(LqColors.blueSoft)
-                            .clickable(onClick = onExplain)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            LqIcons.Bot,
-                            contentDescription = null,
-                            tint = LqColors.blue,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = "AI",
-                            color = LqColors.blue,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(LqColors.surfaceHigh)
-                            .clickable(onClick = onPronounce),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            LqIcons.Volume,
-                            contentDescription = "Pronounce",
-                            tint = LqColors.text,
-                            modifier = Modifier.size(17.dp),
-                        )
+                Icon(LqIcons.Play, contentDescription = null, tint = LqColors.text, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(LqSpace.sm))
+                Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(LqSpace.lg))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
+                Spacer(Modifier.weight(1f))
+                (1..4).forEach { level ->
+                    StatusCircle(level, selected = currentLevel == level) {
+                        onState(WordState.Lingq(level))
                     }
                 }
-                token.transliteration?.takeIf { it.isNotBlank() }?.let {
-                    RawText(it, color = LqColors.muted, fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(LqSpace.md))
-                MeaningList(
-                    meanings = meanings,
-                    loading = meaningsLoading,
-                    // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-                    // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-                    inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
-                )
-                Spacer(Modifier.height(LqSpace.lg))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.pill))
-                        .clickable { speaker.speak(sentence.text) }
-                        .padding(vertical = LqSpace.md),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LqIcons.Play, contentDescription = null, tint = LqColors.text, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(LqSpace.sm))
-                    Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-                Spacer(Modifier.height(LqSpace.lg))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
-                    Spacer(Modifier.weight(1f))
-                    (1..4).forEach { level ->
-                        StatusCircle(level, selected = currentLevel == level) {
-                            onState(WordState.Lingq(level))
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
-                }
+                Spacer(Modifier.weight(1f))
+                StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
             }
         }
     }
@@ -2158,19 +2109,26 @@ private fun MeaningBox(text: String) {
 @Composable
 private fun StatusCircle(level: Int, selected: Boolean, onClick: () -> Unit) {
     val fill = WordChipYellows.getOrNull(level - 1) ?: Color.Transparent
-    Box(
+    Button(
+        onClick = onClick,
         modifier = Modifier
             .padding(end = LqSpace.sm)
             .size(38.dp)
-            .clip(CircleShape)
-            .background(fill)
             .border(
                 width = if (selected) 2.dp else 0.dp,
                 color = if (selected) WordGold else Color.Transparent,
                 shape = CircleShape,
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            ),
+        cornerRadius = 19.dp,
+        minWidth = 38.dp,
+        minHeight = 38.dp,
+        colors = ButtonDefaults.buttonColors(
+            color = fill,
+            disabledColor = fill,
+            contentColor = WordGold,
+            disabledContentColor = WordGold,
+        ),
+        insideMargin = PaddingValues(0.dp),
     ) {
         Text(
             text = level.toString(),
@@ -2183,18 +2141,17 @@ private fun StatusCircle(level: Int, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun StatusIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     tint: Color,
     description: String,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(LqColors.surfaceHigh)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    IconButton(
+        onClick = onClick,
+        backgroundColor = LqColors.surfaceHigh,
+        cornerRadius = 19.dp,
+        minWidth = 38.dp,
+        minHeight = 38.dp,
     ) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
     }
@@ -2205,22 +2162,15 @@ private fun LessonCompleteOverlay(
     onBackToLesson: () -> Unit,
     onKeepReading: () -> Unit,
 ) {
-    val noRipple = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LqColors.scrim)
-            .clickable(interactionSource = noRipple, indication = null, onClick = onKeepReading),
-        contentAlignment = Alignment.Center,
+    // 课程完成提示改用 Miuix 对话框：点遮罩仍然等于「继续阅读」。
+    OverlayDialog(
+        show = true,
+        backgroundColor = LqColors.surface,
+        onDismissRequest = onKeepReading,
+        insideMargin = DpSize(LqSpace.xl, LqSpace.xl),
     ) {
         Column(
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .padding(horizontal = 32.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(LqColors.surface)
-                .clickable(interactionSource = noRipple, indication = null) {}
-                .padding(24.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -2269,65 +2219,36 @@ private fun SentenceTranslationSheet(
     tooLong: Boolean,
     onDismiss: () -> Unit,
 ) {
-    // 这个面板不是 Popup，不加 BackHandler 的话返回键会命中 Activity 的全局返回，直接退出阅读页。
+    // 面板恒为打开态，返回键要在这里拦下来，否则会命中 Activity 的全局返回直接退出阅读页。
     BackHandler { onDismiss() }
-    val noRipple = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LqColors.scrim)
-            .clickable(interactionSource = noRipple, indication = null, onClick = onDismiss),
+    val language = LocalAppLanguage.current
+    OverlayBottomSheet(
+        show = true,
+        title = language.translate("Sentence"),
+        backgroundColor = LqColors.surface,
+        onDismissRequest = onDismiss,
+        endAction = { SheetCloseButton(onDismiss) },
     ) {
+        // 长句 + 长译文时内部滚动，不会把面板顶出屏幕。
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .heightIn(max = 480.dp)
-                .clip(RoundedCornerShape(topStart = LqRadius.sheet, topEnd = LqRadius.sheet))
-                .background(LqColors.surface)
-                .clickable(interactionSource = noRipple, indication = null) {}
                 .navigationBarsPadding()
-                .padding(horizontal = LqSpace.xl, vertical = LqSpace.lg),
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Sentence",
-                    color = LqColors.textStrong,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+            RawText(original, color = LqColors.muted, fontSize = 14.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(LqSpace.md))
+            when {
+                disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
+                tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
+                loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
+                translation.isNullOrBlank() -> Text(
+                    "No translation available",
+                    color = LqColors.faint,
+                    fontSize = 15.sp,
                 )
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(LqColors.surfaceHigh)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LqIcons.X, contentDescription = "Close", tint = LqColors.muted, modifier = Modifier.size(15.dp))
-                }
-            }
-            // 长句 + 长译文时内部滚动，不会把面板顶出屏幕。
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Spacer(Modifier.height(LqSpace.md))
-                RawText(original, color = LqColors.muted, fontSize = 14.sp, lineHeight = 21.sp)
-                Spacer(Modifier.height(LqSpace.md))
-                when {
-                    disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
-                    tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
-                    loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
-                    translation.isNullOrBlank() -> Text(
-                        "No translation available",
-                        color = LqColors.faint,
-                        fontSize = 15.sp,
-                    )
-                    else -> RawText(translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
-                }
+                else -> RawText(translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
             }
         }
     }
