@@ -233,6 +233,10 @@ private val ZH: Map<String, String> = mapOf(
     "No results" to "没有结果",
     "No lessons from this source yet. Try another source or level." to "这个来源还没有课程，换个来源或等级试试。",
     "Try another keyword or choose a different level." to "换个关键词或选择其他等级。",
+    "Show less" to "收起",
+    "Pull to refresh" to "下拉刷新",
+    "Release to refresh" to "松开刷新",
+    "Refreshing…" to "正在刷新…",
 
     // 收藏
     "No saved lessons" to "还没有收藏课程",

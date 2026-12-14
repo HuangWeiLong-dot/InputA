@@ -1,7 +1,6 @@
 package com.inputa.next.feature.explore
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -17,17 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,11 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.inputa.next.core.data.ExploreProvider
 import com.inputa.next.core.data.LessonSort
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.ShelfSection
-import com.inputa.next.core.data.lessonLevelLabel
 import com.inputa.next.core.design.DurationLabel
+import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqDot
@@ -60,11 +55,26 @@ import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSearchField
+import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
+import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
+import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.translate
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
 
-/** 资料库：搜索 + 等级/来源筛选 + 书架分组卡片；搜索时切换成结果网格。 */
+/** 资料库：搜索 + 等级/来源筛选 + 书架卡片；有关键词或来源筛选时切换成结果网格。 */
 @Composable
 fun ExploreScreen(
     onOpenLesson: (LessonSummary) -> Unit,
@@ -73,167 +83,245 @@ fun ExploreScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lessonSort by viewModel.lessonSort.collectAsStateWithLifecycle()
-    var levelMenu by remember { mutableStateOf(false) }
     var expandedSections by remember(state.shelves) { mutableStateOf(emptySet<String>()) }
+    val uiLanguage = LocalAppLanguage.current
+
+    // ViewModel 只在筛选条件仍然匹配时才把结果写回状态，所以换筛选后必须自己清掉旧结果：
+    // loadedFilter 记住「当前展示的数据属于哪组筛选」，和现在的筛选不一致时只显示加载占位，
+    // 否则用户会先看到上一个等级/来源的课程。
+    val filter = ExploreFilter(state.query, state.level, state.providerId)
+    var loadedFilter by remember { mutableStateOf(filter) }
+    LaunchedEffect(state.loading) {
+        if (!state.loading) loadedFilter = filter
+    }
+    val swappingFilter = loadedFilter != filter
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = LqSpace.xl, end = LqSpace.md, top = LqSpace.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Explore",
-                color = LqColors.textStrong,
-                fontSize = LqType.headline,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surface)
-                    .clickable { viewModel.refresh() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    LqIcons.Refresh,
-                    contentDescription = "Refresh",
-                    tint = LqColors.text,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(LqSpace.md))
-        LqSearchField(
-            value = state.query,
-            onValueChange = viewModel::setQuery,
-            placeholder = "What interests you?",
-            onSubmit = viewModel::refresh,
-            modifier = Modifier.padding(horizontal = LqSpace.xl),
-        )
-        Spacer(Modifier.height(LqSpace.md))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-            contentPadding = PaddingValues(horizontal = LqSpace.xl),
-        ) {
-            item {
-                Box {
-                    ExploreFilterChip(
-                        label = lessonLevelLabel(state.level),
-                        active = state.level != null,
-                        onClick = { levelMenu = true },
-                    )
-                    DropdownMenu(
-                        expanded = levelMenu,
-                        onDismissRequest = { levelMenu = false },
-                        containerColor = LqColors.surfaceHigh,
+    val shelvesMode = state.showingShelves
+    val hasContent = if (shelvesMode) state.shelves.isNotEmpty() else state.lessons.isNotEmpty()
+    val loadingLabel = if (shelvesMode) "Loading library…" else "Searching…"
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        topBar = {
+            SmallTopAppBar(
+                title = uiLanguage.translate("Explore"),
+                color = LqColors.bg,
+                titleColor = LqColors.textStrong,
+                actions = {
+                    IconButton(
+                        onClick = viewModel::refresh,
+                        backgroundColor = Color.Transparent,
+                        cornerRadius = 20.dp,
+                        minWidth = 40.dp,
+                        minHeight = 40.dp,
                     ) {
-                        LevelOption("All levels", state.level == null) {
-                            levelMenu = false
-                            viewModel.setLevel(null)
-                        }
-                        (1..6).forEach { level ->
-                            LevelOption(lessonLevelLabel(level), state.level == level) {
-                                levelMenu = false
-                                viewModel.setLevel(level)
-                            }
-                        }
+                        Icon(
+                            LqIcons.Refresh,
+                            contentDescription = "Refresh",
+                            tint = LqColors.text,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            LqSearchField(
+                value = state.query,
+                onValueChange = viewModel::setQuery,
+                placeholder = "What interests you?",
+                onSubmit = viewModel::refresh,
+                modifier = Modifier.padding(horizontal = LqSpace.xl),
+            )
+            Spacer(Modifier.height(LqSpace.md))
+
+            // 等级筛选：分段控件把 6 个等级一次摊开，比下拉菜单少一次点击。
+            LevelFilterRow(level = state.level, onLevel = viewModel::setLevel)
+
+            Spacer(Modifier.height(LqSpace.md))
+
+            // 来源筛选 + 排序：一排胶囊，右侧固定排序开关，不跟着横向滚动跑掉。
+            SourceFilterRow(
+                providers = state.providers,
+                providerId = state.providerId,
+                lessonSort = lessonSort,
+                onProvider = viewModel::setProvider,
+                onToggleSort = viewModel::toggleLessonSort,
+            )
+
+            Spacer(Modifier.height(LqSpace.sm))
+            HorizontalDivider(color = LqColors.border, thickness = 0.75.dp)
+
+            PullToRefresh(
+                isRefreshing = state.loading && !swappingFilter && hasContent,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                color = LqColors.muted,
+                refreshTexts = listOf(
+                    "Pull to refresh",
+                    "Release to refresh",
+                    "Refreshing…",
+                    "Done",
+                ).map(uiLanguage::translate),
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when {
+                        // 筛选刚改过：旧结果一律不显示，等新结果回来。
+                        swappingFilter -> LqLoading(label = loadingLabel)
+
+                        state.loading && !hasContent -> LqLoading(label = loadingLabel)
+
+                        state.error != null && !hasContent -> LqErrorState(
+                            message = state.error.orEmpty(),
+                            onRetry = viewModel::refresh,
+                        )
+
+                        shelvesMode && !hasContent -> LqEmptyState(
+                            title = "We could not find any lessons!",
+                            message = "Try another level or keyword.",
+                            icon = LqIcons.BookOpen,
+                            actionLabel = "Retry",
+                            onAction = viewModel::refresh,
+                        )
+
+                        !shelvesMode && !hasContent -> LqEmptyState(
+                            title = "No results",
+                            message = if (state.providerId != null) {
+                                "No lessons from this source yet. Try another source or level."
+                            } else {
+                                "Try another keyword or choose a different level."
+                            },
+                            icon = LqIcons.Search,
+                        )
+
+                        shelvesMode -> ShelvesContent(
+                            shelves = state.shelves,
+                            expanded = expandedSections,
+                            onToggleSection = { title ->
+                                expandedSections = if (title in expandedSections) {
+                                    expandedSections - title
+                                } else {
+                                    expandedSections + title
+                                }
+                            },
+                            onOpenLesson = onOpenLesson,
+                        )
+
+                        else -> ResultsContent(lessons = state.lessons, onOpenLesson = onOpenLesson)
                     }
                 }
             }
-            item {
+        }
+    }
+}
+
+/** 等级分段控件：All + 1–6，选中的等级高亮。 */
+@Composable
+private fun LevelFilterRow(level: Int?, onLevel: (Int?) -> Unit) {
+    val tabs = remember { listOf("All") + (1..6).map(Int::toString) }
+    TabRow(
+        tabs = tabs,
+        selectedTabIndex = level?.coerceIn(1, 6) ?: 0,
+        onTabSelected = { index -> onLevel(if (index == 0) null else index) },
+        modifier = Modifier.padding(horizontal = LqSpace.xl),
+        colors = TabRowDefaults.tabRowColors(
+            backgroundColor = LqColors.surface,
+            contentColor = LqColors.muted,
+            selectedBackgroundColor = LqColors.surfaceHigh,
+            selectedContentColor = LqColors.textStrong,
+        ),
+        minWidth = 0.dp,
+        maxWidth = 88.dp,
+        height = 38.dp,
+        cornerRadius = LqRadius.pill,
+        itemSpacing = LqSpace.xs,
+    )
+}
+
+/** 来源胶囊横向列表；右侧固定显示当前排序方向。 */
+@Composable
+private fun SourceFilterRow(
+    providers: List<ExploreProvider>,
+    providerId: String?,
+    lessonSort: LessonSort,
+    onProvider: (String?) -> Unit,
+    onToggleSort: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            contentPadding = PaddingValues(start = LqSpace.xl, end = LqSpace.sm),
+        ) {
+            item(key = "all") {
                 LqChip(
                     label = "All resources",
-                    selected = state.providerId == null,
-                    onClick = { viewModel.setProvider(null) },
+                    selected = providerId == null,
+                    onClick = { onProvider(null) },
                 )
             }
-            item {
-                LqChip(
-                    label = if (lessonSort == LessonSort.Ascending) "1→9" else "9→1",
-                    selected = false,
-                    onClick = viewModel::toggleLessonSort,
-                )
-            }
-            items(state.providers, key = { it.id }) { provider ->
+            items(providers, key = { it.id }) { provider ->
                 LqChip(
                     label = provider.title,
-                    selected = state.providerId == provider.id,
-                    onClick = { viewModel.setProvider(provider.id) },
+                    selected = providerId == provider.id,
+                    onClick = { onProvider(provider.id) },
                 )
             }
         }
-        Spacer(Modifier.height(LqSpace.sm))
+        SortToggle(
+            ascending = lessonSort == LessonSort.Ascending,
+            onClick = onToggleSort,
+            modifier = Modifier.padding(end = LqSpace.xl),
+        )
+    }
+}
 
-        Box(modifier = Modifier.weight(1f)) {
-            when {
-                // 加载中（含切语言后的重新加载）一律显示 loading，
-                // 否则 hasLoaded 已经是 true 时，空列表会被当成"没找到课程"闪几秒。
-                state.loading && state.showingShelves && state.shelves.isEmpty() -> LqLoading(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    label = "Loading library…",
-                )
-
-                state.loading && !state.showingShelves && state.lessons.isEmpty() -> LqLoading(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    label = "Searching…",
-                )
-
-                state.error != null && state.shelves.isEmpty() && state.lessons.isEmpty() -> LqErrorState(
-                    message = state.error.orEmpty(),
-                    onRetry = viewModel::refresh,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                state.showingShelves && state.shelves.isEmpty() -> LqEmptyState(
-                    title = "We could not find any lessons!",
-                    message = "Try another level or keyword.",
-                    icon = LqIcons.BookOpen,
-                    actionLabel = "Retry",
-                    onAction = viewModel::refresh,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                !state.showingShelves && state.lessons.isEmpty() -> LqEmptyState(
-                    title = "No results",
-                    message = if (state.providerId != null) {
-                        "No lessons from this source yet. Try another source or level."
-                    } else {
-                        "Try another keyword or choose a different level."
-                    },
-                    icon = LqIcons.Search,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                state.showingShelves -> ShelvesContent(
-                    shelves = state.shelves,
-                    expanded = expandedSections,
-                    onToggleSection = { title ->
-                        expandedSections = if (title in expandedSections) {
-                            expandedSections - title
-                        } else {
-                            expandedSections + title
-                        }
-                    },
-                    onOpenLesson = onOpenLesson,
-                )
-
-                else -> ResultsContent(
-                    lessons = state.lessons,
-                    onOpenLesson = onOpenLesson,
-                )
-            }
-        }
+/** 排序开关：1→9 / 9→1。 */
+@Composable
+private fun SortToggle(
+    ascending: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(36.dp),
+        cornerRadius = LqRadius.pill,
+        minWidth = 0.dp,
+        minHeight = 36.dp,
+        colors = ButtonDefaults.buttonColors(
+            color = LqColors.surface,
+            contentColor = LqColors.text,
+        ),
+        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = 0.dp),
+    ) {
+        Icon(
+            LqIcons.List,
+            contentDescription = null,
+            tint = LqColors.muted,
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(LqSpace.xs))
+        Text(
+            text = if (ascending) "1→9" else "9→1",
+            color = LqColors.text,
+            fontSize = LqType.caption,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 
@@ -245,15 +333,17 @@ private fun ShelvesContent(
     onOpenLesson: (LessonSummary) -> Unit,
 ) {
     LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = LqSpace.xl,
             end = LqSpace.xl,
+            top = LqSpace.md,
             bottom = 120.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(LqSpace.lg),
+        verticalArrangement = Arrangement.spacedBy(LqSpace.md),
     ) {
         items(shelves, key = { it.title }) { shelf ->
-            SectionBlock(
+            ShelfCard(
                 shelf = shelf,
                 expanded = shelf.title in expanded,
                 onToggle = { onToggleSection(shelf.title) },
@@ -263,59 +353,35 @@ private fun ShelvesContent(
     }
 }
 
+/** 一个书架＝一张卡片，标题和课程网格待在同一块底色里，便于整组扫读。 */
 @Composable
-private fun SectionBlock(
+private fun ShelfCard(
     shelf: ShelfSection,
     expanded: Boolean,
     onToggle: () -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
 ) {
     val visible = if (expanded) shelf.lessons else shelf.lessons.take(SECTION_PREVIEW)
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                LqIcons.List,
-                contentDescription = null,
-                tint = LqColors.muted,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(LqSpace.sm))
-            Text(
-                text = shelf.title,
-                color = LqColors.textStrong,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (shelf.lessons.size > SECTION_PREVIEW) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .clickable(onClick = onToggle)
-                        .padding(start = LqSpace.sm, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (expanded) "Show less" else "See all",
-                        color = LqColors.blue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Icon(
-                        LqIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = LqColors.blue,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(LqSpace.sm))
+    val collapsible = shelf.lessons.size > SECTION_PREVIEW
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = LqRadius.card,
+        colors = CardDefaults.defaultColors(
+            color = LqColors.bgSoft,
+            contentColor = LqColors.text,
+        ),
+        insideMargin = PaddingValues(LqSpace.md),
+    ) {
+        LqSectionHeader(
+            title = shelf.title,
+            action = when {
+                !collapsible -> null
+                expanded -> "Show less"
+                else -> "See all"
+            },
+            onAction = if (collapsible) onToggle else null,
+        )
+        Spacer(Modifier.height(LqSpace.md))
         LessonCardGrid(lessons = visible, onOpenLesson = onOpenLesson)
     }
 }
@@ -326,6 +392,7 @@ private fun ResultsContent(
     onOpenLesson: (LessonSummary) -> Unit,
 ) {
     LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = LqSpace.xl,
             end = LqSpace.xl,
@@ -334,11 +401,11 @@ private fun ResultsContent(
         ),
         verticalArrangement = Arrangement.spacedBy(LqSpace.md),
     ) {
-        item {
+        item(key = "count") {
             Text(
                 text = "${lessons.size} lessons",
                 color = LqColors.faint,
-                fontSize = 12.sp,
+                fontSize = LqType.caption,
                 modifier = Modifier.padding(vertical = LqSpace.xs),
             )
         }
@@ -429,10 +496,10 @@ private fun ExploreLessonCard(
             }
         }
         Spacer(Modifier.height(LqSpace.sm))
-        Text(
+        RawText(
             text = lesson.title,
             color = LqColors.text,
-            fontSize = 14.sp,
+            fontSize = LqType.body,
             lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
@@ -441,10 +508,10 @@ private fun ExploreLessonCard(
         )
         if (!lesson.collectionTitle.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
-            Text(
+            RawText(
                 text = lesson.collectionTitle.orEmpty(),
                 color = LqColors.muted,
-                fontSize = 11.sp,
+                fontSize = LqType.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -456,7 +523,7 @@ private fun ExploreLessonCard(
                 Spacer(Modifier.width(LqSpace.xs))
                 LqDot(LqColors.blue, 5.dp)
                 Spacer(Modifier.width(3.dp))
-                Text("$it new", color = LqColors.muted, fontSize = 10.sp, maxLines = 1)
+                Text("$it new", color = LqColors.muted, fontSize = LqType.micro, maxLines = 1)
             }
             if (lesson.durationSec != null) {
                 Spacer(Modifier.width(LqSpace.xs))
@@ -473,57 +540,11 @@ private fun ExploreLessonCard(
     }
 }
 
-/** 等级筛选胶囊：左侧漏斗图标 + 当前等级文案。 */
-@Composable
-private fun ExploreFilterChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(if (active) LqColors.textStrong else LqColors.surface)
-            .border(
-                1.dp,
-                if (active) Color.Transparent else LqColors.border,
-                RoundedCornerShape(LqRadius.pill),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            LqIcons.Filter,
-            contentDescription = null,
-            tint = if (active) Color(0xFF111113) else LqColors.text,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(LqSpace.xs))
-        Text(
-            text = label,
-            color = if (active) Color(0xFF111113) else LqColors.text,
-            fontSize = 13.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun LevelOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = label,
-                color = if (selected) LqColors.blue else LqColors.text,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        },
-        onClick = onClick,
-    )
-}
+/** 当前展示的数据属于哪一组筛选条件。 */
+private data class ExploreFilter(
+    val query: String,
+    val level: Int?,
+    val providerId: String?,
+)
 
 private const val SECTION_PREVIEW = 4
