@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -100,6 +102,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1759,6 +1762,18 @@ private fun ModeMenuItem(
     }
 }
 
+/**
+ * 底部面板的底部留白。手势导航的设备（这台 MIUI 就是）根本不上报 navigationBars 内边距，
+ * Miuix 底部面板的 insideMargin 上下又是 0，所以这里给一个保底间距：
+ * 否则面板最后一行会直接贴着屏幕底边，被底部手势条截断。
+ */
+@Composable
+private fun sheetBottomGap(): Dp {
+    val density = LocalDensity.current
+    val navigationBars = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    return maxOf(navigationBars, LqSpace.xxxl)
+}
+
 @Composable
 private fun ReaderSettingsSheet(
     mode: ReaderMode,
@@ -1781,83 +1796,89 @@ private fun ReaderSettingsSheet(
         onDismissRequest = onDismiss,
         endAction = { SheetCloseButton(onDismiss) },
     ) {
+        // 同词弹窗：留白写在滚动容器外面，底部按钮才不会贴住手势条。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState()),
+                .padding(bottom = sheetBottomGap()),
         ) {
-            Text("Reading mode", color = LqColors.muted, fontSize = 12.sp)
-            Spacer(Modifier.height(LqSpace.sm))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-            ) {
-                LqChip(
-                    label = "Page Mode",
-                    selected = mode == ReaderMode.Page,
-                    onClick = { onMode(ReaderMode.Page) },
-                )
-                LqChip(
-                    label = "Sentence Mode",
-                    selected = mode == ReaderMode.Sentence,
-                    onClick = { onMode(ReaderMode.Sentence) },
-                )
-                LqChip(
-                    label = "Scroll Mode",
-                    selected = mode == ReaderMode.Scroll,
-                    onClick = { onMode(ReaderMode.Scroll) },
-                )
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-            StepperLine(
-                label = "Font Size",
-                value = fontSize.toInt().toString(),
-                onMinus = { onFontSize(fontSize - 1f) },
-                onPlus = { onFontSize(fontSize + 1f) },
-            )
-            Spacer(Modifier.height(LqSpace.sm))
-            StepperLine(
-                label = "Line Spacing",
-                value = String.format("%.1fx", lineHeight),
-                onMinus = { onLineHeight(lineHeight - 0.1f) },
-                onPlus = { onLineHeight(lineHeight + 0.1f) },
-            )
-            Spacer(Modifier.height(LqSpace.sm))
-            StepperLine(
-                label = "Paragraph Spacing",
-                value = "${paragraphSpacing.toInt()}dp",
-                minusLabel = "−",
-                plusLabel = "+",
-                onMinus = { onParagraphSpacing(paragraphSpacing - 2f) },
-                onPlus = { onParagraphSpacing(paragraphSpacing + 2f) },
-            )
-            Spacer(Modifier.height(LqSpace.sm))
-            StepperLine(
-                label = "Word Spacing",
-                value = String.format("%.1f", wordSpacing),
-                minusLabel = "−",
-                plusLabel = "+",
-                onMinus = { onWordSpacing(wordSpacing - 0.5f) },
-                onPlus = { onWordSpacing(wordSpacing + 0.5f) },
-            )
-            Spacer(Modifier.height(LqSpace.lg))
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(LqRadius.control))
-                    .background(LqColors.bgSoft)
-                    .padding(LqSpace.md),
+                    .verticalScroll(rememberScrollState()),
             ) {
-                Text(
-                    text = "The quick brown fox jumps over the lazy dog.",
-                    color = LqColors.text,
-                    fontSize = fontSize.sp,
-                    lineHeight = (fontSize * lineHeight).sp,
+                Text("Reading mode", color = LqColors.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(LqSpace.sm))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+                ) {
+                    LqChip(
+                        label = "Page Mode",
+                        selected = mode == ReaderMode.Page,
+                        onClick = { onMode(ReaderMode.Page) },
+                    )
+                    LqChip(
+                        label = "Sentence Mode",
+                        selected = mode == ReaderMode.Sentence,
+                        onClick = { onMode(ReaderMode.Sentence) },
+                    )
+                    LqChip(
+                        label = "Scroll Mode",
+                        selected = mode == ReaderMode.Scroll,
+                        onClick = { onMode(ReaderMode.Scroll) },
+                    )
+                }
+                Spacer(Modifier.height(LqSpace.lg))
+                StepperLine(
+                    label = "Font Size",
+                    value = fontSize.toInt().toString(),
+                    onMinus = { onFontSize(fontSize - 1f) },
+                    onPlus = { onFontSize(fontSize + 1f) },
                 )
+                Spacer(Modifier.height(LqSpace.sm))
+                StepperLine(
+                    label = "Line Spacing",
+                    value = String.format("%.1fx", lineHeight),
+                    onMinus = { onLineHeight(lineHeight - 0.1f) },
+                    onPlus = { onLineHeight(lineHeight + 0.1f) },
+                )
+                Spacer(Modifier.height(LqSpace.sm))
+                StepperLine(
+                    label = "Paragraph Spacing",
+                    value = "${paragraphSpacing.toInt()}dp",
+                    minusLabel = "−",
+                    plusLabel = "+",
+                    onMinus = { onParagraphSpacing(paragraphSpacing - 2f) },
+                    onPlus = { onParagraphSpacing(paragraphSpacing + 2f) },
+                )
+                Spacer(Modifier.height(LqSpace.sm))
+                StepperLine(
+                    label = "Word Spacing",
+                    value = String.format("%.1f", wordSpacing),
+                    minusLabel = "−",
+                    plusLabel = "+",
+                    onMinus = { onWordSpacing(wordSpacing - 0.5f) },
+                    onPlus = { onWordSpacing(wordSpacing + 0.5f) },
+                )
+                Spacer(Modifier.height(LqSpace.lg))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(LqRadius.control))
+                        .background(LqColors.bgSoft)
+                        .padding(LqSpace.md),
+                ) {
+                    Text(
+                        text = "The quick brown fox jumps over the lazy dog.",
+                        color = LqColors.text,
+                        fontSize = fontSize.sp,
+                        lineHeight = (fontSize * lineHeight).sp,
+                    )
+                }
+                Spacer(Modifier.height(LqSpace.lg))
+                PrimaryButton(label = "Done", onClick = onDismiss)
             }
-            Spacer(Modifier.height(LqSpace.lg))
-            PrimaryButton(label = "Done", onClick = onDismiss)
         }
     }
 }
@@ -1978,55 +1999,68 @@ private fun WordPopup(
             }
         },
     ) {
+        // 导航栏留白放在滚动容器外面：OverlayBottomSheet 只补 ime 内边距，
+        // 内容又贴着屏幕底边，留白若写进 verticalScroll 会跟着内容滚走，
+        // 滚到底时最后一行（状态按钮）就压在手势条下面被截断。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .heightIn(max = 460.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(bottom = sheetBottomGap()),
         ) {
-            token.transliteration?.takeIf { it.isNotBlank() }?.let {
-                RawText(it, color = LqColors.muted, fontSize = 12.sp)
-                Spacer(Modifier.height(LqSpace.sm))
-            }
-            MeaningList(
-                meanings = meanings,
-                loading = meaningsLoading,
-                // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-                // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-                inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
-            )
-            Spacer(Modifier.height(LqSpace.lg))
-            Button(
-                onClick = { speaker.speak(sentence.text) },
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = LqRadius.pill,
-                minWidth = 0.dp,
-                minHeight = 42.dp,
-                colors = ButtonDefaults.buttonColors(
-                    color = LqColors.surfaceHigh,
-                    contentColor = LqColors.text,
-                ),
-                insideMargin = PaddingValues(0.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
             ) {
-                Icon(LqIcons.Play, contentDescription = null, tint = LqColors.text, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(LqSpace.sm))
-                Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
-                Spacer(Modifier.weight(1f))
-                (1..4).forEach { level ->
-                    StatusCircle(level, selected = currentLevel == level) {
-                        onState(WordState.Lingq(level))
-                    }
+                token.transliteration?.takeIf { it.isNotBlank() }?.let {
+                    RawText(it, color = LqColors.muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(LqSpace.sm))
                 }
-                Spacer(Modifier.weight(1f))
-                StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+                MeaningList(
+                    meanings = meanings,
+                    loading = meaningsLoading,
+                    // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
+                    // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
+                    inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+                )
+                Spacer(Modifier.height(LqSpace.lg))
+                Button(
+                    onClick = { speaker.speak(sentence.text) },
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = LqRadius.pill,
+                    minWidth = 0.dp,
+                    minHeight = 42.dp,
+                    colors = ButtonDefaults.buttonColors(
+                        color = LqColors.surfaceHigh,
+                        contentColor = LqColors.text,
+                    ),
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    Icon(
+                        LqIcons.Play,
+                        contentDescription = null,
+                        tint = LqColors.text,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(LqSpace.sm))
+                    Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+                Spacer(Modifier.height(LqSpace.lg))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
+                    Spacer(Modifier.weight(1f))
+                    (1..4).forEach { level ->
+                        StatusCircle(level, selected = currentLevel == level) {
+                            onState(WordState.Lingq(level))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+                }
             }
         }
     }
@@ -2229,26 +2263,32 @@ private fun SentenceTranslationSheet(
         onDismissRequest = onDismiss,
         endAction = { SheetCloseButton(onDismiss) },
     ) {
-        // 长句 + 长译文时内部滚动，不会把面板顶出屏幕。
+        // 长句 + 长译文时内部滚动，不会把面板顶出屏幕；
+        // 导航栏留白放在滚动容器外面，滚到底时译文不会压在手势条下面。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(bottom = sheetBottomGap()),
         ) {
-            RawText(original, color = LqColors.muted, fontSize = 14.sp, lineHeight = 21.sp)
-            Spacer(Modifier.height(LqSpace.md))
-            when {
-                disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
-                tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
-                loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
-                translation.isNullOrBlank() -> Text(
-                    "No translation available",
-                    color = LqColors.faint,
-                    fontSize = 15.sp,
-                )
-                else -> RawText(translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                RawText(original, color = LqColors.muted, fontSize = 14.sp, lineHeight = 21.sp)
+                Spacer(Modifier.height(LqSpace.md))
+                when {
+                    disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
+                    tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
+                    loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
+                    translation.isNullOrBlank() -> Text(
+                        "No translation available",
+                        color = LqColors.faint,
+                        fontSize = 15.sp,
+                    )
+                    else -> RawText(translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
+                }
             }
         }
     }
