@@ -71,6 +71,14 @@ private val ZH: Map<String, String> = mapOf(
     "Paste your LingQ token" to "请粘贴 LingQ Token",
 
     // 首页
+    "Pull down to refresh" to "下拉刷新",
+    "Release to refresh" to "松开刷新",
+    "Refreshing…" to "正在刷新…",
+    "Refreshed successfully" to "刷新完成",
+    "Learning Languages" to "学习语言",
+    "Switch what you're studying" to "切换正在学习的内容",
+    "Loading languages…" to "正在加载语言…",
+    "No languages were returned for this account." to "这个账号没有返回任何语言。",
     "Loading your lessons…" to "正在加载课程…",
     "No lessons yet" to "还没有课程",
     "Find something you want to read or listen to in Explore." to "去发现页找一些想读或想听的内容。",
