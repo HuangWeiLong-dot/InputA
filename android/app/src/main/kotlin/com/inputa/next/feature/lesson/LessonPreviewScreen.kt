@@ -51,6 +51,7 @@ import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqRadius
+import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
@@ -147,7 +148,12 @@ fun LessonPreviewScreen(
                         .padding(horizontal = LqSpace.xl)
                         .padding(bottom = LqSpace.md),
                 ) {
-                    LqLevelBadge(level = lesson?.level)
+                    // 课程还没到时给角标一个同尺寸的占位，避免先出现问号再跳成等级。
+                    if (lesson == null) {
+                        LqShimmerBox(modifier = Modifier.width(38.dp).height(18.dp), cornerRadius = LqRadius.pill)
+                    } else {
+                        LqLevelBadge(level = lesson.level)
+                    }
                     Spacer(Modifier.height(LqSpace.sm))
                     RawText(
                         text = lesson?.title.orEmpty(),
@@ -180,6 +186,20 @@ fun LessonPreviewScreen(
                     if (lesson?.newWordsCount != null) {
                         if (lesson.durationSec != null) MetaSeparator()
                         MetaItem(LqIcons.Sparkles, "${lesson.newWordsCount} new words", LqColors.blue)
+                    } else if (state.loading) {
+                        // 生词数还在算：图标先出现，数字位置放 shimmer，和角标保持同一套节奏。
+                        if (lesson?.durationSec != null) MetaSeparator()
+                        Icon(
+                            LqIcons.Sparkles,
+                            contentDescription = null,
+                            tint = LqColors.blue,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(LqSpace.xs))
+                        LqShimmerBox(
+                            modifier = Modifier.width(72.dp).height(12.dp),
+                            cornerRadius = LqRadius.pill,
+                        )
                     }
                     if (lesson?.isCompleted == true) {
                         MetaSeparator()

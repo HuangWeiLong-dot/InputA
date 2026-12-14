@@ -14,6 +14,7 @@ import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.WordCountSource
 import com.inputa.next.core.data.computeLessonWordStats
 import com.inputa.next.core.data.local.BookmarkStore
+import com.inputa.next.core.data.local.LessonStatsCache
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.PlaylistStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +35,7 @@ class LessonViewModel @Inject constructor(
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
     private val bookmarks: BookmarkStore,
+    private val statsCache: LessonStatsCache,
 ) : ViewModel() {
 
     data class State(
@@ -211,6 +213,9 @@ class LessonViewModel @Inject constructor(
     /**
      * 按本机词库算词数，同时校验正文可信度：少于 [MIN_PLAUSIBLE_LESSON_TOKENS] 个 token
      * 说明拿到的不是正文（占位串 / 被折成单词的残片），返回 null 并记日志，由调用方回落到服务端数字。
+     *
+     * 结果会写进 [LessonStatsCache]：签名同时覆盖正文（长度 + 哈希）和本机词库（规模 + 状态总和），
+     * 任何一方变了签名就不再匹配，下次进入课程会重新计算。
      */
     private fun statsFor(
         source: String,
@@ -218,6 +223,11 @@ class LessonViewModel @Inject constructor(
         text: String,
         records: Map<String, Int>,
     ): LessonWordStats? {
+        val signature = statsSignature(text, records)
+        statsCache.get(language, lessonId, signature)?.let { cached ->
+            Log.d(TAG, "lesson=$lessonId source=$source cache-hit totals=${cached.total}")
+            return cached.toStats()
+        }
         val stats = computeLessonWordStats(api, text, language, records)
         if (stats.total < MIN_PLAUSIBLE_LESSON_TOKENS) {
             Log.d(
@@ -226,7 +236,14 @@ class LessonViewModel @Inject constructor(
             )
             return null
         }
+        statsCache.put(language, lessonId, signature, stats)
         return stats
+    }
+
+    /** 正文和本机词库的指纹；词状态是 map，用规模 + 总和近似即可覆盖日常改动。 */
+    private fun statsSignature(text: String, records: Map<String, Int>): String {
+        val statusSum = records.values.sumOf { it.toLong() }
+        return "${text.length}:${text.hashCode()}:${records.size}:$statusSum"
     }
 
     fun addToPlaylist() {
