@@ -1,36 +1,31 @@
 package com.inputa.next.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
+import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.localized
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 
 enum class InfoKind {
     Method,
@@ -104,63 +99,64 @@ fun InfoScreen(
     }
     val sections = if (kind == InfoKind.Method) MethodSections else HelpSections
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = LqSpace.xl,
-            end = LqSpace.xl,
-            top = LqSpace.md,
-            bottom = LqSpace.xxxl,
-        ),
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(LqColors.surface)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            SmallTopAppBar(
+                title = localized(title),
+                subtitle = localized(subtitle),
+                color = LqColors.bg,
+                titleColor = LqColors.textStrong,
+                subtitleColor = LqColors.muted,
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        backgroundColor = Color.Transparent,
+                        cornerRadius = 20.dp,
+                        minWidth = 40.dp,
+                        minHeight = 40.dp,
+                    ) {
+                        Icon(
+                            LqIcons.ArrowLeft,
+                            contentDescription = localized("Back"),
+                            tint = LqColors.text,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(
+                start = LqSpace.xl,
+                end = LqSpace.xl,
+                top = LqSpace.md,
+                bottom = LqSpace.xxxl,
+            ),
+        ) {
+            items(sections.size) { index ->
+                val section = sections[index]
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(LqSpace.xl),
                 ) {
-                    Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = LqColors.text, modifier = Modifier.size(19.dp))
-                }
-                Spacer(Modifier.width(LqSpace.md))
-                Column {
                     Text(
-                        text = title,
+                        text = section.title,
                         color = LqColors.textStrong,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    Text(text = subtitle, color = LqColors.muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(LqSpace.sm))
+                    Text(text = section.body, color = LqColors.muted, fontSize = 13.sp, lineHeight = 19.sp)
                 }
+                Spacer(Modifier.height(LqSpace.md))
             }
-            Spacer(Modifier.height(LqSpace.xl))
-        }
-
-        items(sections.size) { index ->
-            val section = sections[index]
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(LqRadius.card))
-                    .background(LqColors.surface)
-                    .padding(LqSpace.xl),
-            ) {
-                Text(
-                    text = section.title,
-                    color = LqColors.textStrong,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-                Text(text = section.body, color = LqColors.muted, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-            Spacer(Modifier.height(LqSpace.md))
         }
     }
 }

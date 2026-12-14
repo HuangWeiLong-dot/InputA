@@ -62,6 +62,8 @@ private val ZH: Map<String, String> = mapOf(
     "Signing in…" to "正在登录…",
     "Sign in with token" to "用 Token 登录",
     "Sign in" to "登录",
+    "Token" to "令牌",
+    "Send" to "发送",
     "For personal testing only. Connects directly to LingQ; your password is never stored." to
         "仅用于自用测试，直连 LingQ 官方接口；密码不会被保存。",
     "Open LingQ in a desktop browser → F12 → Network → any www.lingq.com/api request → " +
@@ -561,6 +563,13 @@ fun AppLanguage.translate(text: String): String {
     }
     return text
 }
+
+/**
+ * Miuix 组件的标题 / 标签都是普通 String 参数，不经过 [Text]，
+ * 传进去之前先用这个过一遍词典，否则中文模式下会露出英文原文。
+ */
+@Composable
+fun localized(text: String): String = LocalAppLanguage.current.translate(text)
 
 /**
  * 全局本地化 Text：默认走英文，切到中文时按词典翻译。

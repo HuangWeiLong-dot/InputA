@@ -1,14 +1,13 @@
 package com.inputa.next.feature.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,12 +23,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,8 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +49,18 @@ import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
+import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.localized
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 狐狸聊天：使用用户自己配置的 OpenAI 兼容接口，不再走 LingQ Lynx。 */
 @Composable
@@ -72,74 +78,45 @@ fun ChatScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surface)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = LqColors.text, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("AI Tutor", color = LqColors.textStrong, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    text = if (state.configured) state.model else "Connect your own AI endpoint",
-                    color = LqColors.muted,
-                    fontSize = 11.sp,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surface)
-                    .clickable(onClick = viewModel::openSetup),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.Settings, contentDescription = "AI settings", tint = LqColors.text, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(LqSpace.xs))
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.greenSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.Bot, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(20.dp))
-            }
-        }
-
-        if (state.showSetup) {
-            AiSetupPanel(
-                state = state,
-                onBaseUrl = viewModel::setBaseUrl,
-                onApiKey = viewModel::setApiKey,
-                onModel = viewModel::setModel,
-                onSave = viewModel::saveConfig,
-                onCancel = viewModel::closeSetup,
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        // 内容自己处理导航栏与输入法留白，这里只吃顶栏高度。
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            SmallTopAppBar(
+                title = localized("AI Tutor"),
+                subtitle = if (state.configured) state.model else localized("Connect your own AI endpoint"),
+                color = LqColors.bg,
+                titleColor = LqColors.textStrong,
+                subtitleColor = LqColors.muted,
+                navigationIcon = {
+                    TopBarIcon(
+                        icon = LqIcons.ArrowLeft,
+                        contentDescription = "Back",
+                        onClick = onBack,
+                    )
+                },
+                actions = {
+                    TopBarIcon(
+                        icon = LqIcons.Settings,
+                        contentDescription = "AI settings",
+                        onClick = viewModel::openSetup,
+                    )
+                },
             )
-        } else {
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
             if (state.messages.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LqSpace.xl, vertical = LqSpace.xl),
+                        .padding(horizontal = LqSpace.xl, vertical = LqSpace.lg),
                 ) {
                     Text(
                         text = "Ask your AI anything about your target language.",
@@ -183,10 +160,44 @@ fun ChatScreen(
             )
         }
     }
+
+    if (state.showSetup) {
+        AiSetupSheet(
+            state = state,
+            onBaseUrl = viewModel::setBaseUrl,
+            onApiKey = viewModel::setApiKey,
+            onModel = viewModel::setModel,
+            onSave = viewModel::saveConfig,
+            onCancel = viewModel::closeSetup,
+        )
+    }
 }
 
 @Composable
-private fun AiSetupPanel(
+private fun TopBarIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        backgroundColor = Color.Transparent,
+        cornerRadius = 20.dp,
+        minWidth = 40.dp,
+        minHeight = 40.dp,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = localized(contentDescription),
+            tint = LqColors.text,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/** AI 配置面板：Miuix 底部面板，字段与提示语保持原样。 */
+@Composable
+private fun AiSetupSheet(
     state: ChatViewModel.State,
     onBaseUrl: (String) -> Unit,
     onApiKey: (String) -> Unit,
@@ -194,67 +205,74 @@ private fun AiSetupPanel(
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = LqSpace.xl)
-            .padding(top = LqSpace.md, bottom = LqSpace.xxl),
+    OverlayBottomSheet(
+        show = true,
+        title = localized("Connect your AI"),
+        backgroundColor = LqColors.surface,
+        onDismissRequest = onCancel,
+        endAction = {
+            IconButton(
+                onClick = onCancel,
+                backgroundColor = Color.Transparent,
+                cornerRadius = 16.dp,
+                minWidth = 32.dp,
+                minHeight = 32.dp,
+            ) {
+                Icon(
+                    LqIcons.X,
+                    contentDescription = localized("Close"),
+                    tint = LqColors.muted,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        },
     ) {
-        Text(
-            text = "Connect your AI",
-            color = LqColors.textStrong,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(LqSpace.xs))
-        Text(
-            text = "Works with any OpenAI-compatible /chat/completions endpoint: OpenAI, DeepSeek, Ollama and one-api are all supported.",
-            color = LqColors.muted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-        )
-        Spacer(Modifier.height(LqSpace.xl))
-        AiField(
-            label = "Base URL",
-            value = state.baseUrl,
-            onValueChange = onBaseUrl,
-            placeholder = "https://api.openai.com/v1",
-            keyboardType = KeyboardType.Uri,
-        )
-        Spacer(Modifier.height(LqSpace.md))
-        AiField(
-            label = "API Key",
-            value = state.apiKey,
-            onValueChange = onApiKey,
-            placeholder = "sk-...",
-            password = true,
-        )
-        Spacer(Modifier.height(LqSpace.md))
-        AiField(
-            label = "Model",
-            value = state.model,
-            onValueChange = onModel,
-            placeholder = "gpt-4o-mini",
-        )
-        state.error?.let {
-            Spacer(Modifier.height(LqSpace.md))
-            Text(it, color = LqColors.red, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(LqSpace.xl))
-        PrimaryButton(label = "Save AI settings", onClick = onSave)
-        if (state.configured) {
-            Spacer(Modifier.height(LqSpace.md))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
             Text(
-                text = "Cancel",
+                text = "Works with any OpenAI-compatible /chat/completions endpoint: OpenAI, DeepSeek, Ollama and one-api are all supported.",
                 color = LqColors.muted,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .clip(RoundedCornerShape(LqRadius.pill))
-                    .clickable(onClick = onCancel)
-                    .padding(horizontal = LqSpace.lg, vertical = LqSpace.xs),
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
             )
+            Spacer(Modifier.height(LqSpace.lg))
+            AiField(
+                label = "Base URL",
+                value = state.baseUrl,
+                onValueChange = onBaseUrl,
+                keyboardType = KeyboardType.Uri,
+            )
+            Spacer(Modifier.height(LqSpace.md))
+            AiField(
+                label = "API Key",
+                value = state.apiKey,
+                onValueChange = onApiKey,
+                password = true,
+            )
+            Spacer(Modifier.height(LqSpace.md))
+            AiField(
+                label = "Model",
+                value = state.model,
+                onValueChange = onModel,
+            )
+            state.error?.let {
+                Spacer(Modifier.height(LqSpace.md))
+                Text(it, color = LqColors.red, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(LqSpace.xl))
+            PrimaryButton(label = "Save AI settings", onClick = onSave)
+            if (state.configured) {
+                Spacer(Modifier.height(LqSpace.sm))
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(
+                        text = localized("Cancel"),
+                        onClick = onCancel,
+                    )
+                }
+            }
         }
     }
 }
@@ -264,61 +282,45 @@ private fun AiField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    placeholder: String,
     password: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = LqColors.muted, fontSize = 12.sp)
-        Spacer(Modifier.height(LqSpace.sm))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(LqRadius.control))
-                .background(LqColors.surface)
-                .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
-                .padding(horizontal = LqSpace.md),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = LqColors.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(LqColors.blue),
-                visualTransformation = if (password) {
-                    PasswordVisualTransformation()
-                } else {
-                    VisualTransformation.None
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = if (password) KeyboardType.Password else keyboardType,
-                    imeAction = ImeAction.Next,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner ->
-                    if (value.isEmpty()) {
-                        Text(placeholder, color = LqColors.faint, fontSize = 14.sp)
-                    }
-                    inner()
-                },
-            )
-        }
-    }
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = localized(label),
+        useLabelAsPlaceholder = false,
+        singleLine = true,
+        cornerRadius = LqRadius.control,
+        textStyle = MiuixTheme.textStyles.main,
+        visualTransformation = if (password) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        colors = TextFieldDefaults.textFieldColors(
+            backgroundColor = LqColors.surfaceHigh,
+            labelColor = LqColors.faint,
+            borderColor = LqColors.blue,
+        ),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (password) KeyboardType.Password else keyboardType,
+            imeAction = ImeAction.Next,
+        ),
+    )
 }
 
 @Composable
 private fun Suggestion(text: String, onClick: (String) -> Unit) {
-    Box(
+    Card(
+        onClick = { onClick(text) },
         modifier = Modifier
-            .padding(vertical = 3.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(LqRadius.control))
-            .background(LqColors.surface)
-            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.control))
-            .clickable { onClick(text) }
-            .padding(horizontal = LqSpace.md, vertical = LqSpace.md),
+            .padding(vertical = 3.dp),
+        cornerRadius = LqRadius.control,
+        insideMargin = PaddingValues(horizontal = LqSpace.lg, vertical = LqSpace.md),
+        colors = CardDefaults.defaultColors(color = LqColors.surface),
     ) {
         Text(text, color = LqColors.text, fontSize = 13.sp)
     }
@@ -354,6 +356,7 @@ private fun MessageBubble(message: ChatViewModel.Message) {
     }
 }
 
+/** 输入区：Miuix 胶囊输入框 + 发送按钮。 */
 @Composable
 private fun Composer(
     value: String,
@@ -361,54 +364,46 @@ private fun Composer(
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
+    val canSend = value.isNotBlank() && !sending
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = LqSpace.lg, vertical = LqSpace.sm),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(46.dp)
-                .clip(RoundedCornerShape(LqRadius.pill))
-                .background(LqColors.surface)
-                .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.pill))
-                .padding(horizontal = LqSpace.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                textStyle = TextStyle(color = LqColors.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(LqColors.blue),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    if (value.isEmpty()) {
-                        Text("Chat with your AI…", color = LqColors.muted, fontSize = 14.sp)
-                    }
-                    inner()
-                },
-            )
-        }
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            label = localized("Chat with your AI…"),
+            useLabelAsPlaceholder = true,
+            singleLine = false,
+            maxLines = 4,
+            cornerRadius = LqRadius.pill,
+            textStyle = MiuixTheme.textStyles.main,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = LqColors.surface,
+                labelColor = LqColors.muted,
+                borderColor = LqColors.blue,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSend() }),
+        )
         Spacer(Modifier.width(LqSpace.sm))
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(if (value.isBlank() || sending) LqColors.surfaceHigh else LqColors.blueStrong)
-                .clickable(enabled = value.isNotBlank() && !sending, onClick = onSend),
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = onSend,
+            enabled = canSend,
+            backgroundColor = if (canSend) LqColors.blueStrong else LqColors.surfaceHigh,
+            cornerRadius = 22.dp,
+            minWidth = 44.dp,
+            minHeight = 44.dp,
         ) {
             Icon(
                 imageVector = LqIcons.ArrowRight,
-                contentDescription = "Send",
-                tint = if (value.isBlank() || sending) LqColors.faint else Color.White,
+                contentDescription = localized("Send"),
+                tint = if (canSend) Color.White else LqColors.faint,
                 modifier = Modifier.size(19.dp),
             )
         }

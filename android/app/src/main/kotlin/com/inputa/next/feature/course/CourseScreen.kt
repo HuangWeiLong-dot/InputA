@@ -1,13 +1,12 @@
 package com.inputa.next.feature.course
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,11 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,9 +40,19 @@ import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
-import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.PrimaryButton
+import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
+import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.localized
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 /** 课程/合集详情：封面 + 简介 + 每集列表。 */
 @Composable
@@ -62,23 +68,60 @@ fun CourseScreen(
     val lessons = detail?.lessons.orEmpty()
     val startLesson = lessons.firstOrNull { !it.isCompleted } ?: lessons.firstOrNull()
     val totalMinutes = lessons.sumOf { it.durationSec ?: 0 } / 60
+    val loaded = !state.loading && !(state.error != null && detail == null)
 
-    Box(modifier = modifier.fillMaxSize().background(LqColors.bg)) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        // 封面要顶到状态栏，所以内容不额外吃 inset。
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            if (!loaded) {
+                SmallTopAppBar(
+                    title = localized("Course"),
+                    color = LqColors.bg,
+                    titleColor = LqColors.textStrong,
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            backgroundColor = Color.Transparent,
+                            cornerRadius = 20.dp,
+                            minWidth = 40.dp,
+                            minHeight = 40.dp,
+                        ) {
+                            Icon(
+                                LqIcons.ArrowLeft,
+                                contentDescription = localized("Back"),
+                                tint = LqColors.text,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    },
+                )
+            }
+        },
+    ) { padding ->
         when {
-            state.loading -> Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                CourseTopBar(onBack = onBack)
+            state.loading -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
                 LqLoading(label = "Loading course…")
             }
 
-            state.error != null && detail == null -> Column(
-                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            state.error != null && detail == null -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
             ) {
-                CourseTopBar(onBack = onBack)
                 LqErrorState(message = state.error.orEmpty(), onRetry = viewModel::load)
             }
 
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
                 contentPadding = PaddingValues(bottom = 40.dp),
             ) {
                 item {
@@ -117,7 +160,7 @@ fun CourseScreen(
                             start = LqSpace.xl,
                             end = LqSpace.xl,
                             top = LqSpace.lg,
-                            bottom = LqSpace.xs,
+                            bottom = LqSpace.sm,
                         ),
                     )
                 }
@@ -132,39 +175,31 @@ fun CourseScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(lessons, key = { _, lesson -> lesson.id }) { index, lesson ->
-                        CourseLessonRow(
-                            index = index,
-                            lesson = lesson,
-                            onClick = { onOpenLesson(lesson) },
-                        )
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LqSpace.lg),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            lessons.forEachIndexed { index, lesson ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 108.dp),
+                                        color = LqColors.border,
+                                    )
+                                }
+                                CourseLessonRow(
+                                    index = index,
+                                    lesson = lesson,
+                                    onClick = { onOpenLesson(lesson) },
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CourseTopBar(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(LqColors.surface)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = LqColors.text, modifier = Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Text("Course", color = LqColors.textStrong, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -197,18 +232,23 @@ private fun CourseHero(
                     ),
                 ),
         )
-        Box(
+        IconButton(
+            onClick = onBack,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(LqSpace.lg)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.4f))
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
+                .padding(LqSpace.lg),
+            backgroundColor = Color.Black.copy(alpha = 0.4f),
+            cornerRadius = 20.dp,
+            minWidth = 40.dp,
+            minHeight = 40.dp,
         ) {
-            Icon(LqIcons.ArrowLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(
+                LqIcons.ArrowLeft,
+                contentDescription = localized("Back"),
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
         }
         Column(
             modifier = Modifier
@@ -218,7 +258,7 @@ private fun CourseHero(
         ) {
             LqLevelBadge(level = level)
             Spacer(Modifier.height(LqSpace.sm))
-            Text(
+            RawText(
                 text = title,
                 color = LqColors.textStrong,
                 fontSize = 26.sp,
@@ -249,42 +289,59 @@ private fun CourseLessonRow(
     lesson: LessonSummary,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = LqSpace.xl, vertical = LqSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
+    BasicComponent(
+        onClick = onClick,
+        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.sm),
+        startAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(LqRadius.pill))
+                        .background(LqColors.surfaceHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = (index + 1).toString(),
+                        color = LqColors.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Spacer(Modifier.width(LqSpace.sm))
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(LqRadius.cover)),
+                ) {
+                    RemoteImage(
+                        url = lesson.imageUrl,
+                        title = lesson.title,
+                        level = lesson.level,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        },
+        endActions = {
+            if (lesson.isCompleted) {
+                Icon(
+                    LqIcons.Check,
+                    contentDescription = localized("Completed"),
+                    tint = LqColors.green,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LqSpace.xs))
+            }
+            Icon(
+                MiuixIcons.Basic.ArrowRight,
+                contentDescription = null,
+                tint = LqColors.faint,
+                modifier = Modifier.size(10.dp, 16.dp),
+            )
+        },
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(LqColors.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = (index + 1).toString(),
-                color = LqColors.muted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Spacer(Modifier.width(LqSpace.sm))
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(LqRadius.cover)),
-        ) {
-            RemoteImage(
-                url = lesson.imageUrl,
-                title = lesson.title,
-                level = lesson.level,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             RawText(
                 text = lesson.title,
                 color = LqColors.text,
@@ -308,10 +365,5 @@ private fun CourseLessonRow(
                 }
             }
         }
-        if (lesson.isCompleted) {
-            Icon(LqIcons.Check, contentDescription = "Completed", tint = LqColors.green, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(LqSpace.xs))
-        }
-        Icon(LqIcons.ChevronRight, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(18.dp))
     }
 }
