@@ -156,6 +156,14 @@ fun List<LessonSummary>.sortedForDisplay(sort: LessonSort): List<LessonSummary> 
     return ordered + unnumbered
 }
 
+/**
+ * 排序是否可能改变内容。Explore 的排序只作用于带序号（编号）的课程：
+ * 结果里没有两门以上带序号的课程时，切换 1→9 / 9→1 前后完全一样，
+ * UI 据此把排序按钮置灰，避免用户以为按钮坏了。
+ */
+fun List<LessonSummary>.sortWouldChange(): Boolean =
+    count { lessonSequence(it) != null } >= 2
+
 /** 课程/合集详情：标题、封面、简介和全部单集。 */
 data class CourseDetail(
     val id: Int,

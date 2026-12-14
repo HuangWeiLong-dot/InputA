@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +45,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.ExploreProvider
 import com.inputa.next.core.data.LessonSort
+import com.inputa.next.core.data.sortWouldChange
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.ShelfSection
 import com.inputa.next.core.design.DurationLabel
@@ -71,6 +76,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 
@@ -153,6 +160,8 @@ fun ExploreScreen(
                 providers = state.providers,
                 providerId = state.providerId,
                 lessonSort = lessonSort,
+                sortable = state.lessons.sortWouldChange() ||
+                    state.shelves.any { it.lessons.sortWouldChange() },
                 onProvider = viewModel::setProvider,
                 onToggleSort = viewModel::toggleLessonSort,
             )
@@ -254,6 +263,7 @@ private fun SourceFilterRow(
     providers: List<ExploreProvider>,
     providerId: String?,
     lessonSort: LessonSort,
+    sortable: Boolean,
     onProvider: (String?) -> Unit,
     onToggleSort: () -> Unit,
 ) {
@@ -283,41 +293,52 @@ private fun SourceFilterRow(
         }
         SortToggle(
             ascending = lessonSort == LessonSort.Ascending,
+            sortable = sortable,
             onClick = onToggleSort,
             modifier = Modifier.padding(end = LqSpace.xl),
         )
     }
 }
 
-/** 排序开关：1→9 / 9→1。 */
+/**
+ * 排序开关：显示「课程编号：1→9 / 9→1」。
+ *
+ * 排序只对带编号的课程生效，所以当前结果里没有两门以上带序号的课程时置灰，
+ * 让「按了没反应」变成「这里本来就没有可排序的内容」。
+ */
 @Composable
 private fun SortToggle(
     ascending: Boolean,
+    sortable: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val label = if (ascending) "1→9" else "9→1"
     Button(
         onClick = onClick,
         modifier = modifier.height(36.dp),
+        enabled = sortable,
         cornerRadius = LqRadius.pill,
         minWidth = 0.dp,
         minHeight = 36.dp,
         colors = ButtonDefaults.buttonColors(
-            color = LqColors.surface,
+            color = if (sortable) LqColors.surface else LqColors.surface.copy(alpha = 0.5f),
+            disabledColor = LqColors.surface.copy(alpha = 0.5f),
             contentColor = LqColors.text,
+            disabledContentColor = LqColors.faint,
         ),
         insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = 0.dp),
     ) {
         Icon(
-            LqIcons.List,
+            MiuixIcons.Basic.ArrowUpDown,
             contentDescription = null,
-            tint = LqColors.muted,
-            modifier = Modifier.size(13.dp),
+            tint = if (sortable) LqColors.blue else LqColors.faint,
+            modifier = Modifier.size(14.dp),
         )
         Spacer(Modifier.width(LqSpace.xs))
         Text(
-            text = if (ascending) "1→9" else "9→1",
-            color = LqColors.text,
+            text = label,
+            color = if (sortable) LqColors.text else LqColors.faint,
             fontSize = LqType.caption,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -391,7 +412,10 @@ private fun ResultsContent(
     lessons: List<LessonSummary>,
     onOpenLesson: (LessonSummary) -> Unit,
 ) {
-    LazyColumn(
+    // 网格按课程 id 做 key：切换排序后同一门课只是换位置，卡片不会被销毁重建，
+    // 封面也就不会因为 item 重建而闪回占位色（之前手动 chunked 成行时行 key 会变）。
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = LqSpace.xl,
@@ -400,8 +424,9 @@ private fun ResultsContent(
             bottom = 120.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(LqSpace.md),
+        horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
     ) {
-        item(key = "count") {
+        item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = "${lessons.size} lessons",
                 color = LqColors.faint,
@@ -409,17 +434,11 @@ private fun ResultsContent(
                 modifier = Modifier.padding(vertical = LqSpace.xs),
             )
         }
-        items(lessons.chunked(2), key = { row -> row.joinToString("-") { it.id.toString() } }) { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
-                row.forEach { lesson ->
-                    ExploreLessonCard(
-                        lesson = lesson,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenLesson(lesson) },
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
+        gridItems(lessons, key = { it.id }) { lesson ->
+            ExploreLessonCard(
+                lesson = lesson,
+                onClick = { onOpenLesson(lesson) },
+            )
         }
     }
 }
