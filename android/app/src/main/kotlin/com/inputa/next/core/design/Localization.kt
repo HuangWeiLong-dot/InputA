@@ -271,6 +271,10 @@ private val ZH: Map<String, String> = mapOf(
     "Auto Text-to-Speech" to "自动朗读",
     "Active Language" to "当前学习语言",
     "Interface Language" to "界面语言",
+    "Current language" to "当前学习语言",
+    "All languages" to "全部语言",
+    "Sets the course level for the language you pick; Home and Explore use it to filter lessons." to
+        "给所选语言设定课程等级，首页和发现页据此筛选课程。",
     "Notifications" to "通知",
     "Off" to "关闭",
     "AI explanation" to "AI 单词解释",

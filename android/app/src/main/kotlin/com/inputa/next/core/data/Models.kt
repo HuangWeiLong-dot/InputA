@@ -221,8 +221,7 @@ fun normalizeLanguage(code: String?): String {
     return base.ifBlank { "en" }
 }
 
-fun flagForLanguage(code: String): String = when (normalizeLanguage(code)) {
-    "en" -> "🇺🇸"
+fun flagForLanguage(code: String): String = when (normalizeLanguage(code)) {    "en" -> "🇺🇸"
     "es" -> "🇪🇸"
     "fr" -> "🇫🇷"
     "de" -> "🇩🇪"
@@ -251,6 +250,66 @@ fun flagForLanguage(code: String): String = when (normalizeLanguage(code)) {
     "hu" -> "🇭🇺"
     "ca" -> "🇪🇸"
     else -> "🌐"
+}
+
+/**
+ * 没有对应国旗时返回 null。列表用它决定是画国旗还是退回语言代码徽章，
+ * 避免出现一个看不出是哪门语言的地球图标。
+ */
+fun flagForLanguageOrNull(code: String): String? =
+    flagForLanguage(code).takeIf { it != "🌐" }
+
+/** 语言的自称写法，放在英文名下面，选语言时更容易对上号。 */
+fun nativeNameForLanguage(code: String): String? = when (normalizeLanguage(code)) {
+    "en" -> "English"
+    "es" -> "Español"
+    "fr" -> "Français"
+    "de" -> "Deutsch"
+    "it" -> "Italiano"
+    "pt" -> "Português"
+    "ru" -> "Русский"
+    "ja" -> "日本語"
+    "ko" -> "한국어"
+    "zh" -> "中文"
+    "ar" -> "العربية"
+    "nl" -> "Nederlands"
+    "sv" -> "Svenska"
+    "pl" -> "Polski"
+    "tr" -> "Türkçe"
+    "he" -> "עברית"
+    "fi" -> "Suomi"
+    "no" -> "Norsk"
+    "da" -> "Dansk"
+    "cs" -> "Čeština"
+    "el" -> "Ελληνικά"
+    "uk" -> "Українська"
+    "vi" -> "Tiếng Việt"
+    "th" -> "ไทย"
+    "id" -> "Bahasa Indonesia"
+    "ro" -> "Română"
+    "hu" -> "Magyar"
+    "ca" -> "Català"
+    else -> null
+}
+
+/**
+ * 书写系统：告诉用户这门语言「长什么样」，比一句空泛的介绍更有用，
+ * 也解释了为什么阅读器的分词规则按语种区分。
+ */
+fun scriptForLanguage(code: String): String? = when (normalizeLanguage(code)) {
+    "zh" -> "Han characters"
+    "ja" -> "Kana and kanji"
+    "ko" -> "Hangul"
+    "ru", "uk", "bg", "sr" -> "Cyrillic script"
+    "ar", "fa", "ur" -> "Arabic script"
+    "he" -> "Hebrew script"
+    "el" -> "Greek script"
+    "hi", "mr", "ne" -> "Devanagari"
+    "th" -> "Thai script"
+    "en", "es", "fr", "de", "it", "pt", "nl", "sv", "pl", "tr", "fi", "no",
+    "da", "cs", "ro", "hu", "ca", "vi", "id", "ms", "tl", "lt", "lv", "et",
+    -> "Latin script"
+    else -> null
 }
 
 // ---------------------------------------------------------------------------
