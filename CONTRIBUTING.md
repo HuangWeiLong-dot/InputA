@@ -11,6 +11,7 @@ By submitting a pull request, you agree that your contribution is provided under
 - Check existing issues and pull requests before starting a large feature or refactor.
 - Open an issue or discussion first when the change affects architecture, persistence, authentication, network providers, release versioning, or public behavior.
 - Keep the change focused. One pull request should solve one coherent problem.
+- One issue per PR by default; multiple issues only for inseparable changes; umbrella issues ship through child-issue PRs.
 
 ### Fork and branch
 
