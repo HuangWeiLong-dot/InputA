@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -222,6 +223,8 @@ private fun Shell(
     var chatReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     // 从「AI 设置」一类入口进聊天页时直接展开配置面板，否则只是普通对话。
     var chatOpenSetup by remember { mutableStateOf(false) }
+    // 统计页既可能从首页大卡进来，也可能从设置进来，返回要回到来的地方。
+    var statsReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var languagesReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var reviewReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var importReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
@@ -253,6 +256,7 @@ private fun Shell(
                 Screen.Languages -> languagesReturn
                 Screen.Review -> reviewReturn
                 Screen.Import -> importReturn
+                Screen.Stats -> statsReturn
                 Screen.Method, Screen.Help -> Screen.Settings
                 else -> Screen.Tab
             },
@@ -261,6 +265,9 @@ private fun Shell(
 
     val contentLayer = rememberGraphicsLayer()
     val blurredLayer = rememberGraphicsLayer()
+    // 单 Activity 手动路由会把上一页从组合里移除，rememberScrollState 之类的页面状态
+    // 默认随之丢失（典型表现：从设置子页返回后列表滚回顶部）。按页面 key 保存即可复原。
+    val screenStates = rememberSaveableStateHolder()
     val blurRadius = with(LocalDensity.current) { 22.dp.toPx() }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -277,12 +284,16 @@ private fun Shell(
                     drawLayer(contentLayer)
                 },
         ) {
+        screenStates.SaveableStateProvider(if (screen == Screen.Tab) "tab-${tab.name}" else screen.toString()) {
         when (screen) {
             Screen.Tab -> Box(modifier = Modifier.fillMaxSize()) {
                 when (tab) {
                     NextTab.Home -> HomeScreen(
                         onOpenLesson = ::openLingqLesson,
-                        onOpenStats = { onScreen(Screen.Stats) },
+                        onOpenStats = {
+                            statsReturn = Screen.Tab
+                            onScreen(Screen.Stats)
+                        },
                         onOpenSettings = { onScreen(Screen.Settings) },
                         onExplore = { onTab(NextTab.Explore) },
                         onOpenVocabulary = { onTab(NextTab.Vocabulary) },
@@ -354,7 +365,7 @@ private fun Shell(
             )
 
             Screen.Stats -> StatsScreen(
-                onBack = { onScreen(Screen.Tab) },
+                onBack = { onScreen(statsReturn) },
                 // 概览数字下钻：带着筛选条件直接进词库明细。
                 onOpenWordLibrary = { filter ->
                     vocabularyFilter = filter
@@ -404,8 +415,6 @@ private fun Shell(
             Screen.Settings -> SettingsScreen(
                 onBack = { onScreen(Screen.Tab) },
                 onSignedOut = onSignedOut,
-                onOpenStats = { onScreen(Screen.Stats) },
-                onOpenImport = { openImport(Screen.Settings) },
                 onOpenChat = {
                     chatReturn = Screen.Settings
                     chatOpenSetup = true
@@ -422,6 +431,7 @@ private fun Shell(
             Screen.Method -> InfoScreen(kind = InfoKind.Method, onBack = { onScreen(Screen.Settings) })
 
             Screen.Help -> InfoScreen(kind = InfoKind.Help, onBack = { onScreen(Screen.Settings) })
+        }
         }
         }
 

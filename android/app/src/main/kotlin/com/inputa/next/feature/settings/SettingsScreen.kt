@@ -71,13 +71,13 @@ private enum class SettingsSheet {
  *
  * #37：AI 配置只保留一个入口（打开 ChatScreen 的 AI setup），其余 AI 界面深链到同一处；
  * 深色是唯一主题，原来的 Theme 行与 ThemeSheet 已删除。
+ *
+ * #78：Stats 与 Import Lesson 这两行和底栏/首页重复，已删除；设置只保留真正属于设置的东西。
  */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
-    onOpenStats: () -> Unit,
-    onOpenImport: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenLanguages: () -> Unit,
     onOpenMethod: () -> Unit,
@@ -196,8 +196,6 @@ fun SettingsScreen(
                     icon = LqIcons.BookOpen,
                     onClick = { sheet = SettingsSheet.Lesson },
                 )
-                SettingRow("Stats", null, LqIcons.BarChart, onOpenStats)
-                SettingRow("Import Lesson", null, LqIcons.Plus, onOpenImport)
             }
 
             SettingsGroup("AI") {
