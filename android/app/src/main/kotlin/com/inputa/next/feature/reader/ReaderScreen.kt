@@ -477,6 +477,7 @@ fun ReaderScreen(
             AiWordSheet(
                 state = aiState,
                 onSelectLanguage = viewModel::setAiOutputLanguage,
+                onDefinitionOnly = viewModel::setAiDefinitionOnly,
                 onRefresh = viewModel::refreshAiWord,
                 onClose = viewModel::closeAiWord,
                 onOpenAiSettings = {

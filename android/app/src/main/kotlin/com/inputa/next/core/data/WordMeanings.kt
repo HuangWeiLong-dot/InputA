@@ -15,6 +15,11 @@ import kotlinx.coroutines.CancellationException
  *  1. 有道词典（英/日/韩都有中文词条）；
  *  2. Bing 网页翻译兜底。
  *
+ * 所有译文入口（点词弹窗、词库卡片、复习卡、长按句子）都走这里，并且都通过
+ * [SettingsStore.effectiveTranslationLanguage] 取目标语言 —— 用户在 Settings 里选了
+ * 什么语言，就按什么语言请求，不在这里另设默认值。目标语言不是 `zh` 时
+ * [WordTranslator] 会跳过有道词库只走 Bing，因为词库只返回中文释义。
+ *
  * 全部失败返回 null，UI 那边就不显示最后一行。
  */
 @Singleton

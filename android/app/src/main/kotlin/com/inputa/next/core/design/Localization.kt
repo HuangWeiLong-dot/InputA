@@ -178,8 +178,11 @@ private val ZH: Map<String, String> = mapOf(
     "Translation" to "翻译",
     "Translate tapped words and long-pressed sentences into the language above." to
         "点选的单词和长按的句子都会翻译成上面选的语言。",
-    "Translation also runs when you open a vocabulary card or reveal a review card. The selected text is sent to Youdao (dict.youdao.com) or Bing (cn.bing.com); turn it off to keep text on the device." to
-        "打开词库卡片或翻开复习卡时也会翻译。选中的文本会发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）；关闭后文本只留在本机。",
+    "Translation also runs when you open a vocabulary card or reveal a review card. The selected text is sent to Youdao (dict.youdao.com) or Bing (cn.bing.com); turn it off to keep text on the device. AI explanations send the word and its sentence to the AI endpoint you configured in AI settings." to
+        "打开词库卡片或翻开复习卡时也会翻译。选中的文本会发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）；关闭后文本只留在本机。AI 解释会把单词和所在句子发送到你在 AI 设置里填写的接口。",
+    "Definition only" to "仅释义",
+    "Ask for the meaning alone instead of grammar, usage and examples." to
+        "只请求单词释义，不生成语法、用法和例句。",
     "Translation is off" to "翻译已关闭",
     "Text is too long to translate" to "文本过长，超出翻译上限",
     "Auto" to "自动",
@@ -263,8 +266,7 @@ private val ZH: Map<String, String> = mapOf(
     "Preview audio for imported articles" to "为导入的文章生成试听音频",
     "Free while in beta. The key is stored encrypted on this device and is not shared with the chat AI." to
         "测试期内免费。Key 加密保存在本机，不会与聊天 AI 共用。",
-    "Meaning" to "释义",
-    "Grammar" to "语法",
+    "Meaning" to "释义",    "Grammar" to "语法",
     "Usage" to "用法",
     "Examples" to "例句",
     "The LingQ Method" to "LingQ 方法",
