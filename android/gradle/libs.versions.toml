@@ -1,7 +1,7 @@
 [versions]
 agp = "9.4.1"
-kotlin = "2.2.10"
-ksp = "2.3.12"
+kotlin = "2.4.20"
+ksp = "2.3.15"
 hilt = "2.60.1"
 hiltNavigationCompose = "1.4.0"
 coreKtx = "1.19.1"
@@ -14,6 +14,7 @@ coroutines = "1.11.0"
 securityCrypto = "1.1.0-alpha06"
 pdfbox = "2.0.27.0"
 media = "1.7.0"
+miuix = "0.9.4"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -41,6 +42,10 @@ androidx-security-crypto = { group = "androidx.security", name = "security-crypt
 androidx-media = { group = "androidx.media", name = "media", version.ref = "media" }
 
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
+
+miuix-ui = { group = "top.yukonga.miuix.kmp", name = "miuix-ui", version.ref = "miuix" }
+miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference", version.ref = "miuix" }
+miuix-squircle = { group = "top.yukonga.miuix.kmp", name = "miuix-squircle", version.ref = "miuix" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

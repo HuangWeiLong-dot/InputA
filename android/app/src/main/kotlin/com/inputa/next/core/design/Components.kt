@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,10 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,7 +40,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,13 +49,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 底栏四个 tab；＋ 是动作，不是 tab。 */
 enum class NextTab(val label: String, val icon: ImageVector) {
@@ -195,7 +201,7 @@ private fun androidx.compose.foundation.layout.RowScope.CreateSlot(
     }
 }
 
-/** 主按钮：LingQ 蓝、白色文字、胶囊。 */
+/** 主按钮：LingQ 蓝、白色文字、胶囊。按下反馈交给 Miuix 的 Button。 */
 @Composable
 fun PrimaryButton(
     label: String,
@@ -205,28 +211,31 @@ fun PrimaryButton(
     loading: Boolean = false,
     height: Dp = 52.dp,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(if (enabled) LqColors.blueStrong else LqColors.surfaceHigh)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled && !loading,
-                onClick = onClick,
-            )
-            .graphicsLayer { alpha = if (pressed) 0.86f else 1f },
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(height),
+        enabled = enabled && !loading,
+        cornerRadius = LqRadius.pill,
+        minWidth = 0.dp,
+        minHeight = height,
+        colors = ButtonDefaults.buttonColors(
+            color = LqColors.blueStrong,
+            disabledColor = LqColors.surfaceHigh,
+            contentColor = Color.White,
+            disabledContentColor = LqColors.muted,
+        ),
+        insideMargin = PaddingValues(0.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(
-                color = Color.White,
+                progress = null,
+                size = 20.dp,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(20.dp),
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                    foregroundColor = Color.White,
+                    disabledForegroundColor = Color.White,
+                    backgroundColor = Color.Transparent,
+                ),
             )
         } else {
             Text(
@@ -246,25 +255,22 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    height: Dp = 46.dp,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Row(
-        modifier = modifier
-            .height(46.dp)
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(if (pressed) LqColors.surfaceHigh else LqColors.surface)
-            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.pill))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .padding(horizontal = LqSpace.xl),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(height),
+        enabled = enabled,
+        cornerRadius = LqRadius.pill,
+        minWidth = 0.dp,
+        minHeight = height,
+        colors = ButtonDefaults.buttonColors(
+            color = LqColors.surface,
+            disabledColor = LqColors.surface,
+            contentColor = LqColors.text,
+            disabledContentColor = LqColors.faint,
+        ),
+        insideMargin = PaddingValues(horizontal = LqSpace.xl, vertical = 0.dp),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = LqColors.text, modifier = Modifier.size(17.dp))
@@ -285,15 +291,13 @@ fun LqIconButton(
     tint: Color = LqColors.text,
     background: Color = LqColors.surface,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(if (pressed) LqColors.surfaceHigh else background)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(size),
+        backgroundColor = background,
+        cornerRadius = size / 2,
+        minWidth = size,
+        minHeight = size,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
     }
@@ -529,9 +533,14 @@ fun LqLoading(modifier: Modifier = Modifier, label: String? = null) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CircularProgressIndicator(
-            color = LqColors.blue,
+            progress = null,
+            size = 26.dp,
             strokeWidth = 2.dp,
-            modifier = Modifier.size(26.dp),
+            colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                foregroundColor = LqColors.blue,
+                disabledForegroundColor = LqColors.blue,
+                backgroundColor = LqColors.surfaceHigh,
+            ),
         )
         if (label != null) {
             Spacer(Modifier.height(LqSpace.md))
@@ -599,53 +608,48 @@ fun LqSearchField(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(LqColors.surface)
-            .border(1.dp, LqColors.border, RoundedCornerShape(LqRadius.pill))
-            .padding(horizontal = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(LqIcons.Search, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(LqSpace.sm))
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(color = LqColors.text, fontSize = 15.sp),
-            cursorBrush = SolidColor(LqColors.blue),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focusManager.clearFocus()
-                    onSubmit()
-                },
-            ),
-            modifier = Modifier.weight(1f),
-            decorationBox = { inner ->
-                if (value.isEmpty()) {
-                    Text(placeholder, color = LqColors.muted, fontSize = 15.sp)
-                }
-                inner()
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = LqRadius.pill,
+        label = placeholder,
+        useLabelAsPlaceholder = true,
+        singleLine = true,
+        textStyle = MiuixTheme.textStyles.main,
+        colors = TextFieldDefaults.textFieldColors(
+            backgroundColor = LqColors.surface,
+            labelColor = LqColors.muted,
+            borderColor = LqColors.blue,
+        ),
+        insideMargin = DpSize(LqSpace.lg, LqSpace.md),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                focusManager.clearFocus()
+                onSubmit()
             },
-        )
-        if (value.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.surfaceHigh)
-                    .clickable {
+        ),
+        leadingIcon = {
+            Icon(LqIcons.Search, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(19.dp))
+        },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(
+                    onClick = {
                         onValueChange("")
                         onSubmit()
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.X, contentDescription = "Clear", tint = LqColors.muted, modifier = Modifier.size(13.dp))
+                    backgroundColor = Color.Transparent,
+                    cornerRadius = 13.dp,
+                    minWidth = 26.dp,
+                    minHeight = 26.dp,
+                ) {
+                    Icon(LqIcons.X, contentDescription = "Clear", tint = LqColors.muted, modifier = Modifier.size(13.dp))
+                }
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }
