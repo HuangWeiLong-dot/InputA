@@ -220,6 +220,8 @@ private fun Shell(
     onSignedOut: () -> Unit,
 ) {
     var chatReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
+    // 从「AI 设置」一类入口进聊天页时直接展开配置面板，否则只是普通对话。
+    var chatOpenSetup by remember { mutableStateOf(false) }
     var languagesReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var reviewReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
     var importReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
@@ -327,6 +329,7 @@ private fun Shell(
                 },
                 onOpenChat = {
                     chatReturn = Screen.Lesson
+                    chatOpenSetup = true
                     onScreen(Screen.Chat)
                 },
             )
@@ -341,6 +344,7 @@ private fun Shell(
                 onOpenVocabulary = { onTab(NextTab.Vocabulary) },
                 onOpenChat = {
                     chatReturn = Screen.Reader
+                    chatOpenSetup = true
                     onScreen(Screen.Chat)
                 },
                 onOpenReview = {
@@ -377,6 +381,7 @@ private fun Shell(
                 onOpenAiSettings = {
                     // 导入页的 AI 清洗和设置页共用同一个 AI 配置入口。
                     chatReturn = Screen.Import
+                    chatOpenSetup = true
                     onScreen(Screen.Chat)
                 },
                 viewModel = importViewModel,
@@ -388,7 +393,13 @@ private fun Shell(
                 onDone = { onScreen(Screen.Tab) },
             )
 
-            Screen.Chat -> ChatScreen(onBack = { onScreen(chatReturn) })
+            Screen.Chat -> ChatScreen(
+                onBack = {
+                    chatOpenSetup = false
+                    onScreen(chatReturn)
+                },
+                openSetup = chatOpenSetup,
+            )
 
             Screen.Settings -> SettingsScreen(
                 onBack = { onScreen(Screen.Tab) },
@@ -397,6 +408,7 @@ private fun Shell(
                 onOpenImport = { openImport(Screen.Settings) },
                 onOpenChat = {
                     chatReturn = Screen.Settings
+                    chatOpenSetup = true
                     onScreen(Screen.Chat)
                 },
                 onOpenLanguages = {

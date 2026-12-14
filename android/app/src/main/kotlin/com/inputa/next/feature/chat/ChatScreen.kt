@@ -67,10 +67,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun ChatScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    openSetup: Boolean = false,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+
+    // 从「AI 设置」「Open AI settings」这类入口进来时，直接把配置面板打开，
+    // 否则用户会落在一个空聊天页上，找不到刚才点的设置。
+    LaunchedEffect(openSetup) {
+        if (openSetup) viewModel.openSetup()
+    }
 
     LaunchedEffect(state.messages.size, state.sending) {
         if (state.messages.isNotEmpty()) {
