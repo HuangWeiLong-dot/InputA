@@ -460,6 +460,16 @@ private val ZH: Map<String, String> = mapOf(
     "Imported" to "已导入",
     "No lessons yet" to "还没有课程",
     "New lesson" to "新建课程",
+    "Custom lessons" to "自定义课程",
+    "No custom lessons yet" to "还没有自定义课程",
+    "Create a lesson from your own text and it will show up here." to
+        "用自己的文字新建课程，就会出现在这里。",
+    "Lessons you import from a link or a file show up here." to
+        "通过链接或文件导入的课程会出现在这里。",
+    "Remove from device" to "从本机移除",
+    "Remove from playlist" to "从播放列表移除",
+    "Previous" to "上一首",
+    "Next" to "下一首",
     "Edit lesson" to "编辑课程",
     "Delete" to "删除",
     "Delete this lesson?" to "删除这门课程？",
