@@ -5,8 +5,8 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
+![UI](https://img.shields.io/badge/UI-Miuix%200.9.4-FF6900?logo=jetpackcompose&logoColor=white)
 ![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
 ![OkHttp](https://img.shields.io/badge/HTTP-OkHttp-3E4348)
 ![kotlinx.serialization](https://img.shields.io/badge/JSON-kotlinx.serialization-7F52FF)
@@ -43,8 +43,8 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 
 | Layer | Choice |
 | --- | --- |
-| Language | Kotlin 2.2 |
-| UI | Jetpack Compose, Material 3, custom dark design system |
+| Language | Kotlin 2.4.20 |
+| UI | Jetpack Compose + [Miuix](https://github.com/compose-miuix-ui/miuix) 0.9.4 (HyperOS), LingQ dark tokens in `core/design` |
 | Architecture | Single Activity, MVVM, StateFlow |
 | DI | Hilt |
 | Networking | OkHttp, hand-written LingQ API client |
@@ -121,11 +121,11 @@ android/
   app/src/main/kotlin/com/inputa/next/
     MainActivity.kt        # single Activity, manual screen navigation
     core/data/             # LingQ API client, models, session and local stores
-    core/design/           # dark theme tokens, components, icons, localization, image loader
+    core/design/           # NextTheme + Miuix wrappers, LingQ tokens, icons, localization, image loader
     core/media/            # audio download/playback and pronunciation
     core/notify/           # daily reading reminder
     feature/               # auth, home, explore, lesson, course, reader, vocabulary,
-                           # review, stats, playlist, saved, imports, chat, settings
+                           # review, stats, playlist, imports, chat, settings, languages
   app/src/main/res/        # manifest, launcher assets, theme
 web/
   src/                     # React features, API parsers, domain and local storage
@@ -138,7 +138,7 @@ web/
 - LingQ's internal API is undocumented; fields and quotas can change and break features.
 - Android has no automated tests; CI builds the debug APK for pull requests and pushes to `main`. Web has parser/domain tests, proxy allowlist tests, browser tests, and a production build in CI.
 - The Web first release excludes AI, playlists, imports, reminders, the full stats screen, and Android/Web synchronization.
-- The UI is dark-theme only.
+- The UI is dark-theme only. Screens use the shared Miuix layer (`Scaffold`, `Card`, `BasicComponent`, overlays); do not add new hand-drawn rows or dialogs.
 - AI features require your own OpenAI-compatible base URL, API key, and model.
 
 ## Contributing

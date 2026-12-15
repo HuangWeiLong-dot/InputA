@@ -363,7 +363,6 @@ fun SettingsScreen(
                         sheet = null
                     },
                     onDismiss = { sheet = null },
-                    bottomPadding = LqSpace.xxxl,
                 )
 
                 null -> Unit
