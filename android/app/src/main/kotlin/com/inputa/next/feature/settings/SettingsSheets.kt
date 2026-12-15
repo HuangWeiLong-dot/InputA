@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.inputa.next.core.data.SpeechEngine
 import com.inputa.next.core.design.AppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
@@ -395,47 +396,73 @@ private fun SheetSelectRow(label: String, selected: Boolean, onClick: () -> Unit
 }
 
 @Composable
-fun MimoApiKeySheet(
-    initialKey: String,
-    onSave: (String) -> Unit,
+fun SpeechSynthesisSheet(
+    engine: SpeechEngine,
+    mimoKey: String,
+    onEngine: (SpeechEngine) -> Unit,
+    onSaveMimoKey: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var apiKey by remember { mutableStateOf(initialKey) }
+    var apiKey by remember(mimoKey) { mutableStateOf(mimoKey) }
     SettingsSheetScaffold(
-        title = "MiMo Speech Synthesis",
-        subtitle = "Preview audio for imported articles",
+        title = "Speech synthesis",
+        subtitle = "Engine for Import read-aloud preview",
         onDismiss = onDismiss,
     ) {
-        Text("API Key", color = LqColors.muted, fontSize = 12.sp)
-        Spacer(Modifier.height(LqSpace.sm))
-        TextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = "MiMo API Key",
-            useLabelAsPlaceholder = apiKey.isEmpty(),
-            singleLine = true,
-            cornerRadius = LqRadius.control,
-            visualTransformation = PasswordVisualTransformation(),
-            textStyle = MiuixTheme.textStyles.main,
-            colors = TextFieldDefaults.textFieldColors(
-                backgroundColor = LqColors.surfaceHigh,
-                labelColor = LqColors.faint,
-                borderColor = LqColors.blue,
-            ),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
-        )
-        Spacer(Modifier.height(LqSpace.lg))
-        PrimaryButton(
-            label = "Save",
-            onClick = { onSave(apiKey.trim()) },
-        )
+        SheetSectionLabel("Engine")
+        Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+            SpeechEngine.entries.forEach { option ->
+                LqChip(
+                    label = option.label(),
+                    selected = engine == option,
+                    onClick = { onEngine(option) },
+                )
+            }
+        }
         Spacer(Modifier.height(LqSpace.md))
         Text(
-            text = "Free while in beta. The key is stored encrypted on this device and is not shared with the chat AI.",
+            text = when (engine) {
+                SpeechEngine.System ->
+                    "Uses the device Text-to-Speech engine. Text stays on this device."
+                SpeechEngine.MiMo ->
+                    "Uses MiMo Speech Synthesis for higher-quality article narration."
+            },
+            color = LqColors.muted,
+            fontSize = 12.sp,
+        )
+        if (engine == SpeechEngine.MiMo) {
+            Spacer(Modifier.height(LqSpace.lg))
+            Text("API Key", color = LqColors.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(LqSpace.sm))
+            TextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = "MiMo API Key",
+                useLabelAsPlaceholder = apiKey.isEmpty(),
+                singleLine = true,
+                cornerRadius = LqRadius.control,
+                visualTransformation = PasswordVisualTransformation(),
+                textStyle = MiuixTheme.textStyles.main,
+                colors = TextFieldDefaults.textFieldColors(
+                    backgroundColor = LqColors.surfaceHigh,
+                    labelColor = LqColors.faint,
+                    borderColor = LqColors.blue,
+                ),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+            )
+            Spacer(Modifier.height(LqSpace.lg))
+            PrimaryButton(
+                label = "Save",
+                onClick = { onSaveMimoKey(apiKey.trim()) },
+            )
+        }
+        Spacer(Modifier.height(LqSpace.md))
+        Text(
+            text = "System TTS keeps text on this device. MiMo sends the article text to api.xiaomimimo.com when you generate preview audio; the key is stored encrypted on this device and is not shared with LingQ or the chat AI.",
             color = LqColors.muted,
             fontSize = 11.sp,
             lineHeight = 16.sp,
