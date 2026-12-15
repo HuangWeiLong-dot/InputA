@@ -64,6 +64,19 @@ class PlaylistStore @Inject constructor(
 
     fun contains(lessonId: Int): Boolean = _items.value.any { it.lessonId == lessonId }
 
+    /** 按顺序追加多门课；已在队列里的跳过。返回新加入的数量。 */
+    fun addAll(lessons: List<LessonSummary>): Int {
+        var added = 0
+        lessons.forEach { lesson ->
+            if (add(lesson)) added++
+        }
+        return added
+    }
+
+    /** 列表非空且每门课都已在队列中。 */
+    fun containsAll(lessonIds: Collection<Int>): Boolean =
+        lessonIds.isNotEmpty() && lessonIds.all { contains(it) }
+
     private fun persist() {
         val array = JsonArray(
             _items.value.map { entry ->

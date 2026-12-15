@@ -26,7 +26,7 @@ class SavedViewModel @Inject constructor(
     }
 
     fun remove(lesson: LessonSummary) {
-        bookmarks.remove(session.language(), lesson.id)
+        bookmarks.remove(session.language(), lesson)
         load()
     }
 }

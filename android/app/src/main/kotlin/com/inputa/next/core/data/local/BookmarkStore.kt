@@ -20,19 +20,29 @@ class BookmarkStore @Inject constructor(
         return runCatching { JSONArray(raw).toLessons() }.getOrDefault(emptyList())
     }
 
+    /** 单课书签：按 lesson id 匹配，忽略课程（合集）条目。 */
     fun isBookmarked(language: String, lessonId: Int): Boolean =
-        list(language).any { it.id == lessonId }
+        list(language).any { !it.isCourse && it.id == lessonId }
+
+    /** 单课或课程书签；课程按 libraryId（合集 id）匹配，避免与首课 id 冲突。 */
+    fun isBookmarked(language: String, lesson: LessonSummary): Boolean =
+        list(language).any { it.sameBookmarkAs(lesson) }
 
     /** 返回操作后的书签状态。 */
     fun set(language: String, lesson: LessonSummary, bookmarked: Boolean): Boolean {
-        val current = list(language).filterNot { it.id == lesson.id }
+        val current = list(language).filterNot { it.sameBookmarkAs(lesson) }
         val next = if (bookmarked) listOf(lesson) + current else current
         write(language, next)
         return bookmarked
     }
 
+    /** 按单课 id 移除；不会误删 isCourse 合集书签。 */
     fun remove(language: String, lessonId: Int) {
-        write(language, list(language).filterNot { it.id == lessonId })
+        write(language, list(language).filterNot { !it.isCourse && it.id == lessonId })
+    }
+
+    fun remove(language: String, lesson: LessonSummary) {
+        write(language, list(language).filterNot { it.sameBookmarkAs(lesson) })
     }
 
     private fun write(language: String, lessons: List<LessonSummary>) {
@@ -43,3 +53,14 @@ class BookmarkStore @Inject constructor(
         prefs.edit().putString(language, array.toString()).apply()
     }
 }
+
+/**
+ * 课程书签用 libraryId（合集）对齐；单课只用 id，且互不吞掉对方。
+ * 这样合集首课 id 与合集书签可以并存。
+ */
+private fun LessonSummary.sameBookmarkAs(other: LessonSummary): Boolean =
+    if (isCourse || other.isCourse) {
+        isCourse && other.isCourse && (libraryId ?: id) == (other.libraryId ?: other.id)
+    } else {
+        id == other.id
+    }

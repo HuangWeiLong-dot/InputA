@@ -1,6 +1,8 @@
 package com.inputa.next.feature.course
 
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,12 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,6 +37,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.design.DurationLabel
+import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
@@ -45,6 +51,7 @@ import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
+import com.inputa.next.core.design.translate
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -69,6 +76,16 @@ fun CourseScreen(
     val startLesson = lessons.firstOrNull { !it.isCompleted } ?: lessons.firstOrNull()
     val totalMinutes = lessons.sumOf { it.durationSec ?: 0 } / 60
     val loaded = !state.loading && !(state.error != null && detail == null)
+    val context = LocalContext.current
+    val appLanguage = LocalAppLanguage.current
+
+    LaunchedEffect(state.notice) {
+        val message = state.notice
+        if (message != null) {
+            Toast.makeText(context, appLanguage.translate(message), Toast.LENGTH_SHORT).show()
+            viewModel.consumeNotice()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -142,6 +159,28 @@ fun CourseScreen(
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             modifier = Modifier.padding(horizontal = LqSpace.xl, vertical = LqSpace.sm),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = LqSpace.xl)
+                            .padding(top = LqSpace.sm),
+                        horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+                    ) {
+                        CourseAction(
+                            icon = LqIcons.Bookmark,
+                            label = if (state.bookmarked) "Saved" else "Bookmark",
+                            active = state.bookmarked,
+                            modifier = Modifier.weight(1f),
+                            onClick = viewModel::toggleBookmark,
+                        )
+                        CourseAction(
+                            icon = LqIcons.Plus,
+                            label = if (state.inPlaylist) "In Playlist" else "Playlist",
+                            active = state.inPlaylist,
+                            modifier = Modifier.weight(1f),
+                            onClick = viewModel::addToPlaylist,
                         )
                     }
                     if (startLesson != null) {
@@ -365,5 +404,41 @@ private fun CourseLessonRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CourseAction(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        IconButton(
+            onClick = onClick,
+            backgroundColor = if (active) LqColors.blueSoft else LqColors.surface,
+            cornerRadius = 23.dp,
+            minWidth = 46.dp,
+            minHeight = 46.dp,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) LqColors.blue else LqColors.text,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            color = if (active) LqColors.blue else LqColors.muted,
+            fontSize = 10.sp,
+            maxLines = 1,
+        )
     }
 }
