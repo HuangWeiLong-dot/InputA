@@ -18,6 +18,7 @@ import com.inputa.next.core.data.local.AiWordCacheStore
 import com.inputa.next.core.data.local.LocalLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
+import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.toPlaylistEntry
 import com.inputa.next.core.media.LessonPlayer
 import com.inputa.next.core.media.RepeatMode
@@ -109,6 +110,8 @@ class ReaderViewModel @Inject constructor(
         val machine: String? = null,
         /** 最后一行还在翻译中：这段时间不要用 LingQ 的英文译文占位，避免闪一下。 */
         val machineLoading: Boolean = false,
+        /** 释义来自本地持久缓存时的时间戳；网络刷新成功后清空。 */
+        val meaningsCachedAt: Long? = null,
         /** 长按句子的翻译面板；null 表示没打开。 */
         val sentenceSheet: SentenceSheet? = null,
         val notice: String? = null,
@@ -118,12 +121,6 @@ class ReaderViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(State(mode = initialMode()))
     val state: StateFlow<State> = _state.asStateFlow()
-
-    /** 本次阅读会话内的释义缓存，重复点同一个词不再请求。 */
-    private val meaningCache = HashMap<String, List<Meaning>>()
-
-    /** 机器译文缓存，key 是「目标语言|小写单词」。 */
-    private val translationCache = HashMap<String, String>()
 
     private var aiJob: Job? = null
 
@@ -215,7 +212,9 @@ class ReaderViewModel @Inject constructor(
     /** 本机自定义课程：不走网络，直接复用本地切句 + 词典分词管线（id 为负数段）。 */
     private suspend fun loadLocalLesson(lesson: LessonSummary) {
         val local = localLessons.get(lesson.id)
-        if (local == null) {
+        if (local == null || normalizeLanguage(local.language) != language) {
+            // 切语言后不得用其它语言的本机课正文冒充当前语言阅读。
+            if (local != null) current.clear()
             _state.update {
                 if (it.lesson?.id == lesson.id) it.copy(loading = false, error = "Lesson not found.") else it
             }
@@ -392,6 +391,7 @@ class ReaderViewModel @Inject constructor(
                 meaningsLoading = token != null,
                 machine = null,
                 machineLoading = token != null && translateEnabled,
+                meaningsCachedAt = null,
             )
         }
         if (token == null) return
@@ -414,44 +414,62 @@ class ReaderViewModel @Inject constructor(
 
         if (settings.pronounceOnTap.value) pronouncer.speak(language, term)
 
-        // 已查过的词直接用缓存，弹窗不再等接口。
-        val cachedMeanings = meaningCache[wordKey]
-        val target = settings.effectiveTranslationLanguage()
-        // 键必须带源语言：同一个词在不同学习语言下的译文完全不同。
-        val cachedMachine = translationCache["$language|$target|$wordKey"]
-        if (cachedMeanings != null) {
+        // 持久缓存命中：立刻渲染，后台按 TTL 做 stale-while-revalidate。
+        val cachedDictionary = wordMeanings.peekDictionary(language, term)
+        val cachedTranslation = if (translateEnabled) wordMeanings.peekTranslation(language, term) else null
+        if (cachedDictionary != null) {
             _state.update {
                 if (it.selection == selection) {
                     it.copy(
-                        meanings = cachedMeanings,
+                        meanings = cachedDictionary.meanings,
                         meaningsLoading = false,
-                        machine = cachedMachine,
-                        machineLoading = translateEnabled && cachedMachine == null,
+                        machine = cachedTranslation?.text,
+                        machineLoading = translateEnabled && cachedTranslation == null,
+                        meaningsCachedAt = cachedDictionary.fetchedAt,
                     )
                 } else {
                     it
                 }
             }
-            // 之前翻译失败（或语言相同）时缓存里没有译文，这次仍然要试一次，
-            // 否则关掉再打开「翻译单词」后同一个词会永远空着。
-            if (translateEnabled && cachedMachine == null) {
-                viewModelScope.launch { loadMachine(selection, term, target, wordKey) }
+            val refreshDictionary = wordMeanings.isDictionaryStale(cachedDictionary)
+            val refreshTranslation = translateEnabled && (
+                cachedTranslation == null || wordMeanings.isTranslationStale(cachedTranslation)
+            )
+            if (refreshDictionary || refreshTranslation) {
+                viewModelScope.launch {
+                    if (refreshDictionary) {
+                        val fresh = wordMeanings.dictionary(language, term)
+                        _state.update {
+                            if (it.selection == selection && fresh.isNotEmpty()) {
+                                it.copy(meanings = fresh, meaningsLoading = false, meaningsCachedAt = null)
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                    if (refreshTranslation) {
+                        loadMachine(selection, term)
+                    } else if (translateEnabled) {
+                        _state.update {
+                            if (it.selection == selection) it.copy(machineLoading = false) else it
+                        }
+                    }
+                }
             }
             return
         }
         viewModelScope.launch {
             // 词典释义保持原样；最后一行另外换成机器翻译（默认中文）。
             val result = wordMeanings.dictionary(language, term)
-            if (result.isNotEmpty()) meaningCache[wordKey] = result
             _state.update {
                 if (it.selection == selection) {
-                    it.copy(meanings = result, meaningsLoading = false)
+                    it.copy(meanings = result, meaningsLoading = false, meaningsCachedAt = null)
                 } else {
                     it
                 }
             }
             if (translateEnabled) {
-                loadMachine(selection, term, target, wordKey)
+                loadMachine(selection, term)
             } else {
                 _state.update { if (it.selection == selection) it.copy(machineLoading = false) else it }
             }
@@ -459,9 +477,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     /** 只负责弹窗最后一行：查到就更新，查不到就把 loading 收掉（UI 会回退 LingQ 自带译文）。 */
-    private suspend fun loadMachine(selection: WordSelection, term: String, target: String, wordKey: String) {
-        val key = "$language|$target|$wordKey"
-        val machine = translationCache[key] ?: wordMeanings.translation(language, term)?.also { translationCache[key] = it }
+    private suspend fun loadMachine(selection: WordSelection, term: String) {
+        val machine = wordMeanings.translation(language, term)
         _state.update {
             if (it.selection == selection) it.copy(machine = machine, machineLoading = false) else it
         }

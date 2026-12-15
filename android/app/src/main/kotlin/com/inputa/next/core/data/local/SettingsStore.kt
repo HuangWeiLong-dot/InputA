@@ -2,6 +2,7 @@ package com.inputa.next.core.data.local
 
 import android.content.Context
 import com.inputa.next.core.data.LessonSort
+import com.inputa.next.core.data.SpeechEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +32,20 @@ class SettingsStore @Inject constructor(
 
     private val _autoTts = MutableStateFlow(prefs.getBoolean(KEY_TTS, true))
     val autoTts = _autoTts.asStateFlow()
+
+    /**
+     * 导入页朗读试听用的合成引擎：默认系统 TTS（本机，无需 Key）；
+     * MiMo 仍是可选引擎，Key 另存于 [com.inputa.next.core.data.SessionStore]。
+     */
+    private val _speechEngine = MutableStateFlow(
+        SpeechEngine.fromStorage(prefs.getString(KEY_SPEECH_ENGINE, null)),
+    )
+    val speechEngine = _speechEngine.asStateFlow()
+
+    fun setSpeechEngine(engine: SpeechEngine) {
+        prefs.edit().putString(KEY_SPEECH_ENGINE, engine.storageKey).apply()
+        _speechEngine.value = engine
+    }
 
     /** 界面语言：en / zh。 */
     private val _appLanguage = MutableStateFlow(
@@ -276,6 +291,7 @@ class SettingsStore @Inject constructor(
         const val KEY_PARAGRAPH = "reader_paragraph_spacing"
         const val KEY_WORD = "reader_word_spacing"
         const val KEY_TTS = "reader_auto_tts"
+        const val KEY_SPEECH_ENGINE = "speech_synthesis_engine"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_AI_EXPLAIN_LANGUAGE = "ai_explain_language"
         const val KEY_AI_DEFINITION_ONLY = "ai_definition_only"

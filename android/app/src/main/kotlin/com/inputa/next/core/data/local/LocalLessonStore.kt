@@ -3,6 +3,7 @@ package com.inputa.next.core.data.local
 import android.content.Context
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.int
+import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.string
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -48,6 +49,9 @@ fun LocalLesson.toLessonSummary() = LessonSummary(
  * 本机自定义课程。与词状态同一套 local-first 思路：不经过 LingQ、不回写服务端。
  * id 取负数段（-1 递减）避免与 LingQ 的正数 lessonId 撞车——阅读器、
  * LessonTextCache、统计都按 Int id 索引，负数天然区分来源。
+ *
+ * **语言作用域**：持久结构保留全量；每条记录带 [LocalLesson.language]。
+ * Lessons 页与打开路径只应展示/允许 `language ==` 活动语言的条目，切语言后其它语言的课隐藏而非删除。
  */
 @Singleton
 class LocalLessonStore @Inject constructor(
@@ -60,6 +64,12 @@ class LocalLessonStore @Inject constructor(
     val items = _items.asStateFlow()
 
     fun get(id: Int): LocalLesson? = _items.value.firstOrNull { it.id == id }
+
+    /** Lessons 页等只展示活动语言下的本机课。 */
+    fun forLanguage(language: String): List<LocalLesson> {
+        val code = normalizeLanguage(language)
+        return _items.value.filter { normalizeLanguage(it.language) == code }
+    }
 
     fun create(title: String, language: String, text: String): LocalLesson {
         val now = System.currentTimeMillis()

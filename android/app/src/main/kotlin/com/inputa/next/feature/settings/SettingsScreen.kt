@@ -63,7 +63,7 @@ private enum class SettingsSheet {
     Notifications,
     Interface,
     Profile,
-    MimoKey,
+    SpeechSynthesis,
 }
 
 /**
@@ -89,6 +89,7 @@ fun SettingsScreen(
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val lineHeight by viewModel.lineHeight.collectAsStateWithLifecycle()
     val autoTts by viewModel.autoTts.collectAsStateWithLifecycle()
+    val speechEngine by viewModel.speechEngine.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val uiLanguage = com.inputa.next.core.design.LocalAppLanguage.current
     val displayName by viewModel.displayName.collectAsStateWithLifecycle()
@@ -207,10 +208,10 @@ fun SettingsScreen(
                     onClick = onOpenChat,
                 )
                 SettingRow(
-                    label = "MiMo API Key",
-                    value = if (viewModel.mimoKeyConfigured) "Configured" else "Not configured",
+                    label = "Speech synthesis",
+                    value = viewModel.speechSummary(),
                     icon = LqIcons.MusicNote,
-                    onClick = { sheet = SettingsSheet.MimoKey },
+                    onClick = { sheet = SettingsSheet.SpeechSynthesis },
                 )
             }
 
@@ -342,9 +343,11 @@ fun SettingsScreen(
                     onDismiss = { sheet = null },
                 )
 
-                SettingsSheet.MimoKey -> MimoApiKeySheet(
-                    initialKey = viewModel.mimoKey(),
-                    onSave = { key ->
+                SettingsSheet.SpeechSynthesis -> SpeechSynthesisSheet(
+                    engine = speechEngine,
+                    mimoKey = viewModel.mimoKey(),
+                    onEngine = viewModel::setSpeechEngine,
+                    onSaveMimoKey = { key ->
                         viewModel.saveMimoKey(key)
                         sheet = null
                     },

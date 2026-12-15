@@ -3,12 +3,14 @@ package com.inputa.next.core.data.local
 import android.content.Context
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.int
+import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.string
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -16,7 +18,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** 一条导入历史：只存列表回显需要的最小字段，详情仍由 LingQ 接口按 id 提供。 */
@@ -50,6 +51,9 @@ data class DuplicateImport(val title: String, val importedAt: Long)
 /**
  * 导入历史（正向记录）：让导入过的课程在课程页有入口。
  * 只记录本功能上线后的导入；服务端资料库才是课程本身的权威存储。
+ *
+ * **语言作用域**：按学习语言分桶。LingQ lessonId 属于 `/api/v3/{lang}/…` 命名空间，
+ * 切语言后只展示/请求当前语言桶，绝不用另一门语言的 id 去打当前语言接口。
  */
 @Singleton
 class ImportHistoryStore @Inject constructor(
@@ -60,13 +64,14 @@ class ImportHistoryStore @Inject constructor(
 
     private val prefs = context.getSharedPreferences("inputa_next_import_history", Context.MODE_PRIVATE)
 
-    private val _items = MutableStateFlow(load())
-    val items = _items.asStateFlow()
+    /** 任意语言桶变更时递增，供 UI 用 combine 按当前语言重读列表。 */
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision.asStateFlow()
 
-    /** 内容指纹索引：只服务重复导入提示，不出现在任何列表里。 */
-    private var contentEntries: List<ContentEntry> = loadContent()
+    fun list(language: String): List<ImportedLesson> = loadItems(normalizeLanguage(language))
 
-    fun add(lesson: LessonSummary) {
+    fun add(language: String, lesson: LessonSummary) {
+        val code = normalizeLanguage(language)
         val entry = ImportedLesson(
             lessonId = lesson.id,
             title = lesson.title,
@@ -75,36 +80,45 @@ class ImportHistoryStore @Inject constructor(
             importedAt = System.currentTimeMillis(),
         )
         // 同一 lessonId 重复导入时顶替旧记录，列表按 id 唯一。
-        _items.value = _items.value.filterNot { it.lessonId == entry.lessonId } + entry
-        persist()
+        val next = loadItems(code).filterNot { it.lessonId == entry.lessonId } + entry
+        persistItems(code, next)
+        bump()
     }
 
     /** 只移除列表记录；LingQ 服务端的课程本体不动，资料库里仍在。 */
-    fun remove(lessonId: Int) {
-        _items.value = _items.value.filterNot { it.lessonId == lessonId }
-        persist()
+    fun remove(language: String, lessonId: Int) {
+        val code = normalizeLanguage(language)
+        persistItems(code, loadItems(code).filterNot { it.lessonId == lessonId })
+        bump()
     }
 
     /** 同一个内容指纹命中过的上一次导入；没有命中返回 null。 */
-    fun findDuplicate(fingerprint: String): DuplicateImport? =
-        contentEntries.firstOrNull { it.fingerprint == fingerprint }
+    fun findDuplicate(language: String, fingerprint: String): DuplicateImport? =
+        loadContent(normalizeLanguage(language))
+            .firstOrNull { it.fingerprint == fingerprint }
             ?.let { DuplicateImport(title = it.title, importedAt = it.importedAt) }
 
     /** 记下这次导入的内容指纹，供下次重复导入时提示。 */
-    fun recordContent(fingerprint: String, title: String) {
+    fun recordContent(language: String, fingerprint: String, title: String) {
+        val code = normalizeLanguage(language)
         val entry = ContentEntry(
             fingerprint = fingerprint,
             title = title.trim().ifBlank { "Lesson" },
             importedAt = System.currentTimeMillis(),
         )
-        contentEntries = (contentEntries.filterNot { it.fingerprint == fingerprint } + entry)
+        val next = (loadContent(code).filterNot { it.fingerprint == fingerprint } + entry)
             .takeLast(MAX_CONTENT_ENTRIES)
-        persistContent()
+        persistContent(code, next)
+        bump()
     }
 
-    private fun persist() {
+    private fun bump() {
+        _revision.value = _revision.value + 1
+    }
+
+    private fun persistItems(language: String, items: List<ImportedLesson>) {
         val array = JsonArray(
-            _items.value.map { entry ->
+            items.map { entry ->
                 buildJsonObject {
                     put("lessonId", entry.lessonId)
                     put("title", entry.title)
@@ -114,12 +128,54 @@ class ImportHistoryStore @Inject constructor(
                 }
             },
         )
-        prefs.edit().putString(KEY_ITEMS, array.toString()).apply()
+        prefs.edit().putString(itemsKey(language), array.toString()).apply()
     }
 
-    private fun load(): List<ImportedLesson> {
-        val raw = prefs.getString(KEY_ITEMS, null) ?: return emptyList()
-        return runCatching {
+    private fun loadItems(language: String): List<ImportedLesson> {
+        migrateLegacyIfNeeded(language)
+        val raw = prefs.getString(itemsKey(language), null) ?: return emptyList()
+        return parseItems(raw)
+    }
+
+    private fun persistContent(language: String, entries: List<ContentEntry>) {
+        val array = JsonArray(
+            entries.map { entry ->
+                buildJsonObject {
+                    put("fingerprint", entry.fingerprint)
+                    put("title", entry.title)
+                    put("importedAt", entry.importedAt)
+                }
+            },
+        )
+        prefs.edit().putString(contentKey(language), array.toString()).apply()
+    }
+
+    private fun loadContent(language: String): List<ContentEntry> {
+        migrateLegacyIfNeeded(language)
+        val raw = prefs.getString(contentKey(language), null) ?: return emptyList()
+        return parseContent(raw)
+    }
+
+    /**
+     * 旧版全局 `items` / `content_fingerprints` 一次性迁入首次读取的语言桶，
+     * 避免升级后导入历史消失；迁完即删旧键，防止再被挂到别的语言。
+     */
+    private fun migrateLegacyIfNeeded(language: String) {
+        val legacyItems = prefs.getString(KEY_ITEMS_LEGACY, null)
+        val legacyContent = prefs.getString(KEY_CONTENT_LEGACY, null)
+        if (legacyItems == null && legacyContent == null) return
+        val editor = prefs.edit()
+        if (legacyItems != null && !prefs.contains(itemsKey(language))) {
+            editor.putString(itemsKey(language), legacyItems)
+        }
+        if (legacyContent != null && !prefs.contains(contentKey(language))) {
+            editor.putString(contentKey(language), legacyContent)
+        }
+        editor.remove(KEY_ITEMS_LEGACY).remove(KEY_CONTENT_LEGACY).apply()
+    }
+
+    private fun parseItems(raw: String): List<ImportedLesson> =
+        runCatching {
             json.parseToJsonElement(raw).jsonArray.mapNotNull { element ->
                 val obj = element as? JsonObject ?: return@mapNotNull null
                 val id = obj.int("lessonId") ?: return@mapNotNull null
@@ -132,24 +188,9 @@ class ImportHistoryStore @Inject constructor(
                 )
             }
         }.getOrDefault(emptyList())
-    }
 
-    private fun persistContent() {
-        val array = JsonArray(
-            contentEntries.map { entry ->
-                buildJsonObject {
-                    put("fingerprint", entry.fingerprint)
-                    put("title", entry.title)
-                    put("importedAt", entry.importedAt)
-                }
-            },
-        )
-        prefs.edit().putString(KEY_CONTENT, array.toString()).apply()
-    }
-
-    private fun loadContent(): List<ContentEntry> {
-        val raw = prefs.getString(KEY_CONTENT, null) ?: return emptyList()
-        return runCatching {
+    private fun parseContent(raw: String): List<ContentEntry> =
+        runCatching {
             json.parseToJsonElement(raw).jsonArray.mapNotNull { element ->
                 val obj = element as? JsonObject ?: return@mapNotNull null
                 val fingerprint = obj.string("fingerprint") ?: return@mapNotNull null
@@ -160,14 +201,17 @@ class ImportHistoryStore @Inject constructor(
                 )
             }
         }.getOrDefault(emptyList())
-    }
 
     private fun JsonObject.longValue(key: String): Long =
         (this[key] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
 
+    private fun itemsKey(language: String) = "items_$language"
+
+    private fun contentKey(language: String) = "content_fingerprints_$language"
+
     companion object {
-        private const val KEY_ITEMS = "items"
-        private const val KEY_CONTENT = "content_fingerprints"
+        private const val KEY_ITEMS_LEGACY = "items"
+        private const val KEY_CONTENT_LEGACY = "content_fingerprints"
         private const val MAX_CONTENT_ENTRIES = 100
 
         /**

@@ -75,12 +75,13 @@ class CourseViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            playlist.items.collect { entries ->
+            playlist.revision.collect {
                 val lessons = _state.value.detail?.lessons.orEmpty()
                 if (lessons.isEmpty()) return@collect
-                val ids = lessons.map { it.id }.toSet()
+                val language = session.language()
+                val ids = lessons.map { it.id }
                 _state.update { state ->
-                    state.copy(inPlaylist = ids.isNotEmpty() && ids.all { id -> entries.any { it.lessonId == id } })
+                    state.copy(inPlaylist = playlist.containsAll(language, ids))
                 }
             }
         }
@@ -117,10 +118,11 @@ class CourseViewModel @Inject constructor(
             _state.update { it.copy(notice = "No lessons to add") }
             return
         }
-        val added = playlist.addAll(lessons)
+        val language = session.language()
+        val added = playlist.addAll(language, lessons)
         _state.update {
             it.copy(
-                inPlaylist = playlist.containsAll(lessons.map { lesson -> lesson.id }),
+                inPlaylist = playlist.containsAll(language, lessons.map { lesson -> lesson.id }),
                 notice = if (added > 0) "Added to playlist" else "Already in playlist",
             )
         }
@@ -147,7 +149,7 @@ class CourseViewModel @Inject constructor(
                 bookmarked = bookmarks.isBookmarked(language, bookmarkSummary),
                 inPlaylist = visibleDetail?.lessons
                     ?.map { lesson -> lesson.id }
-                    ?.let { ids -> playlist.containsAll(ids) }
+                    ?.let { ids -> playlist.containsAll(language, ids) }
                     ?: false,
                 notice = null,
             )
@@ -172,7 +174,7 @@ class CourseViewModel @Inject constructor(
                         detail = decorated,
                         loading = false,
                         bookmarked = bookmarks.isBookmarked(language, courseBookmarkSummary(course, decorated)),
-                        inPlaylist = playlist.containsAll(decorated.lessons.map { it.id }),
+                        inPlaylist = playlist.containsAll(language, decorated.lessons.map { it.id }),
                     )
                 } else {
                     state
@@ -208,7 +210,7 @@ class CourseViewModel @Inject constructor(
                     ),
                     inPlaylist = resolved?.lessons
                         ?.map { it.id }
-                        ?.let { ids -> playlist.containsAll(ids) }
+                        ?.let { ids -> playlist.containsAll(language, ids) }
                         ?: false,
                 )
             } else {
