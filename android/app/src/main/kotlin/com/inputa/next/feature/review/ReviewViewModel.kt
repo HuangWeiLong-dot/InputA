@@ -79,17 +79,20 @@ class ReviewViewModel @Inject constructor(
 
     fun reveal() {
         val card = _state.value.current ?: return
+        val cachedDictionary = wordMeanings.peekDictionary(language, card.term)
+        val cachedTranslation = wordMeanings.peekTranslation(language, card.term)
         _state.update {
             it.copy(
                 revealed = true,
-                meanings = emptyList(),
-                meaningsLoading = true,
-                translation = null,
-                translationLoading = true,
+                meanings = cachedDictionary?.meanings.orEmpty(),
+                meaningsLoading = cachedDictionary == null,
+                translation = cachedTranslation?.text,
+                translationLoading = cachedTranslation == null,
             )
         }
         viewModelScope.launch {
             // 词典和译文并行；谁先回来就先显示，互不等待。
+            // 有本地缓存时仍后台刷新，保证 stale-while-revalidate。
             val dictionary = async { wordMeanings.dictionary(language, card.term) }
             val translation = async { wordMeanings.translation(language, card.term) }
 
