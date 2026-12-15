@@ -61,7 +61,6 @@ import com.inputa.next.feature.player.FloatingPlayerViewModel
 import com.inputa.next.feature.playlist.PlaylistScreen
 import com.inputa.next.feature.reader.ReaderScreen
 import com.inputa.next.feature.review.ReviewScreen
-import com.inputa.next.feature.saved.SavedScreen
 import com.inputa.next.feature.settings.InfoKind
 import com.inputa.next.feature.settings.InfoScreen
 import com.inputa.next.feature.settings.SettingsScreen
@@ -204,7 +203,6 @@ private sealed interface Screen {
     data object Course : Screen
     data object Method : Screen
     data object Help : Screen
-    data object Saved : Screen
     /** 自定义课程编辑器；editingLessonId 为 null 表示新建。 */
     data object LessonEditor : Screen
 }
@@ -301,7 +299,8 @@ private fun Shell(
                             languagesReturn = Screen.Tab
                             onScreen(Screen.Languages)
                         },
-                        onOpenSaved = { onScreen(Screen.Saved) },
+                        // #75：Saved 已并入底栏 Lessons；首页 View All 直接切到该页。
+                        onOpenSaved = { onTab(NextTab.Playlist) },
                     )
 
                     NextTab.Explore -> ExploreScreen(onOpenLesson = ::openLingqLesson)
@@ -374,11 +373,6 @@ private fun Shell(
             )
 
             Screen.Review -> ReviewScreen(onBack = { onScreen(reviewReturn) })
-
-            Screen.Saved -> SavedScreen(
-                onBack = { onScreen(Screen.Tab) },
-                onOpenLesson = ::openLingqLesson,
-            )
 
             Screen.Languages -> LanguagePickerScreen(onBack = { onScreen(languagesReturn) })
 
