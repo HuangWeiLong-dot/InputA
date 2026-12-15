@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.SpeechEngine
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.notify.ReadingReminder
@@ -46,9 +47,22 @@ class SettingsViewModel @Inject constructor(
         return if (host == null) model else "$model · $host"
     }
 
+    /** 语音合成入口行摘要：引擎名；选 MiMo 时附带 Key 是否已配。 */
+    fun speechSummary(): String {
+        val engine = speechEngine.value
+        return when (engine) {
+            SpeechEngine.System -> engine.label()
+            SpeechEngine.MiMo -> {
+                val status = if (mimoKeyConfigured) "Configured" else "Not configured"
+                "${engine.label()} · $status"
+            }
+        }
+    }
+
     val fontSize = settings.fontSize
     val lineHeight = settings.lineHeight
     val autoTts = settings.autoTts
+    val speechEngine = settings.speechEngine
     val appLanguage = settings.appLanguage
     val dailyGoal = settings.dailyGoal
     val reviewSessionSize = settings.reviewSessionSize
@@ -67,6 +81,7 @@ class SettingsViewModel @Inject constructor(
     fun increaseLineHeight() = settings.setLineHeight(settings.lineHeight.value + 0.1f)
     fun decreaseLineHeight() = settings.setLineHeight(settings.lineHeight.value - 0.1f)
     fun toggleAutoTts() = settings.setAutoTts(!settings.autoTts.value)
+    fun setSpeechEngine(engine: SpeechEngine) = settings.setSpeechEngine(engine)
     fun setAppLanguage(code: String) = settings.setAppLanguage(code)
 
     fun increaseDailyGoal() = settings.setDailyGoal(settings.dailyGoal.value + 100)

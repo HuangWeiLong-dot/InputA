@@ -1,5 +1,6 @@
 package com.inputa.next.core.data
 
+import com.inputa.next.core.data.local.WordMeaningCacheStore
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -25,11 +26,15 @@ import kotlinx.serialization.json.JsonPrimitive
  * 用 `HttpURLConnection` 而不是 OkHttp：这条链路要精确控制重定向（Bing 的 POST 常被
  * 302 到另一个节点，跟随时会丢 body）和 Cookie，直接控制更可靠，也便于在 JVM 上验证。
  *
+ * 内存 LRU（[MAX_CACHE_ENTRIES]）之下还有 [WordMeaningCacheStore] 持久层，进程重启后
+ * 点过的词仍可立刻回填；键固定为 `kind|source|target|input`，源语言未知时不缓存。
+ *
  * 不再使用 MyMemory：它的记忆库会把 "English" 翻成「中文」。
  */
 @Singleton
 class WordTranslator @Inject constructor(
     private val json: Json,
+    private val meaningCache: WordMeaningCacheStore,
 ) {
 
     private data class BingSession(
@@ -71,6 +76,15 @@ class WordTranslator @Inject constructor(
     /** 把 [text] 翻译成 [target]（`zh` / `en` / `ja` / `ko`）；失败返回 null。 */
     suspend fun translate(text: String, target: String, source: String?): String? =
         translateWord(text, target, source)
+
+    /** 同步窥探内存 / 持久译文缓存；无命中返回 null。 */
+    fun peekCached(text: String, target: String, source: String?): String? {
+        val targetCode = normalize(target) ?: return null
+        val sourceCode = normalize(source)
+        val input = text.trim().replace(WHITESPACE, " ")
+        if (input.isEmpty() || sourceCode == targetCode) return null
+        return cacheGet(cacheKey(KIND_WORD, sourceCode, targetCode, input))
+    }
 
     /**
      * 整句翻译：只走 Bing（词典查句子没意义）。按句子边界分段，每段 ≤ [CHUNK_CHARS]；
@@ -150,12 +164,18 @@ class WordTranslator @Inject constructor(
 
     private fun cacheGet(key: String?): String? {
         if (key == null) return null
-        return synchronized(cacheLock) { cache[key] }
+        synchronized(cacheLock) {
+            cache[key]?.let { return it }
+        }
+        val disk = meaningCache.getRawTranslation(key) ?: return null
+        synchronized(cacheLock) { cache[key] = disk.text }
+        return disk.text
     }
 
     private fun cachePut(key: String?, value: String) {
         if (key == null) return
         synchronized(cacheLock) { cache[key] = value }
+        meaningCache.putRawTranslation(key, value)
     }
 
     /** 合并词典释义和机翻：重复的只留一份，不同的用「；」接上。 */
