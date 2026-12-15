@@ -5,8 +5,8 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
+![UI](https://img.shields.io/badge/UI-Miuix%200.9.4-FF6900?logo=jetpackcompose&logoColor=white)
 ![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
 ![OkHttp](https://img.shields.io/badge/HTTP-OkHttp-3E4348)
 ![kotlinx.serialization](https://img.shields.io/badge/JSON-kotlinx.serialization-7F52FF)
@@ -15,7 +15,7 @@
 ![JDK](https://img.shields.io/badge/JDK-17-007396?logo=openjdk&logoColor=white)
 ![SDK](https://img.shields.io/badge/compile%2Ftarget%20SDK-37-3DDC84)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)
-![version](https://img.shields.io/badge/version-0.5.1-blue)
+![version](https://img.shields.io/badge/version-0.6.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
 一个非官方、本地优先的 [LingQ](https://www.lingq.com/) 阅读器。Android 提供完整功能；React Web 首版聚焦核心学习闭环：登录、首页、发现、课程/合集预览、阅读、本地词库与闪卡复习。
@@ -43,8 +43,8 @@
 
 | 层级 | 选型 |
 | --- | --- |
-| 语言 | Kotlin 2.2 |
-| UI | Jetpack Compose、Material 3、自定义深色设计系统 |
+| 语言 | Kotlin 2.4.20 |
+| UI | Jetpack Compose + [Miuix](https://github.com/compose-miuix-ui/miuix) 0.9.4（HyperOS 风格），LingQ 深色令牌在 `core/design` |
 | 架构 | 单 Activity、MVVM、StateFlow |
 | 依赖注入 | Hilt |
 | 网络 | OkHttp、手写 LingQ API 客户端 |
@@ -121,11 +121,11 @@ android/
   app/src/main/kotlin/com/inputa/next/
     MainActivity.kt        # 单 Activity，手写页面导航
     core/data/             # LingQ API 客户端、数据模型、会话与本地存储
-    core/design/           # 深色设计令牌、通用组件、图标、本地化、图片加载
+    core/design/           # NextTheme + Miuix 封装、LingQ 令牌、图标、本地化、图片加载
     core/media/            # 音频下载/播放与发音
     core/notify/           # 每日阅读提醒
     feature/               # auth、home、explore、lesson、course、reader、vocabulary、
-                           # review、stats、playlist、saved、imports、chat、settings
+                           # review、stats、playlist、imports、chat、settings、languages
   app/src/main/res/        # manifest、启动图标、主题
 web/
   src/                     # React 功能、接口解析、领域逻辑与本地存储
@@ -138,7 +138,7 @@ web/
 - LingQ 内部接口没有公开文档，字段和额度可能变化并导致功能失效。
 - Android 暂无自动化测试；CI 会为 pull request 和推送至 `main` 的提交构建 debug APK。Web 已在 CI 中运行解析/领域测试、代理白名单测试、浏览器测试与生产构建。
 - Web 首版不包含 AI、播放列表、导入、提醒、完整统计页以及 Android/Web 同步。
-- 界面只提供深色主题。
+- 界面只提供深色主题。页面统一走共享 Miuix 组件层（`Scaffold`、`Card`、`BasicComponent`、overlays）；不要再新增手绘行或对话框。
 - AI 功能需要自行填写 OpenAI 兼容的 Base URL、API Key 和模型名。
 
 ## 贡献
