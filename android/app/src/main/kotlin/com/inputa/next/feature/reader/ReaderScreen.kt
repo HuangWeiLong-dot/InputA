@@ -47,6 +47,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import com.inputa.next.core.data.local.WordMeaningCacheStore
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.Text
 import androidx.compose.runtime.Composable
@@ -433,6 +434,7 @@ fun ReaderScreen(
                     meaningsLoading = state.meaningsLoading,
                     machine = state.machine,
                     machineLoading = state.machineLoading,
+                    meaningsCachedAt = state.meaningsCachedAt,
                     translateEnabled = autoTranslate,
                     currentLevel = wordLevel(token, state.wordStates),
                     onDismiss = { viewModel.dismissSelection() },
@@ -1947,6 +1949,7 @@ private fun WordPopup(
     meaningsLoading: Boolean,
     machine: String?,
     machineLoading: Boolean,
+    meaningsCachedAt: Long?,
     translateEnabled: Boolean,
     currentLevel: Int?,
     onDismiss: () -> Unit,
@@ -2024,6 +2027,14 @@ private fun WordPopup(
                     // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
                     inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
                 )
+                if (meaningsCachedAt != null && meanings.isNotEmpty()) {
+                    Spacer(Modifier.height(LqSpace.xs))
+                    Text(
+                        text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
+                        color = LqColors.faint,
+                        fontSize = 10.sp,
+                    )
+                }
                 Spacer(Modifier.height(LqSpace.lg))
                 Button(
                     onClick = { speaker.speak(sentence.text) },
