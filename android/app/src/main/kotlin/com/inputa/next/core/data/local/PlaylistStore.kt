@@ -77,6 +77,19 @@ class PlaylistStore @Inject constructor(
     fun contains(language: String, lessonId: Int): Boolean =
         load(normalizeLanguage(language)).any { it.lessonId == lessonId }
 
+    /** 按顺序追加多门课；已在队列里的跳过。返回新加入的数量。 */
+    fun addAll(language: String, lessons: List<LessonSummary>): Int {
+        var added = 0
+        lessons.forEach { lesson ->
+            if (add(language, lesson)) added++
+        }
+        return added
+    }
+
+    /** 列表非空且每门课都已在当前语言队列中。 */
+    fun containsAll(language: String, lessonIds: Collection<Int>): Boolean =
+        lessonIds.isNotEmpty() && lessonIds.all { contains(language, it) }
+
     private fun bump() {
         _revision.value = _revision.value + 1
     }
