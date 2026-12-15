@@ -9,7 +9,9 @@ import com.inputa.next.core.data.LessonTextCache
 import com.inputa.next.core.data.LingqApi
 import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.computeLessonWordStats
+import com.inputa.next.core.data.local.BookmarkStore
 import com.inputa.next.core.data.local.LocalWordStore
+import com.inputa.next.core.data.local.PlaylistStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -31,6 +33,8 @@ class CourseViewModel @Inject constructor(
     private val current: CurrentCourse,
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
+    private val bookmarks: BookmarkStore,
+    private val playlist: PlaylistStore,
 ) : ViewModel() {
 
     data class State(
@@ -38,6 +42,9 @@ class CourseViewModel @Inject constructor(
         val error: String? = null,
         val course: LessonSummary? = null,
         val detail: CourseDetail? = null,
+        val bookmarked: Boolean = false,
+        val inPlaylist: Boolean = false,
+        val notice: String? = null,
     )
 
     private data class CachedDetail(
@@ -67,12 +74,61 @@ class CourseViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            playlist.revision.collect {
+                val lessons = _state.value.detail?.lessons.orEmpty()
+                if (lessons.isEmpty()) return@collect
+                val language = session.language()
+                val ids = lessons.map { it.id }
+                _state.update { state ->
+                    state.copy(inPlaylist = playlist.containsAll(language, ids))
+                }
+            }
+        }
     }
 
     fun load() {
         val course = _state.value.course ?: current.course ?: return
         startLoad(course, forceNetwork = true)
     }
+
+    fun toggleBookmark() {
+        val summary = courseBookmarkSummary() ?: return
+        val language = session.language()
+        val target = bookmarks.set(language, summary, !_state.value.bookmarked)
+        _state.update {
+            it.copy(
+                bookmarked = target,
+                notice = if (target) "Saved to bookmarks" else "Bookmark removed",
+            )
+        }
+    }
+
+    fun addToPlaylist() {
+        val detail = _state.value.detail ?: return
+        val courseTitle = detail.title
+        val lessons = detail.lessons.map { lesson ->
+            lesson.copy(
+                isCourse = false,
+                collectionTitle = lesson.collectionTitle?.takeIf { it.isNotBlank() } ?: courseTitle,
+                collectionId = lesson.collectionId ?: detail.id,
+            )
+        }
+        if (lessons.isEmpty()) {
+            _state.update { it.copy(notice = "No lessons to add") }
+            return
+        }
+        val language = session.language()
+        val added = playlist.addAll(language, lessons)
+        _state.update {
+            it.copy(
+                inPlaylist = playlist.containsAll(language, lessons.map { lesson -> lesson.id }),
+                notice = if (added > 0) "Added to playlist" else "Already in playlist",
+            )
+        }
+    }
+
+    fun consumeNotice() = _state.update { it.copy(notice = null) }
 
     private fun startLoad(course: LessonSummary, forceNetwork: Boolean) {
         loadJob?.cancel()
@@ -83,12 +139,19 @@ class CourseViewModel @Inject constructor(
             selected?.id == course.id && selected.libraryId == course.libraryId
         }
         val visibleDetail = cached?.detail ?: _state.value.detail.takeIf { sameCourse }
+        val bookmarkSummary = courseBookmarkSummary(course, visibleDetail)
         _state.update {
             it.copy(
                 loading = visibleDetail == null,
                 error = null,
                 course = course,
                 detail = visibleDetail,
+                bookmarked = bookmarks.isBookmarked(language, bookmarkSummary),
+                inPlaylist = visibleDetail?.lessons
+                    ?.map { lesson -> lesson.id }
+                    ?.let { ids -> playlist.containsAll(language, ids) }
+                    ?: false,
+                notice = null,
             )
         }
         loadJob = viewModelScope.launch {
@@ -107,7 +170,12 @@ class CourseViewModel @Inject constructor(
             val decorated = withLocalCounts(cached.detail, language)
             _state.update { state ->
                 if (isCurrent(state, course, language, requestId)) {
-                    state.copy(detail = decorated, loading = false)
+                    state.copy(
+                        detail = decorated,
+                        loading = false,
+                        bookmarked = bookmarks.isBookmarked(language, courseBookmarkSummary(course, decorated)),
+                        inPlaylist = playlist.containsAll(language, decorated.lessons.map { it.id }),
+                    )
                 } else {
                     state
                 }
@@ -131,15 +199,46 @@ class CourseViewModel @Inject constructor(
         val detail = usableLoaded?.let { withLocalCounts(it, language) }
         _state.update { state ->
             if (isCurrent(state, course, language, requestId)) {
+                val resolved = detail ?: state.detail
                 state.copy(
                     loading = false,
-                    detail = detail ?: state.detail,
+                    detail = resolved,
                     error = result.exceptionOrNull()?.message?.takeIf { detail == null },
+                    bookmarked = bookmarks.isBookmarked(
+                        language,
+                        courseBookmarkSummary(course, resolved),
+                    ),
+                    inPlaylist = resolved?.lessons
+                        ?.map { it.id }
+                        ?.let { ids -> playlist.containsAll(language, ids) }
+                        ?: false,
                 )
             } else {
                 state
             }
         }
+    }
+
+    private fun courseBookmarkSummary(): LessonSummary? {
+        val selected = _state.value.course ?: return null
+        return courseBookmarkSummary(selected, _state.value.detail)
+    }
+
+    private fun courseBookmarkSummary(
+        course: LessonSummary,
+        detail: CourseDetail?,
+    ): LessonSummary {
+        val collectionId = detail?.id ?: course.libraryId ?: course.id
+        return course.copy(
+            title = detail?.title ?: course.title,
+            imageUrl = detail?.imageUrl ?: course.imageUrl,
+            level = detail?.level ?: course.level,
+            isCourse = true,
+            lessonCount = detail?.lessons?.size ?: course.lessonCount,
+            libraryId = collectionId,
+            collectionTitle = null,
+            collectionId = null,
+        )
     }
 
     private suspend fun withLocalCounts(detail: CourseDetail, language: String): CourseDetail {

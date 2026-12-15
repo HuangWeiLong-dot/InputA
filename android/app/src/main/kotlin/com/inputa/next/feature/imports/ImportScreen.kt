@@ -401,12 +401,18 @@ private fun ImportForm(
     Spacer(Modifier.height(LqSpace.lg))
 
     SheetToggle(
-        label = "Read-aloud preview (MiMo TTS)",
-        description = "Turn the text into speech and listen before importing.",
+        label = "Read-aloud preview",
+        description = "Turn the text into speech and listen before importing. Pick the engine in Settings → Speech synthesis.",
         checked = state.ttsEnabled,
         onToggle = { viewModel.setTtsEnabled(!state.ttsEnabled) },
     )
     if (state.ttsEnabled) {
+        Spacer(Modifier.height(LqSpace.sm))
+        Text(
+            text = "Engine: ${state.speechEngine.label()}",
+            color = LqColors.muted,
+            fontSize = 12.sp,
+        )
         Spacer(Modifier.height(LqSpace.sm))
         when {
             state.ttsLoading -> Text(

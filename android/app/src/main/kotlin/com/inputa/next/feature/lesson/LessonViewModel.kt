@@ -74,7 +74,7 @@ class LessonViewModel @Inject constructor(
                             loading = true,
                             error = null,
                             bookmarked = bookmarks.isBookmarked(language, lesson.id),
-                            inPlaylist = playlist.contains(lesson.id),
+                            inPlaylist = playlist.contains(language, lesson.id),
                             notice = null,
                         )
                     }
@@ -163,7 +163,7 @@ class LessonViewModel @Inject constructor(
                     loading = false,
                     detail = detail,
                     bookmarked = bookmarks.isBookmarked(language, lesson.id),
-                    inPlaylist = playlist.contains(lesson.id),
+                    inPlaylist = playlist.contains(language, lesson.id),
                     error = result.exceptionOrNull()?.message,
                 )
             }
@@ -248,7 +248,7 @@ class LessonViewModel @Inject constructor(
 
     fun addToPlaylist() {
         val lesson = currentLessonSummary() ?: return
-        val added = playlist.add(lesson)
+        val added = playlist.add(language, lesson)
         _state.update {
             it.copy(
                 inPlaylist = true,

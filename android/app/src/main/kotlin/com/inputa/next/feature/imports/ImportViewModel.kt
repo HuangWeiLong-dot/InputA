@@ -8,8 +8,9 @@ import com.inputa.next.core.data.AiClient
 import com.inputa.next.core.data.ApiException
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LingqApi
-import com.inputa.next.core.data.MimoTtsClient
 import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.SpeechEngine
+import com.inputa.next.core.data.SpeechSynthesizer
 import com.inputa.next.core.data.local.ImportHistoryStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.media.PreviewAudioPlayer
@@ -46,7 +47,7 @@ class ImportViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
     private val ai: AiClient,
-    private val tts: MimoTtsClient,
+    private val speech: SpeechSynthesizer,
     private val settings: SettingsStore,
     private val importHistory: ImportHistoryStore,
     @ApplicationContext private val context: Context,
@@ -68,6 +69,7 @@ class ImportViewModel @Inject constructor(
         val phase: Phase = Phase.Idle,
         val aiProcessed: Boolean = false,
         val ttsEnabled: Boolean = false,
+        val speechEngine: SpeechEngine = SpeechEngine.System,
         val ttsAudioPath: String? = null,
         val ttsPlaying: Boolean = false,
         val ttsPreparing: Boolean = false,
@@ -102,6 +104,7 @@ class ImportViewModel @Inject constructor(
         State(
             level = settings.importLevel.value,
             collection = settings.importCollection.value,
+            speechEngine = settings.speechEngine.value,
         ),
     )
     val state: StateFlow<State> = _state.asStateFlow()
@@ -111,6 +114,12 @@ class ImportViewModel @Inject constructor(
     private var activeJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            settings.speechEngine.collect { engine ->
+                _state.update { it.copy(speechEngine = engine, ttsAudioPath = null) }
+                stopTtsPlayback()
+            }
+        }
         viewModelScope.launch {
             previewPlayer.state.collect { player ->
                 _state.update {
@@ -192,7 +201,11 @@ class ImportViewModel @Inject constructor(
     fun importAnother() {
         previewPlayer.stop()
         _state.update {
-            State(level = it.level, collection = settings.importCollection.value)
+            State(
+                level = it.level,
+                collection = settings.importCollection.value,
+                speechEngine = settings.speechEngine.value,
+            )
         }
     }
 
@@ -279,8 +292,8 @@ class ImportViewModel @Inject constructor(
             _state.update { it.copy(error = "Paste some text first to generate audio.") }
             return
         }
-        if (!session.hasMimoKey()) {
-            _state.update { it.copy(error = "MiMo API Key is not configured") }
+        if (!speech.isConfigured()) {
+            _state.update { it.copy(error = speech.missingConfigMessage()) }
             return
         }
 
@@ -289,7 +302,10 @@ class ImportViewModel @Inject constructor(
         _state.update { it.copy(phase = Phase.TtsGenerating, error = null) }
         activeJob = viewModelScope.launch {
             try {
-                val audio = tts.synthesize(current.effectiveText)
+                val audio = speech.synthesize(
+                    text = current.effectiveText,
+                    language = session.language(),
+                )
                 if (opId != operationId) return@launch
                 _state.update {
                     if (opId == operationId) {
@@ -323,6 +339,7 @@ class ImportViewModel @Inject constructor(
         operationId++
         activeJob?.cancel()
         activeJob = null
+        speech.cancel()
         previewPlayer.stop()
         _state.update {
             it.copy(phase = Phase.Idle, ttsPlaying = false, ttsPreparing = false, error = null)
@@ -448,7 +465,7 @@ class ImportViewModel @Inject constructor(
             if (current.effectiveText.isNotBlank()) current.effectiveText else current.url,
         )
         if (!force) {
-            val duplicate = importHistory.findDuplicate(fingerprint)
+            val duplicate = importHistory.findDuplicate(session.language(), fingerprint)
             if (duplicate != null) {
                 // 先提示再让用户决定，不静默产生第二份副本。
                 _state.update {
@@ -489,7 +506,9 @@ class ImportViewModel @Inject constructor(
             val lesson = result.getOrNull()
             val failure = result.exceptionOrNull()
             // 请求被服务端接受（含只返回空体的「已收下，稍后索引」）才记内容指纹。
-            if (failure == null) importHistory.recordContent(fingerprint, current.title.trim())
+            if (failure == null) {
+                importHistory.recordContent(session.language(), fingerprint, current.title.trim())
+            }
 
             val detail = failure?.message?.takeIf { it.isNotBlank() }
             val code = (failure as? ApiException)?.code

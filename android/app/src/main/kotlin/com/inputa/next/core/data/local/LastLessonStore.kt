@@ -7,7 +7,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import org.json.JSONObject
 
-/** 上次真正进入阅读的课程，用于首页「继续上一课程」。 */
+/**
+ * 上次真正进入阅读的课程，用于首页「继续上一课程」。
+ *
+ * **语言作用域**：prefs 以 language 为 key；切语言只换桶，其它语言的上一课保留，
+ * 切回后可继续。不跨语言迁移 lessonId。
+ */
 @Singleton
 class LastLessonStore @Inject constructor(
     @ApplicationContext context: Context,

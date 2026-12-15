@@ -173,7 +173,9 @@ class MainActivity : ComponentActivity() {
                                 currentLesson.select(lesson)
                                 screen = Screen.Reader
                             },
-                            onImportRecorded = importHistory::add,
+                            onImportRecorded = { lesson ->
+                                importHistory.add(session.language(), lesson)
+                            },
                             onSignedOut = {
                                 currentLesson.clear()
                                 currentCourse.clear()

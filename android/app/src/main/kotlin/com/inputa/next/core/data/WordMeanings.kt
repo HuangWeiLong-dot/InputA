@@ -1,6 +1,7 @@
 package com.inputa.next.core.data
 
 import com.inputa.next.core.data.local.SettingsStore
+import com.inputa.next.core.data.local.WordMeaningCacheStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,9 @@ import kotlinx.coroutines.CancellationException
  * 什么语言，就按什么语言请求，不在这里另设默认值。目标语言不是 `zh` 时
  * [WordTranslator] 会跳过有道词库只走 Bing，因为词库只返回中文释义。
  *
+ * 词典结果经 [WordMeaningCacheStore] 持久化；重复点词可同步 [peekDictionary] 立刻回填，
+ * 网络失败时回退到缓存而不是空列表。
+ *
  * 全部失败返回 null，UI 那边就不显示最后一行。
  */
 @Singleton
@@ -27,26 +31,63 @@ class WordMeanings @Inject constructor(
     private val api: LingqApi,
     private val translator: WordTranslator,
     private val settings: SettingsStore,
+    private val meaningCache: WordMeaningCacheStore,
 ) {
 
-    suspend fun dictionary(language: String, term: String): List<Meaning> = try {
-        api.meanings(language, term)
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Exception) {
-        emptyList()
+    /** 同步读本地词典缓存；无命中返回 null。不触发网络。 */
+    fun peekDictionary(language: String, term: String): WordMeaningCacheStore.DictionaryHit? =
+        meaningCache.getDictionary(language, term)
+
+    /** 同步读本地译文缓存；无命中或关掉翻译开关时返回 null。 */
+    fun peekTranslation(language: String, term: String): WordMeaningCacheStore.TranslationHit? {
+        if (!settings.autoTranslate.value) return null
+        val target = settings.effectiveTranslationLanguage()
+        meaningCache.getTranslation(language, target, term)?.let { return it }
+        // WordTranslator 持久层用 `w|source|target|input`；两边都能命中。
+        val text = translator.peekCached(term, target, language) ?: return null
+        return WordMeaningCacheStore.TranslationHit(text = text, fetchedAt = System.currentTimeMillis())
+    }
+
+    fun isDictionaryStale(hit: WordMeaningCacheStore.DictionaryHit): Boolean =
+        meaningCache.isStale(hit.fetchedAt)
+
+    fun isTranslationStale(hit: WordMeaningCacheStore.TranslationHit): Boolean =
+        meaningCache.isStale(hit.fetchedAt)
+
+    suspend fun dictionary(language: String, term: String): List<Meaning> {
+        val cached = meaningCache.getDictionary(language, term)
+        return try {
+            val result = api.meanings(language, term)
+            if (result.isNotEmpty()) {
+                meaningCache.putDictionary(language, term, result)
+                result
+            } else {
+                cached?.meanings.orEmpty()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            cached?.meanings.orEmpty()
+        }
     }
 
     /** 关掉「翻译单词」或翻译失败时返回 null。 */
     suspend fun translation(language: String, term: String): String? {
         if (!settings.autoTranslate.value) return null
         val target = settings.effectiveTranslationLanguage()
+        val cached = meaningCache.getTranslation(language, target, term)
         return try {
-            translator.translate(term, target, language)
+            val result = translator.translate(term, target, language)
+            if (result != null) {
+                meaningCache.putTranslation(language, target, term, result)
+                result
+            } else {
+                cached?.text
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            null
+            cached?.text ?: translator.peekCached(term, target, language)
         }
     }
 
