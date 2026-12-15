@@ -16,6 +16,7 @@ import com.inputa.next.MainActivity
 import com.inputa.next.R
 import com.inputa.next.core.design.AppLanguage
 import com.inputa.next.core.design.translate
+import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.local.PlaylistStore
 import com.inputa.next.core.data.local.SettingsStore
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,6 +48,9 @@ class LessonAudioService : Service() {
 
     @Inject
     lateinit var playlistStore: PlaylistStore
+
+    @Inject
+    lateinit var session: SessionStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observeJob: Job? = null
@@ -91,7 +95,7 @@ class LessonAudioService : Service() {
                             snapshot.preparing,
                             snapshot.error != null,
                             snapshot.repeatMode,
-                            snapshot.entry?.let { playlistStore.contains(it.lessonId) },
+                            snapshot.entry?.let { playlistStore.contains(session.language(), it.lessonId) },
                             snapshot.positionMs / 1000,
                         )
                     }
@@ -184,7 +188,7 @@ class LessonAudioService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val playing = state.playing || state.preparing
-        val inPlaylist = state.entry?.let { playlistStore.contains(it.lessonId) } == true
+        val inPlaylist = state.entry?.let { playlistStore.contains(session.language(), it.lessonId) } == true
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(state.entry?.title ?: language.translate("Lesson audio"))
@@ -235,7 +239,7 @@ class LessonAudioService : Service() {
     /** 通知栏“加入播放列表”：已在列表里就只提示，不动现有顺序。 */
     private fun addCurrentToPlaylist() {
         val entry = player.state.value.entry ?: return
-        val added = playlistStore.add(entry)
+        val added = playlistStore.add(session.language(), entry)
         val language = AppLanguage.fromCode(settings.appLanguage.value)
         Toast.makeText(
             this,

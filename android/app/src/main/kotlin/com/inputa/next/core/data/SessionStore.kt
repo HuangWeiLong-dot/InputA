@@ -8,6 +8,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 登录会话。token 只写入 EncryptedSharedPreferences，不落日志、不进仓库。
@@ -27,6 +30,10 @@ class SessionStore @Inject constructor(
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
+    private val _language = MutableStateFlow(normalizeLanguage(prefs.getString(KEY_LANGUAGE, null)))
+    /** 活动学习语言变化流；导入历史/播放列表等按语言分桶的 UI 订阅它。 */
+    val languageChanges: StateFlow<String> = _language.asStateFlow()
+
     fun token(): String? = prefs.getString(KEY_TOKEN, null)
 
     fun username(): String? = prefs.getString(KEY_USERNAME, null)
@@ -38,10 +45,12 @@ class SessionStore @Inject constructor(
         prefs.getString(KEY_LANGUAGE, null)?.takeIf { it.isNotBlank() }
 
     /** 当前学习语言；默认英语，可在头像菜单里改。 */
-    fun language(): String = normalizeLanguage(storedLanguage())
+    fun language(): String = _language.value
 
     fun saveLanguage(code: String) {
-        prefs.edit().putString(KEY_LANGUAGE, normalizeLanguage(code)).apply()
+        val normalized = normalizeLanguage(code)
+        prefs.edit().putString(KEY_LANGUAGE, normalized).apply()
+        _language.value = normalized
     }
 
     /**
@@ -66,6 +75,7 @@ class SessionStore @Inject constructor(
     fun clear() {
         prefs.edit().clear().apply()
         avatarDir().deleteRecursively()
+        _language.value = normalizeLanguage(null)
     }
 
     // -----------------------------------------------------------------------

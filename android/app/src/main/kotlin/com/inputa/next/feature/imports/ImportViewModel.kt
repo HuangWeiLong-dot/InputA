@@ -448,7 +448,7 @@ class ImportViewModel @Inject constructor(
             if (current.effectiveText.isNotBlank()) current.effectiveText else current.url,
         )
         if (!force) {
-            val duplicate = importHistory.findDuplicate(fingerprint)
+            val duplicate = importHistory.findDuplicate(session.language(), fingerprint)
             if (duplicate != null) {
                 // 先提示再让用户决定，不静默产生第二份副本。
                 _state.update {
@@ -489,7 +489,9 @@ class ImportViewModel @Inject constructor(
             val lesson = result.getOrNull()
             val failure = result.exceptionOrNull()
             // 请求被服务端接受（含只返回空体的「已收下，稍后索引」）才记内容指纹。
-            if (failure == null) importHistory.recordContent(fingerprint, current.title.trim())
+            if (failure == null) {
+                importHistory.recordContent(session.language(), fingerprint, current.title.trim())
+            }
 
             val detail = failure?.message?.takeIf { it.isNotBlank() }
             val code = (failure as? ApiException)?.code

@@ -18,6 +18,7 @@ import com.inputa.next.core.data.local.AiWordCacheStore
 import com.inputa.next.core.data.local.LocalLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
+import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.toPlaylistEntry
 import com.inputa.next.core.media.LessonPlayer
 import com.inputa.next.core.media.RepeatMode
@@ -215,7 +216,9 @@ class ReaderViewModel @Inject constructor(
     /** 本机自定义课程：不走网络，直接复用本地切句 + 词典分词管线（id 为负数段）。 */
     private suspend fun loadLocalLesson(lesson: LessonSummary) {
         val local = localLessons.get(lesson.id)
-        if (local == null) {
+        if (local == null || normalizeLanguage(local.language) != language) {
+            // 切语言后不得用其它语言的本机课正文冒充当前语言阅读。
+            if (local != null) current.clear()
             _state.update {
                 if (it.lesson?.id == lesson.id) it.copy(loading = false, error = "Lesson not found.") else it
             }

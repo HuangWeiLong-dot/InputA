@@ -3,6 +3,8 @@ package com.inputa.next.feature.home
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.inputa.next.core.data.CurrentCourse
+import com.inputa.next.core.data.CurrentLesson
 import com.inputa.next.core.data.LearningLanguage
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonTextCache
@@ -15,6 +17,7 @@ import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.sortedForDisplay
+import com.inputa.next.core.media.LessonPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +45,9 @@ class HomeViewModel @Inject constructor(
     private val settings: SettingsStore,
     private val lastLessonStore: LastLessonStore,
     private val bookmarks: BookmarkStore,
+    private val currentLesson: CurrentLesson,
+    private val currentCourse: CurrentCourse,
+    private val player: LessonPlayer,
 ) : ViewModel() {
 
     data class State(
@@ -241,9 +247,18 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** 左上角头像菜单里切换语言；本地记住选择，首页和资料库随之刷新。 */
+    /**
+     * 左上角头像菜单里切换语言；本地记住选择，首页和资料库随之刷新。
+     * 清空当前课/合集并停播，避免用上一门语言的 lessonId 请求新语言命名空间。
+     */
     fun selectLanguage(code: String) {
-        session.saveLanguage(normalizeLanguage(code))
+        val next = normalizeLanguage(code)
+        if (next != session.language()) {
+            session.saveLanguage(next)
+            currentLesson.clear()
+            currentCourse.clear()
+            player.stop()
+        }
         load(refresh = true)
     }
 
