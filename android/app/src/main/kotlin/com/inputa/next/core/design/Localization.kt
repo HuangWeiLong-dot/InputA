@@ -534,6 +534,7 @@ private val ZH: Map<String, String> = mapOf(
     "No lessons yet" to "还没有课程",
     "New lesson" to "新建课程",
     "Custom lessons" to "自定义课程",
+    "Bookmarks" to "收藏",
     "No custom lessons yet" to "还没有自定义课程",
     "Create a lesson from your own text and it will show up here." to
         "用自己的文字新建课程，就会出现在这里。",

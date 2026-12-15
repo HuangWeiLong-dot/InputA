@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
+import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -63,10 +65,10 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
- * 课程页（底栏 Lessons）：本机自定义课程 + 导入历史 + 音频播放队列。
+ * 课程页（底栏 Lessons）：书签 + 播放队列 + 本机自定义 + 导入历史。
  *
- * #61 只做界面：三个区块各自有 Miuix 区块标题、空状态和分组好的行内操作，
- * 数据来源、排序、导航回调与 ViewModel 全部沿用原实现。
+ * #75：独立 Saved 页并入此处；分组顺序为 Bookmarks → Playlist → Custom → Imported。
+ * 独立 Saved 屏已移除，首页「View All」改为跳到本页。
  */
 @Composable
 fun PlaylistScreen(
@@ -79,6 +81,7 @@ fun PlaylistScreen(
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarkedLessons.collectAsStateWithLifecycle()
     val custom by viewModel.customLessons.collectAsStateWithLifecycle()
     val imported by viewModel.importedLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
@@ -86,6 +89,9 @@ fun PlaylistScreen(
     val importedSorted = remember(imported) { imported.sortedByDescending { it.importedAt } }
     val nowPlaying = player.entry
     val clearQueue: (() -> Unit)? = if (items.isNotEmpty()) viewModel::clear else null
+
+    // 切回 Lessons 或从课程预览返回时重拉书签（BookmarkStore 无 Flow）。
+    LaunchedEffect(Unit) { viewModel.refreshBookmarks() }
 
     Column(
         modifier = modifier
@@ -108,8 +114,10 @@ fun PlaylistScreen(
                 )
                 Text(
                     text = when {
-                        customSorted.isEmpty() && items.isEmpty() -> "No lessons yet"
-                        else -> "${customSorted.size} custom · ${items.size} queued"
+                        bookmarks.isEmpty() && customSorted.isEmpty() && items.isEmpty() ->
+                            "No lessons yet"
+                        else ->
+                            "${bookmarks.size} saved · ${items.size} queued · ${customSorted.size} custom"
                     },
                     color = LqColors.muted,
                     fontSize = 12.sp,
@@ -125,56 +133,29 @@ fun PlaylistScreen(
                 bottom = 120.dp,
             ),
         ) {
-            // 1. 本机自定义课程
-            item(key = "custom-header") {
-                SectionHeader(
-                    title = "Custom lessons",
-                    count = customSorted.size,
-                    actionLabel = "New lesson",
-                    onAction = onCreateCustom,
-                )
+            // 1. 书签（原 Saved 页）
+            item(key = "bookmarks-header") {
+                SectionHeader(title = "Bookmarks", count = bookmarks.size)
             }
-            if (customSorted.isEmpty()) {
-                item(key = "custom-empty") {
+            if (bookmarks.isEmpty()) {
+                item(key = "bookmarks-empty") {
                     LqEmptyState(
-                        title = "No custom lessons yet",
-                        message = "Create a lesson from your own text and it will show up here.",
-                        icon = LqIcons.BookOpen,
+                        title = "No saved lessons",
+                        message = "Open a lesson and tap Bookmark to keep it here.",
+                        icon = LqIcons.Bookmark,
                     )
                 }
             }
-            items(customSorted, key = { "custom-${it.id}" }) { lesson ->
-                CustomLessonRow(
+            items(bookmarks, key = { "bookmark-${it.id}" }) { lesson ->
+                BookmarkLessonRow(
                     lesson = lesson,
-                    onOpen = { onOpenCustom(lesson.toLessonSummary()) },
-                    onEdit = { onEditCustom(lesson.id) },
+                    onOpen = { onOpenLesson(lesson) },
+                    onRemove = { viewModel.removeBookmark(lesson) },
                 )
                 Spacer(Modifier.height(LqSpace.sm))
             }
 
-            // 2. 导入历史（服务端课程，点行走课程预览）
-            item(key = "imported-header") {
-                SectionHeader(title = "Imported", count = importedSorted.size)
-            }
-            if (importedSorted.isEmpty()) {
-                item(key = "imported-empty") {
-                    InlineHint(
-                        icon = LqIcons.Globe,
-                        text = "Lessons you import from a link or a file show up here.",
-                    )
-                    Spacer(Modifier.height(LqSpace.sm))
-                }
-            }
-            items(importedSorted, key = { "imported-${it.lessonId}" }) { entry ->
-                ImportedLessonRow(
-                    entry = entry,
-                    onOpen = { onOpenLesson(entry.toLessonSummary()) },
-                    onRemove = { viewModel.removeImported(entry.lessonId) },
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-            }
-
-            // 3. 播放队列
+            // 2. 播放队列
             item(key = "queue-header") {
                 SectionHeader(
                     title = "Playlist",
@@ -222,6 +203,55 @@ fun PlaylistScreen(
                         onAction = onExplore,
                     )
                 }
+            }
+
+            // 3. 本机自定义课程
+            item(key = "custom-header") {
+                SectionHeader(
+                    title = "Custom lessons",
+                    count = customSorted.size,
+                    actionLabel = "New lesson",
+                    onAction = onCreateCustom,
+                )
+            }
+            if (customSorted.isEmpty()) {
+                item(key = "custom-empty") {
+                    LqEmptyState(
+                        title = "No custom lessons yet",
+                        message = "Create a lesson from your own text and it will show up here.",
+                        icon = LqIcons.BookOpen,
+                    )
+                }
+            }
+            items(customSorted, key = { "custom-${it.id}" }) { lesson ->
+                CustomLessonRow(
+                    lesson = lesson,
+                    onOpen = { onOpenCustom(lesson.toLessonSummary()) },
+                    onEdit = { onEditCustom(lesson.id) },
+                )
+                Spacer(Modifier.height(LqSpace.sm))
+            }
+
+            // 4. 导入历史（服务端课程，点行走课程预览）
+            item(key = "imported-header") {
+                SectionHeader(title = "Imported", count = importedSorted.size)
+            }
+            if (importedSorted.isEmpty()) {
+                item(key = "imported-empty") {
+                    InlineHint(
+                        icon = LqIcons.Globe,
+                        text = "Lessons you import from a link or a file show up here.",
+                    )
+                    Spacer(Modifier.height(LqSpace.sm))
+                }
+            }
+            items(importedSorted, key = { "imported-${it.lessonId}" }) { entry ->
+                ImportedLessonRow(
+                    entry = entry,
+                    onOpen = { onOpenLesson(entry.toLessonSummary()) },
+                    onRemove = { viewModel.removeImported(entry.lessonId) },
+                )
+                Spacer(Modifier.height(LqSpace.sm))
             }
         }
     }
@@ -456,6 +486,77 @@ private fun NowPlayingCard(
                     iconSize = 12.dp,
                     tint = LqColors.faint,
                     background = Color.Transparent,
+                )
+            }
+        }
+    }
+}
+
+/** 书签行：点行打开课程预览，右侧书签图标取消收藏。 */
+@Composable
+private fun BookmarkLessonRow(
+    lesson: LessonSummary,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = LqRadius.control,
+        colors = CardDefaults.defaultColors(color = LqColors.surface, contentColor = LqColors.text),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onOpen,
+        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(LqRadius.chip)),
+            ) {
+                RemoteImage(lesson.imageUrl, lesson.title, lesson.level, Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(LqSpace.md))
+            Column(modifier = Modifier.weight(1f)) {
+                RawText(
+                    text = lesson.title,
+                    color = LqColors.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!lesson.collectionTitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(LqSpace.xs))
+                    RawText(
+                        text = lesson.collectionTitle,
+                        color = LqColors.faint,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(LqSpace.xs))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LqLevelBadge(lesson.level, compact = true)
+                    if (lesson.durationSec != null) {
+                        Spacer(Modifier.width(LqSpace.sm))
+                        DurationLabel(lesson.durationSec)
+                    }
+                }
+            }
+            Spacer(Modifier.width(LqSpace.sm))
+            IconButton(
+                onClick = onRemove,
+                backgroundColor = Color.Transparent,
+                cornerRadius = 17.dp,
+                minWidth = 34.dp,
+                minHeight = 34.dp,
+            ) {
+                Icon(
+                    LqIcons.Bookmarked,
+                    contentDescription = localized("Remove bookmark"),
+                    tint = LqColors.blue,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
