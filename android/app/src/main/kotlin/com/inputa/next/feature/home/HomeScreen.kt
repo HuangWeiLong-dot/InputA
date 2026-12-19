@@ -991,20 +991,26 @@ private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(LqSpace.sm))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LqLevelBadge(level = lesson.level, compact = true)
-            lesson.newWordsCount?.let {
-                Spacer(Modifier.width(LqSpace.sm))
-                LqDot(LqColors.blue, 5.dp)
-                Spacer(Modifier.width(3.dp))
-                Text("$it new", color = LqColors.muted, fontSize = 11.sp)
-            }
-            if (lesson.durationSec != null) {
-                Spacer(Modifier.width(LqSpace.sm))
-                Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(11.dp))
-                Spacer(Modifier.width(3.dp))
-                DurationLabel(lesson.durationSec, Modifier)
+        val newWordsCount = lesson.newWordsCount
+        val durationSec = lesson.durationSec
+        if (lesson.level != null || newWordsCount != null || durationSec != null) {
+            Spacer(Modifier.height(LqSpace.sm))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LqLevelBadge(level = lesson.level, compact = true)
+                if (newWordsCount != null) {
+                    if (lesson.level != null) Spacer(Modifier.width(LqSpace.sm))
+                    LqDot(LqColors.blue, 5.dp)
+                    Spacer(Modifier.width(3.dp))
+                    Text("$newWordsCount new", color = LqColors.muted, fontSize = 11.sp)
+                }
+                if (durationSec != null) {
+                    if (lesson.level != null || newWordsCount != null) {
+                        Spacer(Modifier.width(LqSpace.sm))
+                    }
+                    Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(3.dp))
+                    DurationLabel(durationSec, Modifier)
+                }
             }
         }
     }
