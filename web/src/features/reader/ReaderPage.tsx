@@ -288,7 +288,16 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
       </header>
       <div className="reader-toolbar">
         <div className="audio-controls">
-          <button className="icon-button" onClick={() => audio.toggle(lesson?.audioUrl ?? null)} aria-label={audio.playing ? t('pause') : t('play')}>
+          <button
+            className="icon-button"
+            onClick={() => audio.toggle(
+              lesson?.audioUrl ?? null,
+              lesson
+                ? { title: lesson.title, artist: lesson.collectionTitle ?? undefined, artwork: lesson.imageUrl }
+                : undefined,
+            )}
+            aria-label={audio.playing ? t('pause') : t('play')}
+          >
             {audio.playing ? <Pause size={17} /> : <Play size={17} />}
           </button>
           <span>{formatTime(audio.position)}</span>
