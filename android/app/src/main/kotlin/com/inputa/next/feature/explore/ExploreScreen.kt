@@ -1,5 +1,6 @@
 package com.inputa.next.feature.explore
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,6 +68,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -516,12 +518,21 @@ private fun ExploreSearchField(
     val focusManager = LocalFocusManager.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val keyboardController = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(LqRadius.control)
     val borderColor by animateColorAsState(
         targetValue = if (focused) LqColors.blue.copy(alpha = 0.5f) else Color.Transparent,
         animationSpec = tween(150),
         label = "searchFocusBorder",
     )
+
+    // 搜索框聚焦时拦截系统返回：只清焦点/收键盘，不导航、不清查询文本与结果。
+    // Android 16/MIUI 上 IME 收起后同一个返回键还可能再落到 Activity，导致整个 app 退到后台；
+    // 这里吃掉那次重复返回。非聚焦时 handler 关闭，Explore 其他返回行为不受影响。
+    BackHandler(enabled = focused) {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     BasicTextField(
         value = value,
