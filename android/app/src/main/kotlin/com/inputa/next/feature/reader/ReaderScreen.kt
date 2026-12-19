@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -233,8 +234,6 @@ fun ReaderScreen(
         safeRight = readerSafeDrawing.getRight(readerDensity, readerLayoutDirection),
         safeBottom = readerSafeDrawing.getBottom(readerDensity),
         orientation = readerConfiguration.orientation,
-        screenWidthDp = readerConfiguration.screenWidthDp,
-        screenHeightDp = readerConfiguration.screenHeightDp,
         screenLayout = readerConfiguration.screenLayout,
         smallestScreenWidthDp = readerConfiguration.smallestScreenWidthDp,
         densityDpi = readerConfiguration.densityDpi,
@@ -2042,8 +2041,6 @@ private data class ReaderViewport(
     val safeRight: Int,
     val safeBottom: Int,
     val orientation: Int,
-    val screenWidthDp: Int,
-    val screenHeightDp: Int,
     val screenLayout: Int,
     val smallestScreenWidthDp: Int,
     val densityDpi: Int,
@@ -2097,7 +2094,7 @@ private fun WordPopup(
     )
     // 自然内容高度在 verticalScroll 内侧测量：滚动容器会按无限高量子内容，结果不受卡片最终
     // maxHeight 或当前选边影响。异步释义加载变长后，仍能据真实高度重新判断上方还是下方。
-    var naturalContentHeightPx by remember { mutableStateOf(0) }
+    var naturalContentHeightPx by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val containerWidthPx = constraints.maxWidth.toFloat()
@@ -2170,21 +2167,16 @@ private fun WordPopup(
         val cardWidthDp = with(density) { cardWidthPx.toDp() }
         val maxHeightDp = with(density) { maxHeightPx.toDp() }
 
-        // 浮层是模态的：透明层只负责外点关闭，并检查点是否落在卡片外（卡片空白处不关闭）。
-        // 按钮和正文内部滚动会先消费手势，所以不会误触这里的外点回调。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(cardLeftPx, cardTopPx, cardWidthPx, cardHeightPx) {
-                    detectTapGestures { tap ->
-                        val insideCard = tap.x >= cardLeftPx &&
-                            tap.x <= cardLeftPx + cardWidthPx &&
-                            tap.y >= cardTopPx &&
-                            tap.y <= cardTopPx + cardHeightPx
-                        if (!insideCard) currentOnDismiss()
-                    }
-                },
-        ) {
+        // 浮层是模态的：父级 Box 不挂手势；透明 dismiss 层和卡片是同级兄弟，前者在下、后者在上。
+        // 命中测试只会落到最上层可交互子树：卡片内由滚动/按钮处理，外点才会命中底层 dismiss 层。
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures { currentOnDismiss() }
+                    },
+            )
             Column(
                 modifier = Modifier
                     .offset { IntOffset(cardLeftPx.roundToInt(), cardTopPx.roundToInt()) }
