@@ -1,6 +1,7 @@
 package com.inputa.next.feature.explore
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,8 +70,6 @@ import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.translate
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -78,8 +79,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
-import top.yukonga.miuix.kmp.basic.TabRow
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
 
 /** 资料库：搜索 + 等级/来源筛选 + 书架卡片；有关键词或来源筛选时切换成结果网格。 */
 @Composable
@@ -150,23 +149,37 @@ fun ExploreScreen(
             )
             Spacer(Modifier.height(LqSpace.md))
 
-            // 等级筛选：分段控件把 6 个等级一次摊开，比下拉菜单少一次点击。
+            // 等级筛选：自定义轻量分段控件把 All + 1–6 一次摊开，深色底上不铺整排灰色托盘。
             LevelFilterRow(level = state.level, onLevel = viewModel::setLevel)
 
             Spacer(Modifier.height(LqSpace.md))
 
-            // 来源筛选 + 排序：一排胶囊，右侧固定排序开关，不跟着横向滚动跑掉。
+            // 来源筛选独占一整行：横向滚动只在自身区域内进行，不再被右侧排序控件挤压或遮挡。
             SourceFilterRow(
                 providers = state.providers,
                 providerId = state.providerId,
-                lessonSort = lessonSort,
-                sortable = state.lessons.sortWouldChange() ||
-                    state.shelves.any { it.lessons.sortWouldChange() },
                 onProvider = viewModel::setProvider,
-                onToggleSort = viewModel::toggleLessonSort,
             )
 
-            Spacer(Modifier.height(LqSpace.sm))
+            Spacer(Modifier.height(LqSpace.xxs))
+
+            // 排序移到来源行下方的独立一行并靠右：布局上与滚动胶囊隔离，方向与禁用态都清楚。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LqSpace.xl),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SortToggle(
+                    ascending = lessonSort == LessonSort.Ascending,
+                    sortable = state.lessons.sortWouldChange() ||
+                        state.shelves.any { it.lessons.sortWouldChange() },
+                    onClick = viewModel::toggleLessonSort,
+                )
+            }
+
+            Spacer(Modifier.height(LqSpace.xs))
             HorizontalDivider(color = LqColors.border, thickness = 0.75.dp)
 
             PullToRefresh(
@@ -234,69 +247,83 @@ fun ExploreScreen(
     }
 }
 
-/** 等级分段控件：All + 1–6，选中的等级高亮。 */
+/**
+ * 等级分段控件：All + 1–6 一次摊开。
+ *
+ * 不用整块托盘底色，每一项都是等宽、36dp 高的独立药丸：选中项用高对比浅色实心，
+ * 与来源胶囊的选中语言一致；未选中项只留细描边和低调文字。等宽 + weight 让窄屏
+ * （约 320dp）下 7 项也能一行排开，不换行、不挤压文字。
+ */
 @Composable
 private fun LevelFilterRow(level: Int?, onLevel: (Int?) -> Unit) {
-    val tabs = remember { listOf("All") + (1..6).map(Int::toString) }
-    TabRow(
-        tabs = tabs,
-        selectedTabIndex = level?.coerceIn(1, 6) ?: 0,
-        onTabSelected = { index -> onLevel(if (index == 0) null else index) },
-        modifier = Modifier.padding(horizontal = LqSpace.xl),
-        colors = TabRowDefaults.tabRowColors(
-            backgroundColor = LqColors.surface,
-            contentColor = LqColors.muted,
-            selectedBackgroundColor = LqColors.surfaceHigh,
-            selectedContentColor = LqColors.textStrong,
-        ),
-        minWidth = 0.dp,
-        maxWidth = 88.dp,
-        height = 38.dp,
-        cornerRadius = LqRadius.pill,
-        itemSpacing = LqSpace.xs,
-    )
+    val options = remember { listOf<Int?>(null, 1, 2, 3, 4, 5, 6) }
+    val selectedLevel = level?.coerceIn(1, 6)
+    val shape = RoundedCornerShape(LqRadius.pill)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LqSpace.xl),
+        horizontalArrangement = Arrangement.spacedBy(LqSpace.xs),
+    ) {
+        options.forEach { option ->
+            val selected = option == selectedLevel
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(shape)
+                    .background(if (selected) LqColors.textStrong else Color.Transparent)
+                    .border(
+                        width = 1.dp,
+                        color = if (selected) Color.Transparent else LqColors.border,
+                        shape = shape,
+                    )
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { onLevel(option) },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = option?.toString() ?: "All",
+                    color = if (selected) LqColors.bg else LqColors.muted,
+                    fontSize = LqType.caption,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
 }
 
-/** 来源胶囊横向列表；右侧固定显示当前排序方向。 */
+/** 来源胶囊横向列表：独占一整行，可以滚到末尾，不再给右侧排序控件让位。 */
 @Composable
 private fun SourceFilterRow(
     providers: List<ExploreProvider>,
     providerId: String?,
-    lessonSort: LessonSort,
-    sortable: Boolean,
     onProvider: (String?) -> Unit,
-    onToggleSort: () -> Unit,
 ) {
-    Row(
+    LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        contentPadding = PaddingValues(horizontal = LqSpace.xl),
     ) {
-        LazyRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-            contentPadding = PaddingValues(start = LqSpace.xl, end = LqSpace.sm),
-        ) {
-            item(key = "all") {
-                LqChip(
-                    label = "All resources",
-                    selected = providerId == null,
-                    onClick = { onProvider(null) },
-                )
-            }
-            items(providers, key = { it.id }) { provider ->
-                LqChip(
-                    label = provider.title,
-                    selected = providerId == provider.id,
-                    onClick = { onProvider(provider.id) },
-                )
-            }
+        item(key = "all") {
+            LqChip(
+                label = "All resources",
+                selected = providerId == null,
+                onClick = { onProvider(null) },
+            )
         }
-        SortToggle(
-            ascending = lessonSort == LessonSort.Ascending,
-            sortable = sortable,
-            onClick = onToggleSort,
-            modifier = Modifier.padding(end = LqSpace.xl),
-        )
+        items(providers, key = { it.id }) { provider ->
+            LqChip(
+                label = provider.title,
+                selected = providerId == provider.id,
+                onClick = { onProvider(provider.id) },
+            )
+        }
     }
 }
 
@@ -305,6 +332,8 @@ private fun SourceFilterRow(
  *
  * 排序只对带编号的课程生效，所以当前结果里没有两门以上带序号的课程时置灰，
  * 让「按了没反应」变成「这里本来就没有可排序的内容」。
+ *
+ * 外观是低存在感的幽灵按钮：可用时是细描边药丸 + 品牌蓝箭头，禁用时去掉描边并整体降到 faint。
  */
 @Composable
 private fun SortToggle(
@@ -314,20 +343,23 @@ private fun SortToggle(
     modifier: Modifier = Modifier,
 ) {
     val label = if (ascending) "1→9" else "9→1"
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(36.dp),
-        enabled = sortable,
-        cornerRadius = LqRadius.pill,
-        minWidth = 0.dp,
-        minHeight = 36.dp,
-        colors = ButtonDefaults.buttonColors(
-            color = if (sortable) LqColors.surface else LqColors.surface.copy(alpha = 0.5f),
-            disabledColor = LqColors.surface.copy(alpha = 0.5f),
-            contentColor = LqColors.text,
-            disabledContentColor = LqColors.faint,
-        ),
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = 0.dp),
+    val shape = RoundedCornerShape(LqRadius.pill)
+    Row(
+        modifier = modifier
+            .height(34.dp)
+            .clip(shape)
+            .border(
+                width = 1.dp,
+                color = if (sortable) LqColors.border else Color.Transparent,
+                shape = shape,
+            )
+            .clickable(
+                enabled = sortable,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = LqSpace.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             MiuixIcons.Basic.ArrowUpDown,
@@ -535,25 +567,29 @@ private fun ExploreLessonCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(LqSpace.xs))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LqLevelBadge(level = lesson.level, compact = true)
-            lesson.newWordsCount?.let {
-                Spacer(Modifier.width(LqSpace.xs))
-                LqDot(LqColors.blue, 5.dp)
-                Spacer(Modifier.width(3.dp))
-                Text("$it new", color = LqColors.muted, fontSize = LqType.micro, maxLines = 1)
-            }
-            if (lesson.durationSec != null) {
-                Spacer(Modifier.width(LqSpace.xs))
-                Icon(
-                    LqIcons.Clock,
-                    contentDescription = null,
-                    tint = LqColors.faint,
-                    modifier = Modifier.size(10.dp),
-                )
-                Spacer(Modifier.width(2.dp))
-                DurationLabel(lesson.durationSec, Modifier)
+        // 等级只在封面右上角保留唯一一枚徽章，底部元信息只展示 new 数量与时长；
+        // 两者都缺失时整行（连同上方间距）不渲染，避免留下空行或多余间距。
+        val newWordsCount = lesson.newWordsCount
+        val durationSec = lesson.durationSec
+        if (newWordsCount != null || durationSec != null) {
+            Spacer(Modifier.height(LqSpace.xs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (newWordsCount != null) {
+                    LqDot(LqColors.blue, 5.dp)
+                    Spacer(Modifier.width(3.dp))
+                    Text("$newWordsCount new", color = LqColors.muted, fontSize = LqType.micro, maxLines = 1)
+                }
+                if (durationSec != null) {
+                    if (newWordsCount != null) Spacer(Modifier.width(LqSpace.xs))
+                    Icon(
+                        LqIcons.Clock,
+                        contentDescription = null,
+                        tint = LqColors.faint,
+                        modifier = Modifier.size(10.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    DurationLabel(durationSec, Modifier)
+                }
             }
         }
     }
