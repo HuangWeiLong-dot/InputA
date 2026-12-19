@@ -94,9 +94,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -111,6 +113,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -207,7 +210,37 @@ fun ReaderScreen(
     // 词锚点来自正文 Text 的 positionInRoot()；记录根 Box 的坐标原点，浮层测量与定位时再换算。
     var readerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var readerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+    var readerSize by remember { mutableStateOf(IntSize.Zero) }
     var anchoredWord by remember { mutableStateOf<AnchoredWord?>(null) }
+    val readerConfiguration = LocalConfiguration.current
+    val readerWindowSize = LocalWindowInfo.current.containerSize
+    val readerDensity = LocalDensity.current
+    val readerLayoutDirection = LocalLayoutDirection.current
+    val readerSafeDrawing = WindowInsets.safeDrawing
+    // 旧锚点是按当时的视口量出来的根坐标。Manifest 由 Activity 自行处理旋转/分屏，
+    // 所以尺寸、根位置、安全区或配置变化后必须让这个快照失效，不能继续套用旧 Rect。
+    val readerViewport = ReaderViewport(
+        rootWidth = readerSize.width,
+        rootHeight = readerSize.height,
+        windowWidth = readerWindowSize.width,
+        windowHeight = readerWindowSize.height,
+        rootX = readerOriginInRoot.x,
+        rootY = readerOriginInRoot.y,
+        windowX = readerOriginInWindow.x,
+        windowY = readerOriginInWindow.y,
+        safeLeft = readerSafeDrawing.getLeft(readerDensity, readerLayoutDirection),
+        safeTop = readerSafeDrawing.getTop(readerDensity),
+        safeRight = readerSafeDrawing.getRight(readerDensity, readerLayoutDirection),
+        safeBottom = readerSafeDrawing.getBottom(readerDensity),
+        orientation = readerConfiguration.orientation,
+        screenWidthDp = readerConfiguration.screenWidthDp,
+        screenHeightDp = readerConfiguration.screenHeightDp,
+        screenLayout = readerConfiguration.screenLayout,
+        smallestScreenWidthDp = readerConfiguration.smallestScreenWidthDp,
+        densityDpi = readerConfiguration.densityDpi,
+        fontScale = readerConfiguration.fontScale,
+        uiMode = readerConfiguration.uiMode,
+    )
 
     LaunchedEffect(state.notice) {
         val message = state.notice
@@ -232,6 +265,17 @@ fun ReaderScreen(
             snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
                 if (scrolling) viewModel.dismissSelection()
             }
+        }
+    }
+
+    // 只有已经点开且锚点仍属于当前 selection 的浮层才受视口变化影响；初次组合 anchoredWord 为 null，
+    // 无关状态重排时 readerViewport 结构相等，都不会误关。
+    LaunchedEffect(readerViewport, state.selection) {
+        val selection = state.selection ?: return@LaunchedEffect
+        val anchored = anchoredWord ?: return@LaunchedEffect
+        if (anchored.selection == selection && anchored.viewport != readerViewport) {
+            anchoredWord = null
+            viewModel.dismissSelection()
         }
     }
 
@@ -285,6 +329,7 @@ fun ReaderScreen(
             .onGloballyPositioned {
                 readerOriginInRoot = it.positionInRoot()
                 readerOriginInWindow = it.positionInWindow()
+                readerSize = it.size
             },
     ) {
         // 阅读正文先录进 layer，底栏用它做实时模糊，文字会透出来。
@@ -361,6 +406,7 @@ fun ReaderScreen(
                             anchoredWord = AnchoredWord(
                                 selection = WordSelection(sentenceIndex, tokenIndex),
                                 anchor = anchor,
+                                viewport = readerViewport,
                             )
                             if (autoTts && token != null) viewModel.pronounce(token.text)
                             viewModel.select(sentenceIndex, tokenIndex)
@@ -454,8 +500,11 @@ fun ReaderScreen(
         state.selection?.let { selection ->
             val sentence = state.sentences.getOrNull(selection.sentenceIndex)
             val token = sentence?.tokens?.getOrNull(selection.tokenIndex)
-            // 只有和当前 selection 对得上的点击锚点才绘制；旧词留下的 Rect 不会套在新词上。
-            val anchor = anchoredWord?.takeIf { it.selection == selection }?.anchor
+            // 只有和当前 selection、当前视口都对得上的点击锚点才绘制；
+            // 旧词留下的 Rect 或旋转/分屏前的旧坐标，都不会套在新词上。
+            val anchor = anchoredWord?.takeIf {
+                it.selection == selection && it.viewport == readerViewport
+            }?.anchor
             if (sentence != null && token != null && anchor != null) {
                 // 切换单词时重置测量高度与滚动位置，新词从卡片顶部开始看。
                 key(selection.sentenceIndex, selection.tokenIndex) {
@@ -1310,17 +1359,18 @@ private fun SentenceText(
                     val index = rendered.tokenRanges.indexOfFirst { charOffset in it }
                     if (index >= 0) {
                         val range = rendered.tokenRanges[index]
-                        val anchor = if (range.isEmpty()) {
+                        val spans = if (range.isEmpty()) emptyList() else lineSpansOf(result, range)
+                        val anchor = if (spans.isEmpty()) {
+                            // 空区间/退化词没有可测字形：保留文本原点的零尺寸锚点，浮层按 top/bottom 回退。
                             Rect(origin.x, origin.y, origin.x, origin.y)
                         } else {
-                            val first = result.getBoundingBox(range.first)
-                            val last = result.getBoundingBox(range.last)
-                            val line = result.getLineForOffset(range.first)
+                            // 用整个 token 的逐行排版范围取外包框：上下覆盖首行到末行，左右取各行极值。
+                            // 这样跨行 CJK/长词无论点在哪一行，浮层 gap 都基于整个词边界，不会压住另一行。
                             Rect(
-                                left = origin.x + minOf(first.left, last.left),
-                                top = origin.y + result.getLineTop(line),
-                                right = origin.x + maxOf(first.right, last.right),
-                                bottom = origin.y + result.getLineBottom(line),
+                                left = origin.x + spans.minOf { it.left },
+                                top = origin.y + result.getLineTop(spans.first().line),
+                                right = origin.x + spans.maxOf { it.right },
+                                bottom = origin.y + result.getLineBottom(spans.last().line),
                             )
                         }
                         onToken(index, anchor)
@@ -1977,10 +2027,35 @@ private fun StepButton(label: String, onClick: () -> Unit) {
     }
 }
 
-/** 一次点词同时记下词身份与命中的 Rect；两者必须成对更新，旧锚点才不会套到新词上。 */
+/** 点词时视口与安全区的快照；配置改变由 Activity 接管时，用它识别已经失效的根坐标锚点。 */
+private data class ReaderViewport(
+    val rootWidth: Int,
+    val rootHeight: Int,
+    val windowWidth: Int,
+    val windowHeight: Int,
+    val rootX: Float,
+    val rootY: Float,
+    val windowX: Float,
+    val windowY: Float,
+    val safeLeft: Int,
+    val safeTop: Int,
+    val safeRight: Int,
+    val safeBottom: Int,
+    val orientation: Int,
+    val screenWidthDp: Int,
+    val screenHeightDp: Int,
+    val screenLayout: Int,
+    val smallestScreenWidthDp: Int,
+    val densityDpi: Int,
+    val fontScale: Float,
+    val uiMode: Int,
+)
+
+/** 一次点词同时记下词身份、命中的 Rect 与视口快照；三者必须成对更新，旧锚点才不会套到新词上。 */
 private data class AnchoredWord(
     val selection: WordSelection,
     val anchor: Rect,
+    val viewport: ReaderViewport,
 )
 
 @Composable
@@ -2008,7 +2083,10 @@ private fun WordPopup(
     val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     val density = LocalDensity.current
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
+    val layoutDirection = LocalLayoutDirection.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowWidthPx = windowSize.width.toFloat()
+    val windowHeightPx = windowSize.height.toFloat()
     val shape = RoundedCornerShape(LqRadius.card)
     // onToken 给的是 positionInRoot() 坐标；先换到阅读器根 Box 的本地坐标，再与窗口安全区比较。
     val localAnchor = Rect(
@@ -2017,8 +2095,9 @@ private fun WordPopup(
         right = anchor.right - readerOriginInRoot.x,
         bottom = anchor.bottom - readerOriginInRoot.y,
     )
-    // 先按较大一侧约束量一次内容；得到真实高度后，下一次布局就能选对上方或下方。
-    var contentHeightPx by remember { mutableStateOf(0) }
+    // 自然内容高度在 verticalScroll 内侧测量：滚动容器会按无限高量子内容，结果不受卡片最终
+    // maxHeight 或当前选边影响。异步释义加载变长后，仍能据真实高度重新判断上方还是下方。
+    var naturalContentHeightPx by remember { mutableStateOf(0) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val containerWidthPx = constraints.maxWidth.toFloat()
@@ -2027,49 +2106,62 @@ private fun WordPopup(
         val verticalMarginPx = with(density) { 10.dp.toPx() }
         val gapPx = with(density) { 10.dp.toPx() }
         val maxCardHeightPx = with(density) { 460.dp.toPx() }
-        // safeDrawing 基于窗口坐标，根 Box 若不在窗口原点也要先平移。
+        // safeDrawing 四边都基于窗口坐标，根 Box 若不在窗口原点也要先平移，再夹进本地容器。
+        val safeLeftInWindowPx = WindowInsets.safeDrawing.getLeft(density, layoutDirection).toFloat()
+        val safeRightInWindowPx = WindowInsets.safeDrawing.getRight(density, layoutDirection).toFloat()
         val safeTopInWindowPx = WindowInsets.safeDrawing.getTop(density).toFloat()
         val safeBottomInWindowPx = maxOf(
             WindowInsets.safeDrawing.getBottom(density).toFloat(),
             // 与现有底部面板一致：手势导航可能上报 0 内边距，仍保留 30dp 底部安全留白。
             with(density) { LqSpace.xxxl.toPx() },
         )
-        val topLimitPx = (safeTopInWindowPx - readerOriginInWindow.y)
-            .coerceIn(0f, containerHeightPx) + verticalMarginPx
-        val bottomLimitPx = (windowHeightPx - safeBottomInWindowPx - readerOriginInWindow.y)
-            .coerceIn(0f, containerHeightPx) - verticalMarginPx
+        val safeLeftPx = (safeLeftInWindowPx - readerOriginInWindow.x)
+            .coerceIn(0f, containerWidthPx)
+        val safeRightPx = (windowWidthPx - safeRightInWindowPx - readerOriginInWindow.x)
+            .coerceIn(0f, containerWidthPx)
+        val safeTopPx = (safeTopInWindowPx - readerOriginInWindow.y)
+            .coerceIn(0f, containerHeightPx)
+        val safeBottomPx = (windowHeightPx - safeBottomInWindowPx - readerOriginInWindow.y)
+            .coerceIn(0f, containerHeightPx)
+        val leftLimitPx = safeLeftPx + horizontalMarginPx
+        val rightLimitPx = safeRightPx - horizontalMarginPx
+        val topLimitPx = safeTopPx + verticalMarginPx
+        val bottomLimitPx = safeBottomPx - verticalMarginPx
         val aboveSpacePx = (localAnchor.top - gapPx - topLimitPx).coerceAtLeast(0f)
         val belowSpacePx = (bottomLimitPx - localAnchor.bottom - gapPx).coerceAtLeast(0f)
-        val largerSidePx = maxOf(aboveSpacePx, belowSpacePx)
 
-        // 上方优先；真实高度上方放不下时再试下方。两边都放不下则选空间较大的一侧并限制高度。
+        // 选边看自然内容（最多按 460dp 封顶）而不是被当前侧截断后的高度：上方优先，其次下方，
+        // 两边都放不下才选空间较大的一侧。下方高度上限立即随自然高度变化，不会产生测高反馈循环。
+        val wantedHeightPx = if (naturalContentHeightPx <= 0) {
+            0f
+        } else {
+            minOf(naturalContentHeightPx.toFloat(), maxCardHeightPx)
+        }
         val placeAbove = when {
-            contentHeightPx <= 0 -> aboveSpacePx >= belowSpacePx
-            contentHeightPx <= aboveSpacePx -> true
-            contentHeightPx <= belowSpacePx -> false
+            naturalContentHeightPx <= 0 -> aboveSpacePx >= belowSpacePx
+            wantedHeightPx <= aboveSpacePx -> true
+            wantedHeightPx <= belowSpacePx -> false
             else -> aboveSpacePx >= belowSpacePx
         }
         val selectedSpacePx = if (placeAbove) aboveSpacePx else belowSpacePx
-        val maxHeightPx = if (contentHeightPx <= 0) {
-            minOf(maxCardHeightPx, largerSidePx)
+        val maxHeightPx = minOf(maxCardHeightPx, selectedSpacePx)
+        // 测高第一帧自然高度还是 0，先隐藏；之后卡片实际高度 = 自然高度与最终上限的较小值。
+        val cardHeightPx = if (naturalContentHeightPx <= 0) {
+            0f
         } else {
-            minOf(maxCardHeightPx, selectedSpacePx)
+            minOf(naturalContentHeightPx.toFloat(), maxHeightPx)
         }
-        // 测高那一帧 contentHeightPx 还是 0，先透明；下一次布局直接按测得高度摆到正确一侧。
-        val cardHeightPx = if (contentHeightPx <= 0) 0f else minOf(contentHeightPx.toFloat(), maxHeightPx)
 
-        // 水平方向以词中心为目标，并夹在左右各 12dp 的安全边距内；最宽 380dp，窄屏随屏宽收缩。
-        val effectiveHorizontalMarginPx = minOf(horizontalMarginPx, containerWidthPx / 2f)
+        // 水平方向以词中心为目标，并夹在左右安全区各内缩 12dp 的范围内；最宽 380dp，窄屏随可用宽度收缩。
         val maxCardWidthPx = with(density) { 380.dp.toPx() }
+        val availableWidthPx = (rightLimitPx - leftLimitPx).coerceAtLeast(0f)
         val cardWidthPx = minOf(
             maxCardWidthPx,
-            (containerWidthPx - effectiveHorizontalMarginPx * 2f).coerceAtLeast(0f),
+            availableWidthPx,
         )
-        val minLeftPx = effectiveHorizontalMarginPx
-        val maxLeftPx = (containerWidthPx - effectiveHorizontalMarginPx - cardWidthPx)
-            .coerceAtLeast(minLeftPx)
+        val maxLeftPx = (rightLimitPx - cardWidthPx).coerceAtLeast(leftLimitPx)
         val tokenCenterX = (localAnchor.left + localAnchor.right) / 2f
-        val cardLeftPx = (tokenCenterX - cardWidthPx / 2f).coerceIn(minLeftPx, maxLeftPx)
+        val cardLeftPx = (tokenCenterX - cardWidthPx / 2f).coerceIn(leftLimitPx, maxLeftPx)
         val cardTopPx = if (placeAbove) {
             localAnchor.top - gapPx - cardHeightPx
         } else {
@@ -2098,8 +2190,7 @@ private fun WordPopup(
                     .offset { IntOffset(cardLeftPx.roundToInt(), cardTopPx.roundToInt()) }
                     .width(cardWidthDp)
                     .heightIn(max = maxHeightDp)
-                    .onSizeChanged { contentHeightPx = it.height }
-                    .graphicsLayer(alpha = if (contentHeightPx > 0) 1f else 0f)
+                    .graphicsLayer(alpha = if (naturalContentHeightPx > 0) 1f else 0f)
                     .shadow(
                         elevation = 16.dp,
                         shape = shape,
@@ -2111,12 +2202,14 @@ private fun WordPopup(
                     .background(LqColors.surface)
                     .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
             ) {
-                // 卡片高度受所在一侧剩余空间约束；让整个内容在卡片内滚动，短内容按自身高度收缩，
+                // 滚动视口受所在一侧剩余空间约束；onSizeChanged 放在 verticalScroll 内侧，
+                // 记录的是按无限高量出的自然内容高度，而不是视口截断后的高度。短内容自然收缩，
                 // 长内容滚到底时 Play 与 Ignore/1..4/Known 状态行仍然完整可达。
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
+                        .onSizeChanged { naturalContentHeightPx = it.height }
                         .padding(horizontal = 12.dp, vertical = LqSpace.lg),
                 ) {
                     Row(
