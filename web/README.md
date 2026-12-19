@@ -96,6 +96,7 @@ Included:
 - Local vocabulary and self-graded flashcard review
 - Stats page with a daily goal and streak computed from the local word store
 - English/Chinese interface and basic reader preferences
+- Custom CSS layer: paste or import a stylesheet, enable/disable, copy or export it; limited to 64 KB and validated as CSS only (no scripts, no `@import`)
 
 Not included yet:
 
