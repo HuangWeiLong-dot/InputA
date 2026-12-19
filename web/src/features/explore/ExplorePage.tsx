@@ -30,6 +30,13 @@ function ExplorePageContent() {
     enabled: Boolean(language && token && browsing),
     staleTime: 60_000,
   })
+  // 书架对部分账号/语言是空的，但搜索接口仍有内容：和 Android 一样用搜索兜底。
+  const fallback = useQuery({
+    queryKey: ['shelf-fallback', language],
+    queryFn: ({ signal }) => api.search(language ?? '', null, null, signal),
+    enabled: Boolean(language && token && browsing && shelves.isSuccess && (shelves.data?.length ?? 0) === 0),
+    staleTime: 60_000,
+  })
   const results = useQuery({
     queryKey: ['search', language, query, provider],
     queryFn: ({ signal }) => api.search(language ?? '', query || null, provider, signal),
@@ -74,6 +81,13 @@ function ExplorePageContent() {
               <div className="lesson-grid">{section.lessons.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} />)}</div>
             </section>
           ))
+        ) : fallback.isLoading ? (
+          <LoadingState />
+        ) : fallback.data?.length ? (
+          <section className="explore-shelf">
+            <div className="section-heading"><h2>{t('allResources')}</h2><span className="muted">{fallback.data.length} {t('lessons')}</span></div>
+            <div className="lesson-grid">{fallback.data.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} />)}</div>
+          </section>
         ) : <EmptyState title={t('noResults')} body={t('emptyLibrary')} />
       ) : (
         <div aria-busy={results.isFetching}>

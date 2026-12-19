@@ -54,6 +54,7 @@
   "searchHint": "按标题或关键词搜索 LingQ 内容。",
   "providers": "内容来源",
   "allProviders": "全部来源",
+  "allResources": "全部资源",
   "results": "结果",
   "noResults": "没有找到结果。",
   "emptyLibrary": "该语言暂时没有可浏览的课程。",
