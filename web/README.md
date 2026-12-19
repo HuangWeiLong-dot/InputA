@@ -55,7 +55,7 @@ web/
     api/          LingQ client and lenient response parsers
     app/          auth, preferences, shell, local word and audio hooks
     domain/       tokenization, lesson statistics, review transitions
-    features/     login, home, explore, lesson, course, reader, vocabulary, review
+    features/     login, home, explore, lesson, course, reader, vocabulary, review, stats
     i18n/         English keys and Chinese translations
     storage/      IndexedDB records and localStorage preferences
   server/         allowlisted LingQ proxy and production static server
@@ -94,12 +94,13 @@ Included:
 - Page, sentence, and scroll reading modes
 - Dictionary meanings, pronunciation, word status, and lesson audio
 - Local vocabulary and self-graded flashcard review
+- Stats page with a daily goal and streak computed from the local word store
 - English/Chinese interface and basic reader preferences
 
 Not included yet:
 
 - AI explanations or chat
-- Playlists, imports, reminders, and the full stats screen
+- Playlists, imports, and reminders
 - Android/Web synchronization
 - Managed hosting or release automation
 

@@ -1,4 +1,4 @@
-import { BookOpen, Compass, House, LibraryBig, LogOut, Settings, Sparkles } from 'lucide-react'
+import { BookOpen, Compass, House, LibraryBig, LogOut, Settings, Sparkles, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../app/AuthContext'
 import { useI18n } from '../i18n/useI18n'
@@ -8,6 +8,7 @@ const items = [
   { to: '/explore', label: 'navExplore', icon: Compass, end: false },
   { to: '/vocabulary', label: 'navVocabulary', icon: LibraryBig, end: false },
   { to: '/review', label: 'navReview', icon: Sparkles, end: false },
+  { to: '/stats', label: 'navStats', icon: TrendingUp, end: false },
 ] as const
 
 export function AppShell() {

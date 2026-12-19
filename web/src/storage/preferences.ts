@@ -6,6 +6,8 @@ export const preferenceSchema = z.object({
   pronounceOnTap: z.boolean(),
   readerMode: z.enum(['page', 'sentence', 'scroll']),
   fontScale: z.number().min(0.85).max(1.35),
+  /** 每日目标：当天统计页里「今日操作词数」的目标值。 */
+  dailyGoal: z.number().int().min(5).max(200),
 })
 
 export type Preferences = z.infer<typeof preferenceSchema>
@@ -16,6 +18,7 @@ export const defaultPreferences: Preferences = {
   pronounceOnTap: false,
   readerMode: 'page',
   fontScale: 1,
+  dailyGoal: 20,
 }
 
 export function loadPreferences(): Preferences {

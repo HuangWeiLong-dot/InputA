@@ -11,6 +11,7 @@ import { ReaderPage } from './features/reader/ReaderPage'
 import { VocabularyPage } from './features/vocabulary/VocabularyPage'
 import { ReviewPage } from './features/review/ReviewPage'
 import { SettingsPage } from './features/settings/SettingsPage'
+import { StatsPage } from './features/stats/StatsPage'
 import { useI18n } from './i18n/useI18n'
 
 function ProtectedRoute() {
@@ -38,6 +39,7 @@ export function App() {
           <Route path="/course/:id" element={<CoursePage />} />
           <Route path="/vocabulary" element={<VocabularyPage />} />
           <Route path="/review" element={<ReviewPage />} />
+          <Route path="/stats" element={<StatsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
         <Route path="/reader/:id" element={<ReaderPage />} />

@@ -25,6 +25,10 @@ export function SettingsPage() {
           <label htmlFor="font-scale"><strong>{t('fontSize')}</strong><small>{Math.round(preferences.fontScale * 100)}%</small></label>
           <input id="font-scale" type="range" min="0.85" max="1.35" step="0.05" value={preferences.fontScale} onChange={(event) => update({ fontScale: Number(event.target.value) })} />
         </div>
+        <div className="setting-row">
+          <label htmlFor="daily-goal"><strong>{t('goalSetting')}</strong><small>{preferences.dailyGoal}</small></label>
+          <input id="daily-goal" type="range" min="5" max="100" step="5" value={preferences.dailyGoal} onChange={(event) => update({ dailyGoal: Number(event.target.value) })} />
+        </div>
         <Toggle label={t('autoCreate')} checked={preferences.autoCreateLingq} onChange={(checked) => update({ autoCreateLingq: checked })} />
         <Toggle label={t('pronounceOnTap')} checked={preferences.pronounceOnTap} onChange={(checked) => update({ pronounceOnTap: checked })} />
         <button className="button secondary" onClick={() => update({ readerMode: 'page', fontScale: 1, autoCreateLingq: true, pronounceOnTap: false })}><RotateCcw size={16} />{t('resetSettings')}</button>
