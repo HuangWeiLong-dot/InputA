@@ -198,7 +198,7 @@ Review bodies and PR comments use an English skeleton with Chinese explanations,
 
 ## Versioning, milestones and releases
 
-The shipped Android version is `versionName` + `versionCode` in `android/app/build.gradle.kts` (currently `0.6.0` / `versionCode` 7); bump both in the same commit and update the version badges in both READMEs. Web currently has no independent release version. The `Android v0.6.0` milestone closes the Miuix unification umbrella (#71): every remaining screen uses the shared Miuix layer rather than new hand-drawn rows or dialogs.
+The shipped Android version is `versionName` + `versionCode` in `android/app/build.gradle.kts` (currently `0.6.1` / `versionCode` 8); bump both in the same commit and update the version badges in both READMEs. Web currently has no independent release version. The `Android v0.6.0` milestone closes the Miuix unification umbrella (#71): every remaining screen uses the shared Miuix layer rather than new hand-drawn rows or dialogs.
 
 - Treat the project as SemVer `0.x`: new features or user-visible behavior changes take a minor bump (`0.4.0` → `0.5.0`), and a patch bump (`0.4.0` → `0.4.1`) is only for backwards-compatible fixes. Do not use a patch release to ship features.
 - `versionCode` increases by one on every release and is never reused.
