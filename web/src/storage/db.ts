@@ -1,8 +1,17 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookmarkRecord, LastLessonRecord, LessonDetail, WordRecord, WordStatus } from '../api/types'
+import type { BookmarkRecord, LastLessonRecord, LessonDetail, Meaning, WordRecord, WordStatus } from '../api/types'
 
 interface CachedLesson extends LessonDetail {
   language: string
+}
+
+/** 持久化的词典释义。`target` 现在恒为空串，留给 #51 的译文行扩展，届时无需迁移数据。 */
+export interface CachedMeanings {
+  language: string
+  term: string
+  target: string
+  meanings: Meaning[]
+  updatedAt: string
 }
 
 interface InputADatabase extends DBSchema {
@@ -25,20 +34,39 @@ interface InputADatabase extends DBSchema {
     key: string
     value: LastLessonRecord
   }
+  meanings: {
+    key: [string, string, string]
+    value: CachedMeanings
+    indexes: { language: string }
+  }
 }
+
+/** 命中缓存后超过这个时长就在后台重新校验（stale-while-revalidate）。 */
+export const MEANINGS_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+/** 每种学习语言保留的释义条数上限，超出时按 updatedAt 从旧到新淘汰。 */
+export const MAX_MEANINGS_PER_LANGUAGE = 400
 
 let database: Promise<IDBPDatabase<InputADatabase>> | null = null
 
 function db() {
-  database ??= openDB<InputADatabase>('inputa-web', 1, {
-    upgrade(database) {
-      const words = database.createObjectStore('words', { keyPath: ['language', 'term'] })
-      words.createIndex('language', 'language')
-      const bookmarks = database.createObjectStore('bookmarks', { keyPath: ['language', 'lessonId'] })
-      bookmarks.createIndex('language', 'language')
-      const lessons = database.createObjectStore('lessons', { keyPath: ['language', 'id'] })
-      lessons.createIndex('language', 'language')
-      database.createObjectStore('lastLesson', { keyPath: 'language' })
+  database ??= openDB<InputADatabase>('inputa-web', 2, {
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        const words = database.createObjectStore('words', { keyPath: ['language', 'term'] })
+        words.createIndex('language', 'language')
+        const bookmarks = database.createObjectStore('bookmarks', { keyPath: ['language', 'lessonId'] })
+        bookmarks.createIndex('language', 'language')
+        const lessons = database.createObjectStore('lessons', { keyPath: ['language', 'id'] })
+        lessons.createIndex('language', 'language')
+        database.createObjectStore('lastLesson', { keyPath: 'language' })
+      }
+      if (oldVersion < 2) {
+        const meanings = database.createObjectStore('meanings', {
+          keyPath: ['language', 'term', 'target'],
+        })
+        meanings.createIndex('language', 'language')
+      }
     },
   })
   return database
@@ -105,4 +133,53 @@ export async function putLastLesson(language: string, lesson: BookmarkRecord['le
     sentenceIndex,
     updatedAt: new Date().toISOString(),
   })
+}
+
+/**
+ * 释义缓存：键为 `[language, term, target]`。`target` 现在恒为 `''`，等 #51
+ * 加入译文行后填目标语言，键结构不用迁移。
+ */
+export async function getCachedMeanings(
+  language: string,
+  term: string,
+  target = '',
+): Promise<CachedMeanings | null> {
+  return await (await db()).get('meanings', [language, term, target]) ?? null
+}
+
+export async function putCachedMeanings(
+  language: string,
+  term: string,
+  meanings: Meaning[],
+  target = '',
+) {
+  if (meanings.length === 0) return
+  const database = await db()
+  await database.put('meanings', {
+    language,
+    term,
+    target,
+    meanings,
+    updatedAt: new Date().toISOString(),
+  })
+  await evictMeanings(language)
+}
+
+/**
+ * 淘汰规则：每种学习语言最多保留 {@link MAX_MEANINGS_PER_LANGUAGE} 条，
+ * 超出部分按 `updatedAt` 从旧到新删除。跨语言互不影响。
+ */
+async function evictMeanings(language: string) {
+  const database = await db()
+  const count = await database.countFromIndex('meanings', 'language', language)
+  if (count <= MAX_MEANINGS_PER_LANGUAGE) return
+  const records = await database.getAllFromIndex('meanings', 'language', language)
+  const excess = records
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
+    .slice(0, count - MAX_MEANINGS_PER_LANGUAGE)
+  const transaction = database.transaction('meanings', 'readwrite')
+  await Promise.all(
+    excess.map((record) => transaction.store.delete([record.language, record.term, record.target])),
+  )
+  await transaction.done
 }
