@@ -359,14 +359,14 @@ fun LqSectionHeader(
  * 三档着色，与筛选器文案一致。
  *
  * `compact` 用于封面左上角：底片是深色半透明，保证在浅色封面上也读得出来；
- * 等级未知时显示问号，而不是一个几乎看不见的破折号。
+ * 等级未知时整枚徽章不渲染，不用问号或短横伪造等级。
  */
 @Composable
 fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = false) {
+    if (level == null) return
     val onCover = compact
     val (tint, background) = if (onCover) {
         val coverTint = when {
-            level == null -> Color.White
             level <= 2 -> LqColors.blue
             level <= 4 -> LqColors.yellow
             else -> Color(0xFFFF8A80)
@@ -374,7 +374,6 @@ fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = 
         coverTint to Color.Black.copy(alpha = 0.55f)
     } else {
         when {
-            level == null -> LqColors.muted to LqColors.surfaceHigh
             level <= 2 -> LqColors.blue to LqColors.blueSoft
             level <= 4 -> LqColors.yellow to LqColors.yellowSoft
             else -> LqColors.red to LqColors.red.copy(alpha = 0.14f)
@@ -391,7 +390,7 @@ fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = if (level == null) "?" else level.toString(),
+            text = level.toString(),
             color = tint,
             fontSize = if (compact) 10.sp else 11.sp,
             fontWeight = FontWeight.Bold,
@@ -408,8 +407,7 @@ fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = 
     }
 }
 
-private fun LessonLevelLabel(level: Int?): String = when {
-    level == null -> ""
+private fun LessonLevelLabel(level: Int): String = when {
     level <= 2 -> "Beg."
     level <= 4 -> "Int."
     else -> "Adv."
