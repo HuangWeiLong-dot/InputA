@@ -501,8 +501,9 @@ private fun RefreshAction(
 /**
  * Explore 私有搜索框：50dp 高、14dp 圆角的 surface 面，默认无描边，聚焦才淡入 1dp 半透明蓝边。
  *
- * 这里用 BasicTextField + 自管容器（规格允许的 fallback），保证 50dp 高度与 48dp 清除命中区
- * 不依赖 Miuix TextField 的内部 chrome；行为、受控值与回调与旧搜索框组件完全一致。
+ * 整块视觉面（surface / 图标 / 间隔 / 输入区 / 清除）都放在 BasicTextField 的 decorationBox 里，
+ * BasicTextField 自身就是 50dp 高的整面焦点目标：点放大镜、四边留白或输入区都能聚焦，
+ * 不再只有中间的文本区域可点。清除按钮仍是独立的 48dp 可点区，只在非空时出现。
  */
 @Composable
 private fun ExploreSearchField(
@@ -522,47 +523,52 @@ private fun ExploreSearchField(
         label = "searchFocusBorder",
     )
 
-    Row(
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .clip(shape)
             .background(LqColors.surface)
-            .border(1.dp, borderColor, shape)
-            .padding(start = 16.dp, end = if (value.isEmpty()) 16.dp else 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            LqIcons.Search,
-            contentDescription = null,
-            tint = LqColors.muted,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 12.dp),
-            singleLine = true,
-            textStyle = TextStyle(
-                color = LqColors.text,
-                fontSize = LqType.bodyLarge,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-            ),
-            cursorBrush = SolidColor(LqColors.blue),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focusManager.clearFocus()
-                    onSubmit()
-                },
-            ),
-            interactionSource = interaction,
-            decorationBox = { innerTextField ->
-                Box(contentAlignment = Alignment.CenterStart) {
+            .border(1.dp, borderColor, shape),
+        singleLine = true,
+        textStyle = TextStyle(
+            color = LqColors.text,
+            fontSize = LqType.bodyLarge,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        cursorBrush = SolidColor(LqColors.blue),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                focusManager.clearFocus()
+                onSubmit()
+            },
+        ),
+        interactionSource = interaction,
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .padding(start = 16.dp, end = if (value.isEmpty()) 16.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    LqIcons.Search,
+                    contentDescription = null,
+                    tint = LqColors.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (value.isEmpty()) {
                         Text(
                             text = placeholder,
@@ -576,18 +582,18 @@ private fun ExploreSearchField(
                     }
                     innerTextField()
                 }
-            },
-        )
-        if (value.isNotEmpty()) {
-            SearchClearButton(
-                contentDescription = LocalAppLanguage.current.translate("Clear"),
-                onClick = {
-                    onValueChange("")
-                    onSubmit()
-                },
-            )
-        }
-    }
+                if (value.isNotEmpty()) {
+                    SearchClearButton(
+                        contentDescription = LocalAppLanguage.current.translate("Clear"),
+                        onClick = {
+                            onValueChange("")
+                            onSubmit()
+                        },
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** 清除按钮：48×48 命中区、16dp X 图标；按下才出现 surfaceHigh 圆底与 0.94 缩放。 */
@@ -670,9 +676,11 @@ private fun LevelRail(
             }
             val info = listState.layoutInfo
             val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+            // 用列表自身视口（0..viewportSize.width）判断：viewportStart/EndOffset 含 contentPadding，
+            // 会把屏外但落在 padding 里的项误判成「完全可见」，窄屏/大字体下漏掉自动定位。
             val fullyVisible = item != null &&
-                item.offset >= info.viewportStartOffset &&
-                item.offset + item.size <= info.viewportEndOffset
+                item.offset >= 0 &&
+                item.offset + item.size <= info.viewportSize.width
             if (!fullyVisible) listState.animateScrollToItem(index)
         }
 
@@ -815,33 +823,56 @@ private fun SourceRail(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    Box(modifier = modifier.fillMaxWidth()) {
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            state = listState,
-            horizontalArrangement = Arrangement.spacedBy(LqSpace.xs),
-            contentPadding = PaddingValues(horizontal = LqSpace.xl),
-        ) {
-            item(key = "all") {
-                SourceTab(
-                    label = "All resources",
-                    selected = providerId == null,
-                    onClick = { onProvider(null) },
-                )
+    // 列表项：0 是 All resources，providers 从 1 开始；providerId 还不在列表里时为 -1（不定位）。
+    val selectedIndex = if (providerId == null) {
+        0
+    } else {
+        providers.indexOfFirst { it.id == providerId }.let { if (it >= 0) it + 1 else -1 }
+    }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val viewportWidth = maxWidth
+        // 只在选中来源变化、providers 更新或视口宽度变化（旋转/字体缩放）时检查一次：
+        // 若选中项已完全滚出屏外就 animateScrollToItem 拉回；用户普通手滑不改这些 key，不会被拽回。
+        LaunchedEffect(providerId, providers, viewportWidth) {
+            if (selectedIndex < 0) return@LaunchedEffect
+            if (listState.layoutInfo.visibleItemsInfo.isEmpty()) {
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
             }
-            items(providers, key = { it.id }) { provider ->
-                SourceTab(
-                    label = provider.title,
-                    selected = providerId == provider.id,
-                    onClick = { onProvider(provider.id) },
-                    rawLabel = true,
-                )
-            }
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+            val fullyVisible = item != null &&
+                item.offset >= 0 &&
+                item.offset + item.size <= info.viewportSize.width
+            if (!fullyVisible) listState.animateScrollToItem(selectedIndex)
         }
-        // 仅当右侧还有内容可滚时，在右缘叠一条 24dp 的透明→bg 淡出，不作为触摸/语义节点。
-        ScrollEdgeFade(listState = listState)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                state = listState,
+                horizontalArrangement = Arrangement.spacedBy(LqSpace.xs),
+                contentPadding = PaddingValues(horizontal = LqSpace.xl),
+            ) {
+                item(key = "all") {
+                    SourceTab(
+                        label = "All resources",
+                        selected = providerId == null,
+                        onClick = { onProvider(null) },
+                    )
+                }
+                items(providers, key = { it.id }) { provider ->
+                    SourceTab(
+                        label = provider.title,
+                        selected = providerId == provider.id,
+                        onClick = { onProvider(provider.id) },
+                        rawLabel = true,
+                    )
+                }
+            }
+            // 仅当右侧还有内容可滚时，在右缘叠一条 24dp 的透明→bg 淡出，不作为触摸/语义节点。
+            ScrollEdgeFade(listState = listState)
+        }
     }
 }
 
