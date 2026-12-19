@@ -6,6 +6,7 @@ import { App } from './App'
 import { AuthProvider } from './app/AuthContext'
 import { PreferencesProvider } from './app/PreferencesContext'
 import { applyStoredCustomCss } from './storage/customCss'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import './index.css'
 
 // 在 React 挂载前应用用户样式，避免首帧闪默认主题。
@@ -20,14 +21,16 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <QueryClientProvider client={queryClient}>
-        <PreferencesProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </PreferencesProvider>
-      </QueryClientProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <QueryClientProvider client={queryClient}>
+          <PreferencesProvider>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </PreferencesProvider>
+        </QueryClientProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 )
