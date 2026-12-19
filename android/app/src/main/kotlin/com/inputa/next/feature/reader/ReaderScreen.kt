@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,9 +56,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -89,10 +93,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -105,6 +113,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -198,6 +208,38 @@ fun ReaderScreen(
     val contentLayer = rememberGraphicsLayer()
     val blurredLayer = rememberGraphicsLayer()
     val blurRadius = with(LocalDensity.current) { 18.dp.toPx() }
+    // 词锚点来自正文 Text 的 positionInRoot()；记录根 Box 的坐标原点，浮层测量与定位时再换算。
+    var readerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var readerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+    var readerSize by remember { mutableStateOf(IntSize.Zero) }
+    var anchoredWord by remember { mutableStateOf<AnchoredWord?>(null) }
+    val readerConfiguration = LocalConfiguration.current
+    val readerWindowSize = LocalWindowInfo.current.containerSize
+    val readerDensity = LocalDensity.current
+    val readerLayoutDirection = LocalLayoutDirection.current
+    val readerSafeDrawing = WindowInsets.safeDrawing
+    // 旧锚点是按当时的视口量出来的根坐标。Manifest 由 Activity 自行处理旋转/分屏，
+    // 所以尺寸、根位置、安全区或配置变化后必须让这个快照失效，不能继续套用旧 Rect。
+    val readerViewport = ReaderViewport(
+        rootWidth = readerSize.width,
+        rootHeight = readerSize.height,
+        windowWidth = readerWindowSize.width,
+        windowHeight = readerWindowSize.height,
+        rootX = readerOriginInRoot.x,
+        rootY = readerOriginInRoot.y,
+        windowX = readerOriginInWindow.x,
+        windowY = readerOriginInWindow.y,
+        safeLeft = readerSafeDrawing.getLeft(readerDensity, readerLayoutDirection),
+        safeTop = readerSafeDrawing.getTop(readerDensity),
+        safeRight = readerSafeDrawing.getRight(readerDensity, readerLayoutDirection),
+        safeBottom = readerSafeDrawing.getBottom(readerDensity),
+        orientation = readerConfiguration.orientation,
+        screenLayout = readerConfiguration.screenLayout,
+        smallestScreenWidthDp = readerConfiguration.smallestScreenWidthDp,
+        densityDpi = readerConfiguration.densityDpi,
+        fontScale = readerConfiguration.fontScale,
+        uiMode = readerConfiguration.uiMode,
+    )
 
     LaunchedEffect(state.notice) {
         val message = state.notice
@@ -214,6 +256,26 @@ fun ReaderScreen(
 
     LaunchedEffect(state.page, state.sentenceIndex, state.mode) {
         viewModel.syncProgress()
+    }
+
+    // Scroll 模式正文一开始滚动，已记录的词矩形就失效了；先关掉浮层，不能在旧位置悬着。
+    LaunchedEffect(state.mode, state.selection) {
+        if (state.mode == ReaderMode.Scroll && state.selection != null) {
+            snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+                if (scrolling) viewModel.dismissSelection()
+            }
+        }
+    }
+
+    // 只有已经点开且锚点仍属于当前 selection 的浮层才受视口变化影响；初次组合 anchoredWord 为 null，
+    // 无关状态重排时 readerViewport 结构相等，都不会误关。
+    LaunchedEffect(readerViewport, state.selection) {
+        val selection = state.selection ?: return@LaunchedEffect
+        val anchored = anchoredWord ?: return@LaunchedEffect
+        if (anchored.selection == selection && anchored.viewport != readerViewport) {
+            anchoredWord = null
+            viewModel.dismissSelection()
+        }
     }
 
     DisposableEffect(Unit) {
@@ -259,7 +321,16 @@ fun ReaderScreen(
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
     Scaffold(modifier = modifier.fillMaxSize(), containerColor = LqColors.bg) {
-    Box(modifier = Modifier.fillMaxSize().background(LqColors.bg)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LqColors.bg)
+            .onGloballyPositioned {
+                readerOriginInRoot = it.positionInRoot()
+                readerOriginInWindow = it.positionInWindow()
+                readerSize = it.size
+            },
+    ) {
         // 阅读正文先录进 layer，底栏用它做实时模糊，文字会透出来。
         Box(
             modifier = Modifier
@@ -326,11 +397,16 @@ fun ReaderScreen(
                         onPageSelected = viewModel::setPage,
                         onPageBreaks = viewModel::setPageBreaks,
                         onSentenceLongPress = viewModel::translateSentence,
-                        onToken = { sentenceIndex, tokenIndex, _ ->
+                        onToken = { sentenceIndex, tokenIndex, anchor ->
                             val token = state.sentences
                                 .getOrNull(sentenceIndex)
                                 ?.tokens
                                 ?.getOrNull(tokenIndex)
+                            anchoredWord = AnchoredWord(
+                                selection = WordSelection(sentenceIndex, tokenIndex),
+                                anchor = anchor,
+                                viewport = readerViewport,
+                            )
                             if (autoTts && token != null) viewModel.pronounce(token.text)
                             viewModel.select(sentenceIndex, tokenIndex)
                         },
@@ -423,23 +499,34 @@ fun ReaderScreen(
         state.selection?.let { selection ->
             val sentence = state.sentences.getOrNull(selection.sentenceIndex)
             val token = sentence?.tokens?.getOrNull(selection.tokenIndex)
-            if (sentence != null && token != null) {
-                WordPopup(
-                    token = token,
-                    sentence = sentence,
-                    speaker = speaker,
-                    onPronounce = { viewModel.pronounce(token.text) },
-                    onExplain = { viewModel.explainWord(token, sentence.text) },
-                    meanings = state.meanings,
-                    meaningsLoading = state.meaningsLoading,
-                    machine = state.machine,
-                    machineLoading = state.machineLoading,
-                    meaningsCachedAt = state.meaningsCachedAt,
-                    translateEnabled = autoTranslate,
-                    currentLevel = wordLevel(token, state.wordStates),
-                    onDismiss = { viewModel.dismissSelection() },
-                    onState = { wordState -> viewModel.markWord(token, wordState) },
-                )
+            // 只有和当前 selection、当前视口都对得上的点击锚点才绘制；
+            // 旧词留下的 Rect 或旋转/分屏前的旧坐标，都不会套在新词上。
+            val anchor = anchoredWord?.takeIf {
+                it.selection == selection && it.viewport == readerViewport
+            }?.anchor
+            if (sentence != null && token != null && anchor != null) {
+                // 切换单词时重置测量高度与滚动位置，新词从卡片顶部开始看。
+                key(selection.sentenceIndex, selection.tokenIndex) {
+                    WordPopup(
+                        anchor = anchor,
+                        readerOriginInRoot = readerOriginInRoot,
+                        readerOriginInWindow = readerOriginInWindow,
+                        token = token,
+                        sentence = sentence,
+                        speaker = speaker,
+                        onPronounce = { viewModel.pronounce(token.text) },
+                        onExplain = { viewModel.explainWord(token, sentence.text) },
+                        meanings = state.meanings,
+                        meaningsLoading = state.meaningsLoading,
+                        machine = state.machine,
+                        machineLoading = state.machineLoading,
+                        meaningsCachedAt = state.meaningsCachedAt,
+                        translateEnabled = autoTranslate,
+                        currentLevel = wordLevel(token, state.wordStates),
+                        onDismiss = { viewModel.dismissSelection() },
+                        onState = { wordState -> viewModel.markWord(token, wordState) },
+                    )
+                }
             }
         }
 
@@ -1271,17 +1358,18 @@ private fun SentenceText(
                     val index = rendered.tokenRanges.indexOfFirst { charOffset in it }
                     if (index >= 0) {
                         val range = rendered.tokenRanges[index]
-                        val anchor = if (range.isEmpty()) {
+                        val spans = if (range.isEmpty()) emptyList() else lineSpansOf(result, range)
+                        val anchor = if (spans.isEmpty()) {
+                            // 空区间/退化词没有可测字形：保留文本原点的零尺寸锚点，浮层按 top/bottom 回退。
                             Rect(origin.x, origin.y, origin.x, origin.y)
                         } else {
-                            val first = result.getBoundingBox(range.first)
-                            val last = result.getBoundingBox(range.last)
-                            val line = result.getLineForOffset(range.first)
+                            // 用整个 token 的逐行排版范围取外包框：上下覆盖首行到末行，左右取各行极值。
+                            // 这样跨行 CJK/长词无论点在哪一行，浮层 gap 都基于整个词边界，不会压住另一行。
                             Rect(
-                                left = origin.x + minOf(first.left, last.left),
-                                top = origin.y + result.getLineTop(line),
-                                right = origin.x + maxOf(first.right, last.right),
-                                bottom = origin.y + result.getLineBottom(line),
+                                left = origin.x + spans.minOf { it.left },
+                                top = origin.y + result.getLineTop(spans.first().line),
+                                right = origin.x + spans.maxOf { it.right },
+                                bottom = origin.y + result.getLineBottom(spans.last().line),
                             )
                         }
                         onToken(index, anchor)
@@ -1938,8 +2026,40 @@ private fun StepButton(label: String, onClick: () -> Unit) {
     }
 }
 
+/** 点词时视口与安全区的快照；配置改变由 Activity 接管时，用它识别已经失效的根坐标锚点。 */
+private data class ReaderViewport(
+    val rootWidth: Int,
+    val rootHeight: Int,
+    val windowWidth: Int,
+    val windowHeight: Int,
+    val rootX: Float,
+    val rootY: Float,
+    val windowX: Float,
+    val windowY: Float,
+    val safeLeft: Int,
+    val safeTop: Int,
+    val safeRight: Int,
+    val safeBottom: Int,
+    val orientation: Int,
+    val screenLayout: Int,
+    val smallestScreenWidthDp: Int,
+    val densityDpi: Int,
+    val fontScale: Float,
+    val uiMode: Int,
+)
+
+/** 一次点词同时记下词身份、命中的 Rect 与视口快照；三者必须成对更新，旧锚点才不会套到新词上。 */
+private data class AnchoredWord(
+    val selection: WordSelection,
+    val anchor: Rect,
+    val viewport: ReaderViewport,
+)
+
 @Composable
 private fun WordPopup(
+    anchor: Rect,
+    readerOriginInRoot: Offset,
+    readerOriginInWindow: Offset,
     token: ReaderToken,
     sentence: ReaderSentence,
     speaker: Speaker,
@@ -1955,122 +2075,250 @@ private fun WordPopup(
     onDismiss: () -> Unit,
     onState: (WordState) -> Unit,
 ) {
-    // 词弹窗改成 Miuix 底部面板：单词本身是标题（原样显示），熟练度徽章与 AI 入口放左侧，
-    // 发音在右侧；释义、整句朗读和 −1/0/1..4 状态按钮全部保留在面板内容里。
-    OverlayBottomSheet(
-        show = true,
-        title = token.text,
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onDismiss,
-        startAction = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (currentLevel != null) {
-                    LevelBadge(currentLevel)
-                    Spacer(Modifier.width(LqSpace.sm))
-                }
-                Button(
-                    onClick = onExplain,
-                    cornerRadius = LqRadius.pill,
-                    minWidth = 0.dp,
-                    minHeight = 28.dp,
-                    colors = ButtonDefaults.buttonColors(
-                        color = LqColors.blueSoft,
-                        contentColor = LqColors.blue,
-                    ),
-                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                ) {
-                    Icon(LqIcons.Bot, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        endAction = {
-            IconButton(
-                onClick = onPronounce,
-                backgroundColor = LqColors.surfaceHigh,
-                cornerRadius = 17.dp,
-                minWidth = 34.dp,
-                minHeight = 34.dp,
-            ) {
-                Icon(
-                    LqIcons.Volume,
-                    contentDescription = "Pronounce",
-                    tint = LqColors.text,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
-        },
-    ) {
-        // 导航栏留白放在滚动容器外面：OverlayBottomSheet 只补 ime 内边距，
-        // 内容又贴着屏幕底边，留白若写进 verticalScroll 会跟着内容滚走，
-        // 滚到底时最后一行（状态按钮）就压在手势条下面被截断。
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = sheetBottomGap()),
-        ) {
+    // 浮层挂在阅读器自己的全屏根 Box 内：返回键由这里拦下，外点关闭由透明点击层处理。
+    BackHandler(onBack = onDismiss)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowWidthPx = windowSize.width.toFloat()
+    val windowHeightPx = windowSize.height.toFloat()
+    val shape = RoundedCornerShape(LqRadius.card)
+    // onToken 给的是 positionInRoot() 坐标；先换到阅读器根 Box 的本地坐标，再与窗口安全区比较。
+    val localAnchor = Rect(
+        left = anchor.left - readerOriginInRoot.x,
+        top = anchor.top - readerOriginInRoot.y,
+        right = anchor.right - readerOriginInRoot.x,
+        bottom = anchor.bottom - readerOriginInRoot.y,
+    )
+    // 自然内容高度在 verticalScroll 内侧测量：滚动容器会按无限高量子内容，结果不受卡片最终
+    // maxHeight 或当前选边影响。异步释义加载变长后，仍能据真实高度重新判断上方还是下方。
+    var naturalContentHeightPx by remember { mutableIntStateOf(0) }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val containerWidthPx = constraints.maxWidth.toFloat()
+        val containerHeightPx = constraints.maxHeight.toFloat()
+        val horizontalMarginPx = with(density) { 12.dp.toPx() }
+        val verticalMarginPx = with(density) { 10.dp.toPx() }
+        val gapPx = with(density) { 10.dp.toPx() }
+        val maxCardHeightPx = with(density) { 460.dp.toPx() }
+        // safeDrawing 四边都基于窗口坐标，根 Box 若不在窗口原点也要先平移，再夹进本地容器。
+        val safeLeftInWindowPx = WindowInsets.safeDrawing.getLeft(density, layoutDirection).toFloat()
+        val safeRightInWindowPx = WindowInsets.safeDrawing.getRight(density, layoutDirection).toFloat()
+        val safeTopInWindowPx = WindowInsets.safeDrawing.getTop(density).toFloat()
+        val safeBottomInWindowPx = maxOf(
+            WindowInsets.safeDrawing.getBottom(density).toFloat(),
+            // 与现有底部面板一致：手势导航可能上报 0 内边距，仍保留 30dp 底部安全留白。
+            with(density) { LqSpace.xxxl.toPx() },
+        )
+        val safeLeftPx = (safeLeftInWindowPx - readerOriginInWindow.x)
+            .coerceIn(0f, containerWidthPx)
+        val safeRightPx = (windowWidthPx - safeRightInWindowPx - readerOriginInWindow.x)
+            .coerceIn(0f, containerWidthPx)
+        val safeTopPx = (safeTopInWindowPx - readerOriginInWindow.y)
+            .coerceIn(0f, containerHeightPx)
+        val safeBottomPx = (windowHeightPx - safeBottomInWindowPx - readerOriginInWindow.y)
+            .coerceIn(0f, containerHeightPx)
+        val leftLimitPx = safeLeftPx + horizontalMarginPx
+        val rightLimitPx = safeRightPx - horizontalMarginPx
+        val topLimitPx = safeTopPx + verticalMarginPx
+        val bottomLimitPx = safeBottomPx - verticalMarginPx
+        val aboveSpacePx = (localAnchor.top - gapPx - topLimitPx).coerceAtLeast(0f)
+        val belowSpacePx = (bottomLimitPx - localAnchor.bottom - gapPx).coerceAtLeast(0f)
+
+        // 选边看自然内容（最多按 460dp 封顶）而不是被当前侧截断后的高度：上方优先，其次下方，
+        // 两边都放不下才选空间较大的一侧。下方高度上限立即随自然高度变化，不会产生测高反馈循环。
+        val wantedHeightPx = if (naturalContentHeightPx <= 0) {
+            0f
+        } else {
+            minOf(naturalContentHeightPx.toFloat(), maxCardHeightPx)
+        }
+        val placeAbove = when {
+            naturalContentHeightPx <= 0 -> aboveSpacePx >= belowSpacePx
+            wantedHeightPx <= aboveSpacePx -> true
+            wantedHeightPx <= belowSpacePx -> false
+            else -> aboveSpacePx >= belowSpacePx
+        }
+        val selectedSpacePx = if (placeAbove) aboveSpacePx else belowSpacePx
+        val maxHeightPx = minOf(maxCardHeightPx, selectedSpacePx)
+        // 测高第一帧自然高度还是 0，先隐藏；之后卡片实际高度 = 自然高度与最终上限的较小值。
+        val cardHeightPx = if (naturalContentHeightPx <= 0) {
+            0f
+        } else {
+            minOf(naturalContentHeightPx.toFloat(), maxHeightPx)
+        }
+
+        // 水平方向以词中心为目标，并夹在左右安全区各内缩 12dp 的范围内；最宽 380dp，窄屏随可用宽度收缩。
+        val maxCardWidthPx = with(density) { 380.dp.toPx() }
+        val availableWidthPx = (rightLimitPx - leftLimitPx).coerceAtLeast(0f)
+        val cardWidthPx = minOf(
+            maxCardWidthPx,
+            availableWidthPx,
+        )
+        val maxLeftPx = (rightLimitPx - cardWidthPx).coerceAtLeast(leftLimitPx)
+        val tokenCenterX = (localAnchor.left + localAnchor.right) / 2f
+        val cardLeftPx = (tokenCenterX - cardWidthPx / 2f).coerceIn(leftLimitPx, maxLeftPx)
+        val cardTopPx = if (placeAbove) {
+            localAnchor.top - gapPx - cardHeightPx
+        } else {
+            localAnchor.bottom + gapPx
+        }
+        val cardWidthDp = with(density) { cardWidthPx.toDp() }
+        val maxHeightDp = with(density) { maxHeightPx.toDp() }
+
+        // 浮层是模态的：父级 Box 不挂手势；透明 dismiss 层和卡片是同级兄弟，前者在下、后者在上。
+        // 命中测试只会落到最上层可交互子树：卡片内由滚动/按钮处理，外点才会命中底层 dismiss 层。
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures { currentOnDismiss() }
+                    },
+            )
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .offset { IntOffset(cardLeftPx.roundToInt(), cardTopPx.roundToInt()) }
+                    .width(cardWidthDp)
+                    .heightIn(max = maxHeightDp)
+                    .graphicsLayer(alpha = if (naturalContentHeightPx > 0) 1f else 0f)
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.28f),
+                        spotColor = Color.Black.copy(alpha = 0.36f),
+                    )
+                    .clip(shape)
+                    .background(LqColors.surface)
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
             ) {
-                token.transliteration?.takeIf { it.isNotBlank() }?.let {
-                    RawText(it, color = LqColors.muted, fontSize = 12.sp)
-                    Spacer(Modifier.height(LqSpace.sm))
-                }
-                MeaningList(
-                    meanings = meanings,
-                    loading = meaningsLoading,
-                    // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-                    // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-                    inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
-                )
-                if (meaningsCachedAt != null && meanings.isNotEmpty()) {
-                    Spacer(Modifier.height(LqSpace.xs))
-                    Text(
-                        text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
-                        color = LqColors.faint,
-                        fontSize = 10.sp,
-                    )
-                }
-                Spacer(Modifier.height(LqSpace.lg))
-                Button(
-                    onClick = { speaker.speak(sentence.text) },
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = LqRadius.pill,
-                    minWidth = 0.dp,
-                    minHeight = 42.dp,
-                    colors = ButtonDefaults.buttonColors(
-                        color = LqColors.surfaceHigh,
-                        contentColor = LqColors.text,
-                    ),
-                    insideMargin = PaddingValues(0.dp),
+                // 滚动视口受所在一侧剩余空间约束；onSizeChanged 放在 verticalScroll 内侧，
+                // 记录的是按无限高量出的自然内容高度，而不是视口截断后的高度。短内容自然收缩，
+                // 长内容滚到底时 Play 与 Ignore/1..4/Known 状态行仍然完整可达。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .onSizeChanged { naturalContentHeightPx = it.height }
+                        .padding(horizontal = 12.dp, vertical = LqSpace.lg),
                 ) {
-                    Icon(
-                        LqIcons.Play,
-                        contentDescription = null,
-                        tint = LqColors.text,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(LqSpace.sm))
-                    Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-                Spacer(Modifier.height(LqSpace.lg))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
-                    Spacer(Modifier.weight(1f))
-                    (1..4).forEach { level ->
-                        StatusCircle(level, selected = currentLevel == level) {
-                            onState(WordState.Lingq(level))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (currentLevel != null) {
+                            LevelBadge(currentLevel)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        RawText(
+                            text = token.text,
+                            modifier = Modifier.weight(1f),
+                            color = LqColors.textStrong,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(LqSpace.sm))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+                        ) {
+                            Button(
+                                onClick = onExplain,
+                                cornerRadius = LqRadius.pill,
+                                minWidth = 0.dp,
+                                minHeight = 28.dp,
+                                colors = ButtonDefaults.buttonColors(
+                                    color = LqColors.blueSoft,
+                                    contentColor = LqColors.blue,
+                                ),
+                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            ) {
+                                Icon(
+                                    LqIcons.Bot,
+                                    contentDescription = null,
+                                    tint = LqColors.blue,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Spacer(Modifier.width(3.dp))
+                                Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            IconButton(
+                                onClick = onPronounce,
+                                backgroundColor = LqColors.surfaceHigh,
+                                cornerRadius = 17.dp,
+                                minWidth = 34.dp,
+                                minHeight = 34.dp,
+                            ) {
+                                Icon(
+                                    LqIcons.Volume,
+                                    contentDescription = "Pronounce",
+                                    tint = LqColors.text,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+                    Spacer(Modifier.height(LqSpace.md))
+                    token.transliteration?.takeIf { it.isNotBlank() }?.let {
+                        RawText(it, color = LqColors.muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(LqSpace.sm))
+                    }
+                    MeaningList(
+                        meanings = meanings,
+                        loading = meaningsLoading,
+                        // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
+                        // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
+                        inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+                    )
+                    if (meaningsCachedAt != null && meanings.isNotEmpty()) {
+                        Spacer(Modifier.height(LqSpace.xs))
+                        Text(
+                            text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
+                            color = LqColors.faint,
+                            fontSize = 10.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(LqSpace.lg))
+                    Button(
+                        onClick = { speaker.speak(sentence.text) },
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = LqRadius.pill,
+                        minWidth = 0.dp,
+                        minHeight = 42.dp,
+                        colors = ButtonDefaults.buttonColors(
+                            color = LqColors.surfaceHigh,
+                            contentColor = LqColors.text,
+                        ),
+                        insideMargin = PaddingValues(0.dp),
+                    ) {
+                        Icon(
+                            LqIcons.Play,
+                            contentDescription = null,
+                            tint = LqColors.text,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(LqSpace.sm))
+                        Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(Modifier.height(LqSpace.lg))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
+                        Spacer(Modifier.weight(1f))
+                        (1..4).forEachIndexed { index, level ->
+                            if (index > 0) Spacer(Modifier.width(LqSpace.xs))
+                            StatusCircle(level, selected = currentLevel == level) {
+                                onState(WordState.Lingq(level))
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+                    }
                 }
             }
         }
@@ -2157,7 +2405,6 @@ private fun StatusCircle(level: Int, selected: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier
-            .padding(end = LqSpace.sm)
             .size(38.dp)
             .border(
                 width = if (selected) 2.dp else 0.dp,

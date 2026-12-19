@@ -143,19 +143,10 @@ class ExploreViewModel @Inject constructor(
         var shelves: List<ShelfSection> = emptyList()
         var lessons: List<LessonSummary> = emptyList()
         var error: String? = null
-        // 实际生效的等级：内容为空时会放宽到全部等级，并同步回 UI。
-        var appliedLevel = snapshot.level
 
         if (shelvesMode) {
-            var shelvesResult = fetch { api.shelfSections(language, snapshot.level) }
-            var sections = shelvesResult.getOrNull().orEmpty()
-            // 这个等级没有书架时，换成不限等级再取一次。
-            // 只在请求成功且确实为空时放宽；网络失败不再重试一遍。
-            if (sections.isEmpty() && snapshot.level != null && shelvesResult.isSuccess) {
-                appliedLevel = null
-                shelvesResult = fetch { api.shelfSections(language, null) }
-                sections = shelvesResult.getOrNull().orEmpty()
-            }
+            val shelvesResult = fetch { api.shelfSections(language, snapshot.level) }
+            val sections = shelvesResult.getOrNull().orEmpty()
             if (sections.isNotEmpty()) {
                 val mapped = sections.map { shelf ->
                     shelf.copy(
@@ -169,7 +160,7 @@ class ExploreViewModel @Inject constructor(
                 val total = mapped.sumOf { it.lessons.size }
                 if (total < MIN_SHELF_LESSONS) {
                     // 补充页也必须遵守当前等级，否则用户以为筛选生效却混进别的等级。
-                    val extra = fetch { api.searchLessons(language, level = appliedLevel, pageSize = 40) }
+                    val extra = fetch { api.searchLessons(language, level = snapshot.level, pageSize = 40) }
                         .getOrNull()
                         .orEmpty()
                         .map { it.withLocalCounts(language, words) }
@@ -181,18 +172,12 @@ class ExploreViewModel @Inject constructor(
                     shelves = mapped
                 }
             } else {
-                // shelves 为空或失败时用全部课程兜底，至少能显示 All resources。
-                // 等级筛选在 LingQ 那边可能过窄（某个等级没内容），所以逐级放宽：
-                // 先带等级搜，空了就不带等级再搜一次。
-                var fallback = fetch {
+                // shelves 为空或失败时，只用「同一个等级」搜一页兜底，不再静默放宽到全部等级：
+                // 否则 UI 会显示 All、结果却可能来自旧等级，而且再点 All 还会因 level 已是 null 而早退。
+                val fallback = fetch {
                     api.searchLessons(language, level = snapshot.level, pageSize = 40)
                 }
-                var all = fallback.getOrNull().orEmpty()
-                if (all.isEmpty() && snapshot.level != null && fallback.isSuccess) {
-                    appliedLevel = null
-                    fallback = fetch { api.searchLessons(language, pageSize = 40) }
-                    all = fallback.getOrNull().orEmpty()
-                }
+                val all = fallback.getOrNull().orEmpty()
                 val mapped = all
                     .map { it.withLocalCounts(language, words) }
                     .sortedForDisplay(sort)
@@ -203,7 +188,7 @@ class ExploreViewModel @Inject constructor(
                 }
             }
         } else {
-            var lessonsResult = fetch {
+            val lessonsResult = fetch {
                 api.searchLessons(
                     language = language,
                     query = snapshot.query.trim().ifBlank { null },
@@ -212,35 +197,18 @@ class ExploreViewModel @Inject constructor(
                     pageSize = 40,
                 )
             }
-            var items = lessonsResult.getOrNull().orEmpty()
-            // 该等级下没有结果时去掉等级再搜，避免整页空白。
-            if (items.isEmpty() && snapshot.level != null && lessonsResult.isSuccess) {
-                appliedLevel = null
-                lessonsResult = fetch {
-                    api.searchLessons(
-                        language = language,
-                        query = snapshot.query.trim().ifBlank { null },
-                        level = null,
-                        provider = snapshot.providerId,
-                        pageSize = 40,
-                    )
-                }
-                items = lessonsResult.getOrNull().orEmpty()
-            }
-            lessons = items
+            // 该等级没有结果就保留选中等级，交给现有空态；不再去掉等级偷偷重搜。
+            lessons = lessonsResult.getOrNull().orEmpty()
                 .map { it.withLocalCounts(language, words) }
                 .sortedForDisplay(sort)
             error = lessonsResult.exceptionOrNull()?.message
         }
         if (token != generation) return
-        // 等级被放宽过就写回本地设置，否则下次加载又会带着旧等级试一遍、再放宽。
-        if (appliedLevel != snapshot.level) session.saveLanguageLevel(language, null)
 
         _state.update { state ->
             // 用户已经改了条件，旧请求的结果直接丢弃。
-            val levelOk = state.level == snapshot.level || state.level == appliedLevel
             if (state.query != snapshot.query ||
-                !levelOk ||
+                state.level != snapshot.level ||
                 state.providerId != snapshot.providerId
             ) {
                 state
@@ -248,7 +216,7 @@ class ExploreViewModel @Inject constructor(
                 state.copy(
                     loading = false,
                     hasLoaded = true,
-                    level = appliedLevel,
+                    level = snapshot.level,
                     shelves = shelves,
                     lessons = lessons,
                     error = error,

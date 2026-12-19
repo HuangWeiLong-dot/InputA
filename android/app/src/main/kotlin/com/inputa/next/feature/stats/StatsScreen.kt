@@ -1,6 +1,7 @@
 package com.inputa.next.feature.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
@@ -62,6 +62,9 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
+
+private val KnownHeroGlassColor = Color(0xFF101014).copy(alpha = 0.52f)
+private val KnownHeroGlassBorder = Color.White.copy(alpha = 0.10f)
 
 /**
  * 统计详情：概览（已知词 / 每日目标）→ 词库按状态拆解。
@@ -217,6 +220,7 @@ private fun KnownWordsHero(
     onOpenWordLibrary: (VocabFilter) -> Unit,
 ) {
     val progress = if (totalWords <= 0) 0f else knownWords.toFloat() / totalWords
+    val shape = RoundedCornerShape(LqRadius.card)
     Card(
         onClick = { onOpenWordLibrary(VocabFilter.Known) },
         modifier = Modifier.fillMaxWidth(),
@@ -231,10 +235,9 @@ private fun KnownWordsHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(LqRadius.card))
-                .background(
-                    Brush.horizontalGradient(listOf(LqColors.knownStart, LqColors.knownEnd)),
-                )
+                .clip(shape)
+                .background(KnownHeroGlassColor)
+                .border(1.dp, KnownHeroGlassBorder, shape)
                 .padding(LqSpace.xl),
         ) {
             Column {

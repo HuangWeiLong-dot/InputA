@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,12 +41,17 @@ fun RemoteImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val resolved = remember(url) { url?.absoluteUrl() }
-    val bitmap by produceState(
-        initialValue = resolved?.let { ImageMemory.get(it) },
-        key1 = resolved,
-    ) {
-        if (resolved == null || value != null) return@produceState
-        value = withContext(Dispatchers.IO) { ImageMemory.load(resolved) }
+    // 卡片可能在同一个 composition slot 换绑到另一节课；按解析后的 URL 重置状态，
+    // 避免沿用旧图，并在命中缓存时直接显示新图。
+    val bitmap by key(resolved) {
+        produceState<ImageBitmap?>(
+            initialValue = resolved?.let { ImageMemory.get(it) },
+            key1 = resolved,
+        ) {
+            value = resolved?.let { ImageMemory.get(it) }
+            if (resolved == null || value != null) return@produceState
+            value = withContext(Dispatchers.IO) { ImageMemory.load(resolved) }
+        }
     }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         val image = bitmap
