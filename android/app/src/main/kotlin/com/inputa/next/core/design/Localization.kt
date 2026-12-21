@@ -547,6 +547,7 @@ private val ZH: Map<String, String> = mapOf(
         "通过链接或文件导入的课程会出现在这里。",
     "Remove from device" to "从本机移除",
     "Remove from playlist" to "从播放列表移除",
+    "Pronounce" to "发音",
     "Previous" to "上一首",
     "Next" to "下一首",
     "Edit lesson" to "编辑课程",
@@ -588,6 +589,10 @@ private val ZH_PATTERNS: List<Pair<Regex, String>> = listOf(
     Regex("^Today  ([\\d,]+) / ([\\d,]+)$") to "今天  \$1 / \$2",
     Regex("^You reviewed (\\d+) Inputa words\\.$") to "你复习了 \$1 个 Inputa 单词。",
     Regex("^Inputa level (.+)$") to "Inputa 等级 \$1",
+    Regex("^Updated \"(.+)\"$") to "已更新“\$1”",
+    Regex("^Removed \"(.+)\"$") to "已移除“\$1”",
+    Regex("^([\\d,]+) saved · ([\\d,]+) queued · ([\\d,]+) custom · ([\\d,]+) imported$") to
+        "已收藏 \$1 · 队列 \$2 · 自定义 \$3 · 已导入 \$4",
     Regex("^([\\d,]+) min$") to "\$1 分钟",
     Regex("^([\\d,]+)m$") to "\$1分钟",
     Regex("^([\\d,]+)h ([\\d,]+)m$") to "\$1小时 \$2分钟",
