@@ -510,6 +510,7 @@ fun LqEmptyState(
     icon: ImageVector = LqIcons.BookOpen,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    actionHeight: Dp = 46.dp,
 ) {
     Column(
         modifier = modifier
@@ -542,7 +543,7 @@ fun LqEmptyState(
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(LqSpace.lg))
-            SecondaryButton(label = actionLabel, onClick = onAction)
+            SecondaryButton(label = actionLabel, onClick = onAction, height = actionHeight)
         }
     }
 }
@@ -933,7 +934,7 @@ fun LqQuietTopBar(
                         text = subtitle,
                         color = LqColors.muted,
                         fontSize = LqType.caption,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

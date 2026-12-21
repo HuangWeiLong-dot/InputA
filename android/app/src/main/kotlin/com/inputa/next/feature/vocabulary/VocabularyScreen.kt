@@ -182,6 +182,7 @@ fun VocabularyScreen(
                                 "Try a different filter or search term."
                             },
                             icon = LqIcons.Bookmarked,
+                            actionHeight = 48.dp,
                         )
 
                         else -> LazyColumn(

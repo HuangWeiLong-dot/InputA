@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -184,6 +186,7 @@ fun PlaylistScreen(
                         icon = LqIcons.Headphones,
                         actionLabel = "Browse lessons",
                         onAction = onExplore,
+                        actionHeight = 48.dp,
                     )
                 }
             }
@@ -291,6 +294,13 @@ private fun NowPlayingCard(
     onDismissError: () -> Unit,
 ) {
     val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
+    val toggleLabel = localized(
+        when {
+            loading -> "Loading audio…"
+            playing -> "Pause"
+            else -> "Play"
+        },
+    )
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = LqRadius.card,
@@ -375,7 +385,9 @@ private fun NowPlayingCard(
             Spacer(Modifier.width(LqSpace.lg))
             IconButton(
                 onClick = onToggle,
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier
+                    .size(52.dp)
+                    .semantics { contentDescription = toggleLabel },
                 backgroundColor = LqColors.blueStrong,
                 cornerRadius = 26.dp,
                 minWidth = 52.dp,
@@ -631,6 +643,13 @@ private fun PlaylistRow(
     onPlay: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val rowPlayLabel = localized(
+        when {
+            loading -> "Loading audio…"
+            playing -> "Pause"
+            else -> "Play"
+        },
+    )
     QuietLessonCard(onClick = onPlay, current = current) {
         Box(
             modifier = Modifier
@@ -660,7 +679,9 @@ private fun PlaylistRow(
         // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。
         IconButton(
             onClick = onPlay,
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = rowPlayLabel },
             backgroundColor = if (current) LqColors.blueDeep else LqColors.surfaceHigh,
             cornerRadius = 24.dp,
             minWidth = 48.dp,
