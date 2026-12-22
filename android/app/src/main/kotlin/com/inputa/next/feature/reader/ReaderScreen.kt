@@ -129,6 +129,9 @@ import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
+import com.inputa.next.core.design.LqProgressBar
+import com.inputa.next.core.design.LqQuietTopBar
+import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
@@ -144,7 +147,6 @@ import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
@@ -488,7 +490,7 @@ fun ReaderScreen(
                 ) {
                     Icon(
                         LqIcons.ChevronDown,
-                        contentDescription = "Exit fullscreen",
+                        contentDescription = localized("Exit fullscreen"),
                         tint = LqColors.text,
                         modifier = Modifier.size(19.dp),
                     )
@@ -585,33 +587,6 @@ fun ReaderScreen(
 }
 
 @Composable
-private fun ReaderProgress(progress: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.height(16.dp)) {
-        val height = 5.dp.toPx()
-        val centerY = size.height / 2f
-        val radius = CornerRadius(height / 2f)
-        drawRoundRect(
-            color = LqColors.surfaceHigh,
-            topLeft = Offset(0f, centerY - height / 2f),
-            size = Size(size.width, height),
-            cornerRadius = radius,
-        )
-        val fill = (size.width * progress.coerceIn(0f, 1f)).coerceAtLeast(height)
-        drawRoundRect(
-            color = LqColors.green,
-            topLeft = Offset(0f, centerY - height / 2f),
-            size = Size(fill, height),
-            cornerRadius = radius,
-        )
-        drawCircle(
-            color = Color.White,
-            radius = 5.dp.toPx(),
-            center = Offset(fill.coerceIn(0f, size.width), centerY),
-        )
-    }
-}
-
-@Composable
 private fun ReaderTopBar(
     title: String,
     progress: Float,
@@ -624,23 +599,20 @@ private fun ReaderTopBar(
     onFullscreen: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    // 顶栏用 Miuix 的小标题栏：返回键、课程标题、新词入口与 ⋯ 菜单都保持原样，
-    // 阅读进度条放进 bottomContent，仍然贴在标题下方整宽显示。
-    SmallTopAppBar(
+    LqQuietTopBar(
         title = title,
-        color = LqColors.bg,
-        titleColor = LqColors.textStrong,
-        navigationIcon = {
+        rawTitle = true,
+        leading = {
             IconButton(
                 onClick = onBack,
                 backgroundColor = Color.Transparent,
                 cornerRadius = 20.dp,
-                minWidth = 40.dp,
-                minHeight = 40.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
             ) {
                 Icon(
                     LqIcons.ArrowLeft,
-                    contentDescription = "Back",
+                    contentDescription = localized("Back"),
                     tint = LqColors.text,
                     modifier = Modifier.size(19.dp),
                 )
@@ -652,8 +624,8 @@ private fun ReaderTopBar(
                     modifier = Modifier
                         .padding(end = LqSpace.sm)
                         .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.blueSoft)
                         .clickable(onClick = onNewWords)
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -671,7 +643,7 @@ private fun ReaderTopBar(
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.width(2.dp))
-                    Text("new", color = LqColors.blue, fontSize = 10.sp)
+                    Text("new", color = LqColors.blue, fontSize = 12.sp, maxLines = 1)
                 }
             }
             Box {
@@ -679,12 +651,12 @@ private fun ReaderTopBar(
                     onClick = { menuOpen = true },
                     backgroundColor = Color.Transparent,
                     cornerRadius = 20.dp,
-                    minWidth = 40.dp,
-                    minHeight = 40.dp,
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
                 ) {
                     Icon(
                         LqIcons.MoreHorizontal,
-                        contentDescription = "More",
+                        contentDescription = localized("More"),
                         tint = LqColors.text,
                         modifier = Modifier.size(20.dp),
                     )
@@ -741,15 +713,14 @@ private fun ReaderTopBar(
                 }
             }
         },
-        bottomContent = {
-            ReaderProgress(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LqSpace.xl)
-                    .padding(bottom = LqSpace.xs),
-            )
-        },
+    )
+    LqProgressBar(
+        height = 4.dp,
+        progress = progress,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LqSpace.xl)
+            .padding(bottom = LqSpace.md),
     )
 }
 
@@ -1405,9 +1376,9 @@ private fun RepeatModeMenu(
                     RepeatMode.All -> LqIcons.Repeat
                 },
                 contentDescription = when (mode) {
-                    RepeatMode.Off -> "Loop off"
-                    RepeatMode.One -> "Repeat one"
-                    RepeatMode.All -> "Repeat all"
+                    RepeatMode.Off -> localized("Loop off")
+                    RepeatMode.One -> localized("Repeat one")
+                    RepeatMode.All -> localized("Repeat all")
                 },
                 tint = if (mode == RepeatMode.Off) LqColors.muted else LqColors.blue,
                 modifier = Modifier.size(17.dp),
@@ -1500,7 +1471,7 @@ private fun VolumeMenu(
         ) {
             Icon(
                 imageVector = LqIcons.Volume,
-                contentDescription = "Volume",
+                contentDescription = localized("Volume"),
                 tint = if (volume > 0f) LqColors.text else LqColors.muted,
                 modifier = Modifier.size(17.dp),
             )
@@ -1643,16 +1614,16 @@ private fun ReaderMediaBar(
             onClick = onPlay,
             enabled = audioAvailable,
             modifier = Modifier
-                .size(46.dp)
+                .size(48.dp)
                 .onGloballyPositioned { playOrigin = it.positionInRoot() }
                 .drawBehind { drawCircleBackdrop(backdrop, playOrigin) }
                 .clip(CircleShape)
                 .background(glass)
                 .border(1.dp, glassBorder, CircleShape),
             backgroundColor = Color.Transparent,
-            cornerRadius = 23.dp,
-            minWidth = 46.dp,
-            minHeight = 46.dp,
+            cornerRadius = 24.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
         ) {
             if (loading) {
                 CircularProgressIndicator(
@@ -1663,7 +1634,7 @@ private fun ReaderMediaBar(
             } else {
                 Icon(
                     imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                    contentDescription = if (playing) "Pause" else "Play",
+                    contentDescription = localized(if (playing) "Pause" else "Play"),
                     tint = if (audioAvailable) Color.White else Color.White.copy(alpha = 0.35f),
                     modifier = Modifier.size(20.dp),
                 )
@@ -1755,16 +1726,16 @@ private fun ReaderMediaBar(
         IconButton(
             onClick = onAi,
             modifier = Modifier
-                .size(46.dp)
+                .size(48.dp)
                 .onGloballyPositioned { aiOrigin = it.positionInRoot() }
                 .drawBehind { drawCircleBackdrop(backdrop, aiOrigin) }
                 .clip(CircleShape)
                 .background(glass)
                 .border(1.dp, glassBorder, CircleShape),
             backgroundColor = Color.Transparent,
-            cornerRadius = 23.dp,
-            minWidth = 46.dp,
-            minHeight = 46.dp,
+            cornerRadius = 24.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
         ) {
             Text(
                 text = "A",
@@ -1791,7 +1762,7 @@ private fun MediaBarButton(
         minWidth = 48.dp,
         minHeight = 48.dp,
     ) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = localized(description), tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -1980,10 +1951,10 @@ private fun SheetCloseButton(onClick: () -> Unit) {
         onClick = onClick,
         backgroundColor = Color.Transparent,
         cornerRadius = 16.dp,
-        minWidth = 32.dp,
-        minHeight = 32.dp,
+        minWidth = 48.dp,
+        minHeight = 48.dp,
     ) {
-        Icon(LqIcons.X, contentDescription = "Close", tint = LqColors.muted, modifier = Modifier.size(15.dp))
+        Icon(LqIcons.X, contentDescription = localized("Close"), tint = LqColors.muted, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -2191,8 +2162,8 @@ private fun WordPopup(
                         spotColor = Color.Black.copy(alpha = 0.36f),
                     )
                     .clip(shape)
-                    .background(LqColors.surface)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+                    .background(LqColors.bgSoft)
+                    .border(1.dp, LqColors.border, shape),
             ) {
                 // 滚动视口受所在一侧剩余空间约束；onSizeChanged 放在 verticalScroll 内侧，
                 // 记录的是按无限高量出的自然内容高度，而不是视口截断后的高度。短内容自然收缩，
@@ -2229,7 +2200,7 @@ private fun WordPopup(
                                 onClick = onExplain,
                                 cornerRadius = LqRadius.pill,
                                 minWidth = 0.dp,
-                                minHeight = 28.dp,
+                                minHeight = 48.dp,
                                 colors = ButtonDefaults.buttonColors(
                                     color = LqColors.blueSoft,
                                     contentColor = LqColors.blue,
@@ -2247,14 +2218,14 @@ private fun WordPopup(
                             }
                             IconButton(
                                 onClick = onPronounce,
-                                backgroundColor = LqColors.surfaceHigh,
-                                cornerRadius = 17.dp,
-                                minWidth = 34.dp,
-                                minHeight = 34.dp,
+                                backgroundColor = Color.Transparent,
+                                cornerRadius = 24.dp,
+                                minWidth = 48.dp,
+                                minHeight = 48.dp,
                             ) {
                                 Icon(
                                     LqIcons.Volume,
-                                    contentDescription = "Pronounce",
+                                    contentDescription = localized("Pronounce"),
                                     tint = LqColors.text,
                                     modifier = Modifier.size(17.dp),
                                 )
@@ -2287,7 +2258,7 @@ private fun WordPopup(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = LqRadius.pill,
                         minWidth = 0.dp,
-                        minHeight = 42.dp,
+                        minHeight = 48.dp,
                         colors = ButtonDefaults.buttonColors(
                             color = LqColors.surfaceHigh,
                             contentColor = LqColors.text,
@@ -2362,7 +2333,7 @@ private fun MeaningList(meanings: List<Meaning>, loading: Boolean, inline: Strin
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(LqRadius.control))
-                        .background(LqColors.bgSoft)
+                        .background(LqColors.surfaceHigh)
                         .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2388,7 +2359,7 @@ private fun MeaningBox(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(LqRadius.control))
-            .background(LqColors.bgSoft)
+            .background(LqColors.surfaceHigh)
             .padding(LqSpace.md),
     ) {
         RawText(text, color = LqColors.faint, fontSize = 14.sp)
@@ -2445,7 +2416,7 @@ private fun StatusIcon(
         minWidth = 38.dp,
         minHeight = 38.dp,
     ) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = localized(description), tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 

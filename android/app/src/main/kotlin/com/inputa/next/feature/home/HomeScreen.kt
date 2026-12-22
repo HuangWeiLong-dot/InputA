@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -63,7 +62,7 @@ import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
-import com.inputa.next.core.design.LqSectionHeader
+import com.inputa.next.core.design.LqQuietSectionHeader
 import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqSourceTag
 import com.inputa.next.core.design.LqSpace
@@ -72,6 +71,9 @@ import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.formatCompactNumber
+import com.inputa.next.core.design.LqProgressBar
+import com.inputa.next.core.design.LqQuietTopBar
+import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
 import com.inputa.next.feature.common.ProfileSheet
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -81,8 +83,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -91,10 +91,9 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
- * LingQ 7 首页：头像/语言 → Known Words 毛玻璃卡 → Continue Studying → Picked For You。
- * 所有数字来自真实接口；拿不到就显示「—」，不写假数据。
+ * LingQ 7 首页：头像/语言 → 本地词汇统计 → Continue Studying → Picked For You。
  *
- * #58：层级按「统计 → 继续学习 → 推荐」重排，区块标题用 LqSectionHeader / SmallTitle，
+ * #58：层级按「统计 → 继续学习 → 推荐」重排，区块标题用 LqQuietSectionHeader / SmallTitle，
  * 列表行改用 Miuix Card / BasicComponent 提供按下反馈，加载/空/错误状态统一走共享占位组件。
  */
 @Composable
@@ -120,17 +119,25 @@ fun HomeScreen(
         viewModel.load(refresh = hasData)
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(LqColors.bg),
     ) {
+        HomeHeader(
+            username = state.username,
+            avatarPath = state.avatarPath,
+            languageName = state.languageName,
+            languageCode = state.languageCode,
+            languageLevel = state.languageLevel,
+            onOpenProfile = { showProfile = true },
+            onOpenSettings = onOpenSettings,
+            onOpenLanguages = onOpenLanguages,
+        )
         PullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { viewModel.load(refresh = true) },
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = LqSpace.md),
             color = LqColors.blue,
             refreshTexts = remember(uiLanguage) {
@@ -157,17 +164,6 @@ fun HomeScreen(
                 ),
             ) {
                 item(key = "header") {
-                    HomeHeader(
-                        username = state.username,
-                        avatarPath = state.avatarPath,
-                        languageName = state.languageName,
-                        languageCode = state.languageCode,
-                        languageLevel = state.languageLevel,
-                        onOpenProfile = { showProfile = true },
-                        onOpenSettings = onOpenSettings,
-                        onOpenLanguages = onOpenLanguages,
-                    )
-                    Spacer(Modifier.height(LqSpace.xl))
                     KnownWordsCard(
                         knownCount = state.knownCount,
                         inputaCount = state.inputaCount,
@@ -198,13 +194,11 @@ fun HomeScreen(
 
                 if (state.continueLessons.isNotEmpty()) {
                     item(key = "continue-header") {
-                        Spacer(Modifier.height(LqSpace.xxl))
-                        LqSectionHeader(
+                        LqQuietSectionHeader(
                             title = "Continue Studying",
-                            action = "View All",
+                            actionLabel = "View All",
                             onAction = onExplore,
                         )
-                        Spacer(Modifier.height(LqSpace.md))
                     }
                     item(key = "continue-row") {
                         LazyRow(
@@ -220,13 +214,11 @@ fun HomeScreen(
 
                 if (state.savedLessons.isNotEmpty()) {
                     item(key = "saved-header") {
-                        Spacer(Modifier.height(LqSpace.xxl))
-                        LqSectionHeader(
+                        LqQuietSectionHeader(
                             title = "Saved Lessons",
-                            action = "View All",
+                            actionLabel = "View All",
                             onAction = onOpenSaved,
                         )
-                        Spacer(Modifier.height(LqSpace.md))
                     }
                     item(key = "saved-row") {
                         LazyRow(
@@ -259,7 +251,7 @@ fun HomeScreen(
                                 cornerRadius = LqRadius.card,
                                 insideMargin = PaddingValues(0.dp),
                                 colors = CardDefaults.defaultColors(
-                                    color = LqColors.surface,
+                                    color = LqColors.bgSoft,
                                     contentColor = LqColors.text,
                                 ),
                             ) {
@@ -283,13 +275,13 @@ fun HomeScreen(
 
                 if (!state.loading && state.continueLessons.isEmpty() && state.picked.isEmpty() && state.error == null) {
                     item(key = "empty") {
-                        Spacer(Modifier.height(LqSpace.xxl))
-                        LqSectionHeader(title = "Picked For You")
+                        LqQuietSectionHeader(title = "Picked For You")
                         LqEmptyState(
                             title = "No lessons yet",
                             message = "Find something you want to read or listen to in Explore.",
                             icon = LqIcons.BookOpen,
                             actionLabel = "Explore lessons",
+                            actionHeight = 48.dp,
                             onAction = onExplore,
                         )
                     }
@@ -325,7 +317,7 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
         cornerRadius = LqRadius.card,
         insideMargin = PaddingValues(LqSpace.md),
         colors = CardDefaults.defaultColors(
-            color = LqColors.surface,
+            color = LqColors.bgSoft,
             contentColor = LqColors.text,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
@@ -382,12 +374,12 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
                 modifier = Modifier.padding(LqSpace.xs),
                 backgroundColor = LqColors.blueStrong,
                 cornerRadius = 20.dp,
-                minWidth = 40.dp,
-                minHeight = 40.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
             ) {
                 Icon(
                     LqIcons.Play,
-                    contentDescription = "Continue lesson",
+                    contentDescription = localized("Continue lesson"),
                     tint = Color.White,
                     modifier = Modifier.padding(start = 2.dp).size(16.dp),
                 )
@@ -405,7 +397,7 @@ private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
         cornerRadius = LqRadius.card,
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(
-            color = LqColors.surface,
+            color = LqColors.bgSoft,
             contentColor = LqColors.text,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
@@ -456,92 +448,47 @@ private fun HomeHeader(
     onOpenSettings: () -> Unit,
     onOpenLanguages: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(
+    val language = localized(languageName)
+    val switchLanguage = localized("Switch language")
+    val profile = localized("Edit Profile")
+    LqQuietTopBar(
+        title = username.ifBlank { "Inputa" },
+        rawTitle = true,
+        subtitle = listOfNotNull(language, languageCode.uppercase(), languageLevel?.let { "Lv.$it" })
+            .joinToString(" · ") + " ▾",
+        titleModifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(LqRadius.control))
+            .clickable(onClickLabel = switchLanguage, onClick = onOpenLanguages),
+    ) {
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(48.dp)
+                .clickable(onClickLabel = profile, onClick = onOpenProfile),
         ) {
-            Box(
+            AvatarImage(
+                path = avatarPath,
+                fallback = username,
+                modifier = Modifier.fillMaxSize().clip(CircleShape).background(LqColors.surfaceHigh),
+            )
+            LqFlagBadge(
+                code = languageCode,
+                size = 20.dp,
                 modifier = Modifier
-                    .size(52.dp)
-                    .clickable(onClick = onOpenProfile),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(LqColors.surfaceHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AvatarImage(
-                        path = avatarPath,
-                        fallback = username,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                    LqFlagBadge(
-                        code = languageCode,
-                        size = 20.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .border(1.dp, LqColors.surfaceHigh, RoundedCornerShape(7.dp)),
-                    )
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(LqRadius.control))
-                    .clickable(onClick = onOpenLanguages)
-                    .padding(vertical = 4.dp),
-            ) {
-                RawText(
-                    text = username.takeIf { it.isNotBlank() } ?: "Inputa",
-                    color = LqColors.textStrong,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(languageName, color = LqColors.muted, fontSize = 12.sp)
-                    Spacer(Modifier.width(LqSpace.xs))
-                    LqDot(LqColors.faint, 3.dp)
-                    Spacer(Modifier.width(LqSpace.xs))
-                    Text(languageCode.uppercase(), color = LqColors.faint, fontSize = 11.sp)
-                    languageLevel?.let { level ->
-                        Spacer(Modifier.width(LqSpace.xs))
-                        LqDot(LqColors.faint, 3.dp)
-                        Spacer(Modifier.width(LqSpace.xs))
-                        Text("Lv.$level", color = LqColors.muted, fontSize = 11.sp)
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        LqIcons.ChevronDown,
-                        contentDescription = "Switch language",
-                        tint = LqColors.faint,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
+                    .align(Alignment.BottomStart)
+                    .border(1.dp, LqColors.bg, RoundedCornerShape(7.dp)),
+            )
         }
         LqIconButton(
             icon = LqIcons.Settings,
-            contentDescription = "Settings",
+            contentDescription = localized("Settings"),
             onClick = onOpenSettings,
-            size = 40.dp,
-            iconSize = 20.dp,
-            background = LqColors.surface,
+            size = 48.dp,
+            background = Color.Transparent,
         )
     }
 }
 
-/**
- * Known Words 毛玻璃卡：半透明深底 + 白色描边，与底栏同一材质。
- * 卡背没有可透出的滚动内容，所以复刻材质而不是采样模糊。
- */
 @Composable
 private fun KnownWordsCard(
     knownCount: Int,
@@ -555,14 +502,12 @@ private fun KnownWordsCard(
     val statsLabel = LocalAppLanguage.current.translate("All Stats")
     Card(
         onClick = onOpenStats,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(LqRadius.card)),
+        modifier = Modifier.fillMaxWidth(),
         cornerRadius = LqRadius.card,
         insideMargin = PaddingValues(LqSpace.xl),
         colors = CardDefaults.defaultColors(
-            color = Color(0xFF101014).copy(alpha = 0.40f),
-            contentColor = Color.White,
+            color = LqColors.bgSoft,
+            contentColor = LqColors.textStrong,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
     ) {
@@ -571,7 +516,7 @@ private fun KnownWordsCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Known Words",
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = LqColors.muted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 0.4.sp,
@@ -580,14 +525,14 @@ private fun KnownWordsCard(
                     // 这里的数字是本机词状态算的，和服务端 profile 无关。
                     LqSourceTag(
                         label = "Local",
-                        tint = Color.White,
-                        background = Color.White.copy(alpha = 0.16f),
+                        tint = LqColors.blue,
+                        background = LqColors.blueSoft,
                     )
                 }
                 LqAnimatedCount(
                     value = knownCount,
                     loading = loading,
-                    color = Color.White,
+                    color = LqColors.textStrong,
                     fontSize = LqType.hero,
                     letterSpacing = (-0.6).sp,
                     pulseSize = DpSize(96.dp, 28.dp),
@@ -596,44 +541,36 @@ private fun KnownWordsCard(
             Button(
                 onClick = onOpenStats,
                 cornerRadius = LqRadius.pill,
-                minWidth = 0.dp,
-                minHeight = 34.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
                 insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.sm),
                 colors = ButtonDefaults.buttonColors(
-                    color = Color.White.copy(alpha = 0.18f),
-                    disabledColor = Color.White.copy(alpha = 0.18f),
-                    contentColor = Color.White,
-                    disabledContentColor = Color.White,
+                    color = LqColors.blueSoft,
+                    disabledColor = LqColors.blueSoft,
+                    contentColor = LqColors.textStrong,
+                    disabledContentColor = LqColors.textStrong,
                 ),
             ) {
                 Text(
                     text = statsLabel,
-                    color = Color.White,
+                    color = LqColors.blue,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Icon(
                     LqIcons.ChevronRight,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = LqColors.blue,
                     modifier = Modifier.size(14.dp),
                 )
             }
         }
         Spacer(Modifier.height(LqSpace.lg))
-        LinearProgressIndicator(
-            progress = knownProgress.coerceIn(0f, 1f),
-            height = 7.dp,
-            colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                foregroundColor = Color.White,
-                disabledForegroundColor = Color.White,
-                backgroundColor = Color.White.copy(alpha = 0.20f),
-            ),
-        )
+        LqProgressBar(progress = knownProgress.coerceIn(0f, 1f), height = 4.dp)
         Spacer(Modifier.height(LqSpace.sm))
         Text(
             text = "${formatCompactNumber(totalCount)} words tracked",
-            color = Color.White.copy(alpha = 0.82f),
+            color = LqColors.muted,
             fontSize = 11.sp,
         )
         Spacer(Modifier.height(LqSpace.md))
@@ -658,12 +595,12 @@ private fun BandMetric(
         LqAnimatedCount(
             value = value,
             loading = loading,
-            color = Color.White,
+            color = LqColors.textStrong,
             fontSize = 16.sp,
             pulseSize = DpSize(44.dp, 14.dp),
         )
         Spacer(Modifier.height(1.dp))
-        Text(label, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1)
+        Text(label, color = LqColors.muted, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -674,7 +611,7 @@ private fun BandDivider() {
             .padding(horizontal = LqSpace.md)
             .height(24.dp),
     ) {
-        VerticalDivider(color = Color.White.copy(alpha = 0.16f))
+        VerticalDivider(color = LqColors.border)
     }
 }
 
@@ -737,7 +674,7 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
         cornerRadius = LqRadius.card,
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(
-            color = LqColors.surface,
+            color = LqColors.bgSoft,
             contentColor = LqColors.text,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
@@ -785,12 +722,12 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
                     .padding(LqSpace.md),
                 backgroundColor = Color.White,
                 cornerRadius = 18.dp,
-                minWidth = 36.dp,
-                minHeight = 36.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
             ) {
                 Icon(
                     LqIcons.Play,
-                    contentDescription = "Open lesson",
+                    contentDescription = localized("Open lesson"),
                     tint = Color(0xFF111113),
                     modifier = Modifier.padding(start = 2.dp).size(16.dp),
                 )
@@ -816,15 +753,7 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(LqSpace.md))
-            LinearProgressIndicator(
-                progress = if (lesson.isCompleted) 1f else 0f,
-                height = 4.dp,
-                colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                    foregroundColor = if (lesson.isCompleted) LqColors.green else LqColors.blue,
-                    disabledForegroundColor = LqColors.blue,
-                    backgroundColor = LqColors.surfaceHigh,
-                ),
-            )
+            LqProgressBar(progress = if (lesson.isCompleted) 1f else 0f, height = 4.dp)
             Spacer(Modifier.height(LqSpace.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LqDot(LqColors.blue)
@@ -872,8 +801,8 @@ private fun PickedHeader(
             text = if (lessonSort == LessonSort.Ascending) "1→9" else "9→1",
             onClick = onToggleSort,
             cornerRadius = LqRadius.pill,
-            minWidth = 0.dp,
-            minHeight = 32.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
             insideMargin = PaddingValues(horizontal = LqSpace.sm, vertical = 0.dp),
             textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
             colors = ButtonDefaults.textButtonColors(
@@ -887,8 +816,8 @@ private fun PickedHeader(
             text = uiLanguage.translate("Search"),
             onClick = onSearch,
             cornerRadius = LqRadius.pill,
-            minWidth = 0.dp,
-            minHeight = 32.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
             insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = 0.dp),
             textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             colors = ButtonDefaults.textButtonColors(
@@ -1035,12 +964,12 @@ private fun LanguageSheet(
                 onClick = onDismiss,
                 backgroundColor = Color.Transparent,
                 cornerRadius = 16.dp,
-                minWidth = 32.dp,
-                minHeight = 32.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
             ) {
                 Icon(
                     LqIcons.X,
-                    contentDescription = "Close",
+                    contentDescription = localized("Close"),
                     tint = LqColors.muted,
                     modifier = Modifier.size(15.dp),
                 )
