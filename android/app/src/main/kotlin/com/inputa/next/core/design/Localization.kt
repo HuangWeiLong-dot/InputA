@@ -393,6 +393,8 @@ private val ZH: Map<String, String> = mapOf(
     "Lesson audio" to "课程音频",
     "Playback controls for the lesson audio." to "课程音频的播放控制。",
     "Loading audio…" to "正在加载音频…",
+    "Could not load this lesson's audio." to "无法加载这节课的音频。",
+    "Could not play this audio." to "无法播放这段音频。",
     "Playing" to "播放中",
     "Paused" to "已暂停",
     "Play" to "播放",
@@ -547,6 +549,7 @@ private val ZH: Map<String, String> = mapOf(
         "通过链接或文件导入的课程会出现在这里。",
     "Remove from device" to "从本机移除",
     "Remove from playlist" to "从播放列表移除",
+    "Pronounce" to "发音",
     "Previous" to "上一首",
     "Next" to "下一首",
     "Edit lesson" to "编辑课程",
@@ -588,6 +591,10 @@ private val ZH_PATTERNS: List<Pair<Regex, String>> = listOf(
     Regex("^Today  ([\\d,]+) / ([\\d,]+)$") to "今天  \$1 / \$2",
     Regex("^You reviewed (\\d+) Inputa words\\.$") to "你复习了 \$1 个 Inputa 单词。",
     Regex("^Inputa level (.+)$") to "Inputa 等级 \$1",
+    Regex("^Updated \"(.+)\"$") to "已更新“\$1”",
+    Regex("^Removed \"(.+)\"$") to "已移除“\$1”",
+    Regex("^([\\d,]+) saved · ([\\d,]+) queued · ([\\d,]+) custom · ([\\d,]+) imported$") to
+        "已收藏 \$1 · 队列 \$2 · 自定义 \$3 · 已导入 \$4",
     Regex("^([\\d,]+) min$") to "\$1 分钟",
     Regex("^([\\d,]+)m$") to "\$1分钟",
     Regex("^([\\d,]+)h ([\\d,]+)m$") to "\$1小时 \$2分钟",
@@ -602,6 +609,7 @@ private val ZH_PATTERNS: List<Pair<Regex, String>> = listOf(
     Regex("^Sign-in failed \\(HTTP (\\d+)\\)$") to "登录失败（HTTP \$1）",
     Regex("^Verification failed \\(HTTP (\\d+)\\)$") to "验证失败（HTTP \$1）",
     Regex("^Request failed \\(HTTP (\\d+)\\)$") to "请求失败（HTTP \$1）",
+    Regex("^Audio error \\((.+)/(.+)\\)\\.$") to "音频错误（\$1/\$2）。",
 )
 
 fun AppLanguage.translate(text: String): String {

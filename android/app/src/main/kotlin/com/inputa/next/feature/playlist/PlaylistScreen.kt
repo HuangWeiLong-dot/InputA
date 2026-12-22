@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,13 +41,14 @@ import com.inputa.next.core.data.local.ImportedLesson
 import com.inputa.next.core.data.local.LocalLesson
 import com.inputa.next.core.data.local.toLessonSummary
 import com.inputa.next.core.design.DurationLabel
-import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
+import com.inputa.next.core.design.LqQuietSectionHeader
+import com.inputa.next.core.design.LqQuietTopBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -53,22 +56,19 @@ import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
-import com.inputa.next.core.design.translate
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 课程页（底栏 Lessons）：书签 + 播放队列 + 本机自定义 + 导入历史。
  *
  * #75：独立 Saved 页并入此处；分组顺序为 Bookmarks → Playlist → Custom → Imported。
- * 独立 Saved 屏已移除，首页「View All」改为跳到本页。
+ * 视觉对齐 Explore 0.6.1 Quiet Library：Miuix Scaffold、左对齐大标题、20dp bgSoft 卡片与 48dp 触控。
  */
 @Composable
 fun PlaylistScreen(
@@ -93,40 +93,25 @@ fun PlaylistScreen(
     // 切回 Lessons 或从课程预览返回时重拉书签（BookmarkStore 无 Flow）。
     LaunchedEffect(Unit) { viewModel.refreshBookmarks() }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = LqSpace.xl, end = LqSpace.xl, top = LqSpace.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Lessons",
-                    color = LqColors.textStrong,
-                    fontSize = LqType.headline,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = when {
-                        bookmarks.isEmpty() && customSorted.isEmpty() && items.isEmpty() ->
-                            "No lessons yet"
-                        else ->
-                            "${bookmarks.size} saved · ${items.size} queued · ${customSorted.size} custom"
-                    },
-                    color = LqColors.muted,
-                    fontSize = 12.sp,
-                )
-            }
-        }
-        Spacer(Modifier.height(LqSpace.sm))
-
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        topBar = {
+            LqQuietTopBar(
+                title = "Lessons",
+                subtitle = lessonsSummary(
+                    saved = bookmarks.size,
+                    queued = items.size,
+                    custom = customSorted.size,
+                    imported = importedSorted.size,
+                ),
+            )
+        },
+    ) { padding ->
         LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
             contentPadding = PaddingValues(
                 start = LqSpace.xl,
                 end = LqSpace.xl,
@@ -135,7 +120,7 @@ fun PlaylistScreen(
         ) {
             // 1. 书签（原 Saved 页）
             item(key = "bookmarks-header") {
-                SectionHeader(title = "Bookmarks", count = bookmarks.size)
+                LqQuietSectionHeader(title = "Bookmarks", count = bookmarks.size)
             }
             if (bookmarks.isEmpty()) {
                 item(key = "bookmarks-empty") {
@@ -152,12 +137,12 @@ fun PlaylistScreen(
                     onOpen = { onOpenLesson(lesson) },
                     onRemove = { viewModel.removeBookmark(lesson) },
                 )
-                Spacer(Modifier.height(LqSpace.sm))
+                Spacer(Modifier.height(LqSpace.xs))
             }
 
             // 2. 播放队列
             item(key = "queue-header") {
-                SectionHeader(
+                LqQuietSectionHeader(
                     title = "Playlist",
                     count = items.size,
                     actionLabel = if (clearQueue != null) "Clear" else null,
@@ -191,7 +176,7 @@ fun PlaylistScreen(
                     onPlay = { viewModel.play(entry) },
                     onRemove = { viewModel.remove(entry.lessonId) },
                 )
-                Spacer(Modifier.height(LqSpace.sm))
+                Spacer(Modifier.height(LqSpace.xs))
             }
             if (items.isEmpty()) {
                 item(key = "queue-empty") {
@@ -201,13 +186,14 @@ fun PlaylistScreen(
                         icon = LqIcons.Headphones,
                         actionLabel = "Browse lessons",
                         onAction = onExplore,
+                        actionHeight = 48.dp,
                     )
                 }
             }
 
             // 3. 本机自定义课程
             item(key = "custom-header") {
-                SectionHeader(
+                LqQuietSectionHeader(
                     title = "Custom lessons",
                     count = customSorted.size,
                     actionLabel = "New lesson",
@@ -229,12 +215,12 @@ fun PlaylistScreen(
                     onOpen = { onOpenCustom(lesson.toLessonSummary()) },
                     onEdit = { onEditCustom(lesson.id) },
                 )
-                Spacer(Modifier.height(LqSpace.sm))
+                Spacer(Modifier.height(LqSpace.xs))
             }
 
             // 4. 导入历史（服务端课程，点行走课程预览）
             item(key = "imported-header") {
-                SectionHeader(title = "Imported", count = importedSorted.size)
+                LqQuietSectionHeader(title = "Imported", count = importedSorted.size)
             }
             if (importedSorted.isEmpty()) {
                 item(key = "imported-empty") {
@@ -251,62 +237,22 @@ fun PlaylistScreen(
                     onOpen = { onOpenLesson(entry.toLessonSummary()) },
                     onRemove = { viewModel.removeImported(entry.lessonId) },
                 )
-                Spacer(Modifier.height(LqSpace.sm))
+                Spacer(Modifier.height(LqSpace.xs))
             }
         }
     }
 }
 
-/** 区块标题：Miuix [SmallTitle] + 计数 + 右侧文字动作（新建 / 清空）。 */
-@Composable
-private fun SectionHeader(
-    title: String,
-    count: Int,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = LqSpace.xxl, bottom = LqSpace.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SmallTitle(
-            text = LocalAppLanguage.current.translate(title),
-            textColor = LqColors.textStrong,
-            insideMargin = PaddingValues(0.dp),
-            modifier = Modifier.weight(1f),
-        )
-        if (count > 0) {
-            Text(
-                text = count.toString(),
-                color = LqColors.faint,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.width(LqSpace.xs))
-            Button(
-                onClick = onAction,
-                modifier = Modifier.height(32.dp),
-                cornerRadius = LqRadius.pill,
-                minWidth = 0.dp,
-                minHeight = 32.dp,
-                colors = ButtonDefaults.buttonColors(
-                    color = Color.Transparent,
-                    disabledColor = Color.Transparent,
-                    contentColor = LqColors.blue,
-                    disabledContentColor = LqColors.faint,
-                ),
-                insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = 0.dp),
-            ) {
-                Text(actionLabel, color = LqColors.blue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            }
-        }
+/**
+ * 标题下的概览行：四组都为空时沿用旧文案 "No lessons yet"，否则四组计数全部纳入。
+ * 文案由 Localization 的字典 / 正则翻译为中文。
+ */
+private fun lessonsSummary(saved: Int, queued: Int, custom: Int, imported: Int): String =
+    if (saved == 0 && queued == 0 && custom == 0 && imported == 0) {
+        "No lessons yet"
+    } else {
+        "$saved saved · $queued queued · $custom custom · $imported imported"
     }
-}
 
 /** 区块内的轻量空提示：一行图标 + 说明，不抢空状态的视觉重量。 */
 @Composable
@@ -318,7 +264,7 @@ private fun InlineHint(icon: ImageVector, text: String) {
             color = LqColors.bgSoft,
             contentColor = LqColors.faint,
         ),
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -328,7 +274,7 @@ private fun InlineHint(icon: ImageVector, text: String) {
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(LqSpace.sm))
-            Text(text, color = LqColors.faint, fontSize = 12.sp)
+            Text(text, color = LqColors.faint, fontSize = LqType.caption)
         }
     }
 }
@@ -348,6 +294,13 @@ private fun NowPlayingCard(
     onDismissError: () -> Unit,
 ) {
     val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
+    val toggleLabel = localized(
+        when {
+            loading -> "Loading audio…"
+            playing -> "Pause"
+            else -> "Play"
+        },
+    )
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = LqRadius.card,
@@ -394,10 +347,10 @@ private fun NowPlayingCard(
             }
             LqIconButton(
                 icon = LqIcons.X,
-                contentDescription = "Stop",
+                contentDescription = localized("Stop"),
                 onClick = onStop,
-                size = 30.dp,
-                iconSize = 13.dp,
+                size = 48.dp,
+                iconSize = 18.dp,
                 tint = LqColors.muted,
                 background = Color.Transparent,
             )
@@ -422,17 +375,19 @@ private fun NowPlayingCard(
         ) {
             LqIconButton(
                 icon = LqIcons.SkipBack,
-                contentDescription = "Previous",
+                contentDescription = localized("Previous"),
                 onClick = onPrevious,
-                size = 40.dp,
-                iconSize = 18.dp,
+                size = 48.dp,
+                iconSize = 20.dp,
                 tint = LqColors.text,
                 background = LqColors.surfaceHigh,
             )
             Spacer(Modifier.width(LqSpace.lg))
             IconButton(
                 onClick = onToggle,
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier
+                    .size(52.dp)
+                    .semantics { contentDescription = toggleLabel },
                 backgroundColor = LqColors.blueStrong,
                 cornerRadius = 26.dp,
                 minWidth = 52.dp,
@@ -452,7 +407,7 @@ private fun NowPlayingCard(
                 } else {
                     Icon(
                         imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                        contentDescription = if (playing) "Pause" else "Play",
+                        contentDescription = localized(if (playing) "Pause" else "Play"),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -461,16 +416,16 @@ private fun NowPlayingCard(
             Spacer(Modifier.width(LqSpace.lg))
             LqIconButton(
                 icon = LqIcons.SkipForward,
-                contentDescription = "Next",
+                contentDescription = localized("Next"),
                 onClick = onNext,
-                size = 40.dp,
-                iconSize = 18.dp,
+                size = 48.dp,
+                iconSize = 20.dp,
                 tint = LqColors.text,
                 background = LqColors.surfaceHigh,
             )
         }
         if (error != null) {
-            Spacer(Modifier.height(LqSpace.md))
+            Spacer(Modifier.height(LqSpace.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = error,
@@ -480,14 +435,45 @@ private fun NowPlayingCard(
                 )
                 LqIconButton(
                     icon = LqIcons.X,
-                    contentDescription = "Close",
+                    contentDescription = localized("Close"),
                     onClick = onDismissError,
-                    size = 26.dp,
-                    iconSize = 12.dp,
+                    size = 48.dp,
+                    iconSize = 16.dp,
                     tint = LqColors.faint,
                     background = Color.Transparent,
                 )
             }
+        }
+    }
+}
+
+/**
+ * 课程卡片的统一外壳：Miuix Card，20dp 圆角，bgSoft 静面（当前播放项用 blueSoft 强调）。
+ * 四个分组共用同一套内边距与命中高度，行内操作是独立的 48dp 触控按钮。
+ */
+@Composable
+private fun QuietLessonCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    current: Boolean = false,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = LqRadius.card,
+        colors = CardDefaults.defaultColors(
+            color = if (current) LqColors.blueSoft else LqColors.bgSoft,
+            contentColor = LqColors.text,
+        ),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            content()
         }
     }
 }
@@ -499,67 +485,53 @@ private fun BookmarkLessonRow(
     onOpen: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = LqRadius.control,
-        colors = CardDefaults.defaultColors(color = LqColors.surface, contentColor = LqColors.text),
-        pressFeedbackType = PressFeedbackType.Sink,
-        onClick = onOpen,
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(LqRadius.chip)),
-            ) {
-                RemoteImage(lesson.imageUrl, lesson.title, lesson.level, Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
+    QuietLessonCard(onClick = onOpen) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(LqRadius.chip)),
+        ) {
+            RemoteImage(lesson.imageUrl, lesson.title, lesson.level, Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.width(LqSpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            RawText(
+                text = lesson.title,
+                color = LqColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!lesson.collectionTitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
                 RawText(
-                    text = lesson.title,
-                    color = LqColors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    text = lesson.collectionTitle,
+                    color = LqColors.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!lesson.collectionTitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(LqSpace.xs))
-                    RawText(
-                        text = lesson.collectionTitle,
-                        color = LqColors.faint,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(LqSpace.xs))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LqLevelBadge(lesson.level, compact = true)
-                    if (lesson.durationSec != null) {
-                        Spacer(Modifier.width(LqSpace.sm))
-                        DurationLabel(lesson.durationSec)
-                    }
-                }
             }
-            Spacer(Modifier.width(LqSpace.sm))
-            IconButton(
-                onClick = onRemove,
-                backgroundColor = Color.Transparent,
-                cornerRadius = 17.dp,
-                minWidth = 34.dp,
-                minHeight = 34.dp,
-            ) {
-                Icon(
-                    LqIcons.Bookmarked,
-                    contentDescription = localized("Remove bookmark"),
-                    tint = LqColors.blue,
-                    modifier = Modifier.size(18.dp),
-                )
+            Spacer(Modifier.height(LqSpace.xs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LqLevelBadge(lesson.level, compact = true)
+                if (lesson.durationSec != null) {
+                    Spacer(Modifier.width(LqSpace.sm))
+                    DurationLabel(lesson.durationSec)
+                }
             }
         }
+        Spacer(Modifier.width(LqSpace.xs))
+        LqIconButton(
+            icon = LqIcons.Bookmarked,
+            contentDescription = localized("Remove bookmark"),
+            onClick = onRemove,
+            size = 48.dp,
+            iconSize = 18.dp,
+            tint = LqColors.blue,
+            background = Color.Transparent,
+        )
     }
 }
 
@@ -570,40 +542,31 @@ private fun CustomLessonRow(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = LqRadius.control,
-        colors = CardDefaults.defaultColors(color = LqColors.surface, contentColor = LqColors.text),
-        pressFeedbackType = PressFeedbackType.Sink,
-        onClick = onOpen,
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RowThumb(icon = LqIcons.BookOpen, tint = LqColors.blue)
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
-                RawText(
-                    text = lesson.title,
-                    color = LqColors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(LqSpace.xs))
-                Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
-            }
-            Spacer(Modifier.width(LqSpace.sm))
-            LqIconButton(
-                icon = LqIcons.Edit,
-                contentDescription = "Edit lesson",
-                onClick = onEdit,
-                size = 34.dp,
-                iconSize = 16.dp,
-                tint = LqColors.muted,
-                background = LqColors.surfaceHigh,
+    QuietLessonCard(onClick = onOpen) {
+        RowThumb(icon = LqIcons.BookOpen, tint = LqColors.blue)
+        Spacer(Modifier.width(LqSpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            RawText(
+                text = lesson.title,
+                color = LqColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(LqSpace.xs))
+            Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
         }
+        Spacer(Modifier.width(LqSpace.xs))
+        LqIconButton(
+            icon = LqIcons.Edit,
+            contentDescription = localized("Edit lesson"),
+            onClick = onEdit,
+            size = 48.dp,
+            iconSize = 18.dp,
+            tint = LqColors.muted,
+            background = Color.Transparent,
+        )
     }
 }
 
@@ -614,50 +577,41 @@ private fun ImportedLessonRow(
     onOpen: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = LqRadius.control,
-        colors = CardDefaults.defaultColors(color = LqColors.surface, contentColor = LqColors.text),
-        pressFeedbackType = PressFeedbackType.Sink,
-        onClick = onOpen,
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RowThumb(icon = LqIcons.Globe, tint = LqColors.green)
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
+    QuietLessonCard(onClick = onOpen) {
+        RowThumb(icon = LqIcons.Globe, tint = LqColors.green)
+        Spacer(Modifier.width(LqSpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            RawText(
+                text = entry.title,
+                color = LqColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!entry.collectionTitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
                 RawText(
-                    text = entry.title,
-                    color = LqColors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    text = entry.collectionTitle,
+                    color = LqColors.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!entry.collectionTitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(LqSpace.xs))
-                    RawText(
-                        text = entry.collectionTitle,
-                        color = LqColors.faint,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(LqSpace.xs))
-                Text(formatDay(entry.importedAt), color = LqColors.faint, fontSize = 11.sp)
             }
-            Spacer(Modifier.width(LqSpace.sm))
-            LqIconButton(
-                icon = LqIcons.X,
-                contentDescription = "Remove from device",
-                onClick = onRemove,
-                size = 34.dp,
-                iconSize = 15.dp,
-                tint = LqColors.faint,
-                background = LqColors.surfaceHigh,
-            )
+            Spacer(Modifier.height(LqSpace.xs))
+            Text(formatDay(entry.importedAt), color = LqColors.faint, fontSize = 11.sp)
         }
+        Spacer(Modifier.width(LqSpace.xs))
+        LqIconButton(
+            icon = LqIcons.X,
+            contentDescription = localized("Remove from device"),
+            onClick = onRemove,
+            size = 48.dp,
+            iconSize = 18.dp,
+            tint = LqColors.faint,
+            background = Color.Transparent,
+        )
     }
 }
 
@@ -689,83 +643,80 @@ private fun PlaylistRow(
     onPlay: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = LqRadius.control,
-        colors = CardDefaults.defaultColors(
-            color = if (current) LqColors.blueSoft else LqColors.surface,
-            contentColor = LqColors.text,
-        ),
-        pressFeedbackType = PressFeedbackType.Sink,
-        onClick = onPlay,
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(LqRadius.chip)),
-            ) {
-                RemoteImage(entry.imageUrl, entry.title, entry.level, Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
-                RawText(
-                    text = entry.title,
-                    color = if (current) LqColors.blue else LqColors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(LqSpace.xs))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LqLevelBadge(entry.level, compact = true)
-                    Spacer(Modifier.width(LqSpace.sm))
-                    DurationLabel(entry.durationSec)
-                }
-            }
-            Spacer(Modifier.width(LqSpace.sm))
-            // 行内操作：播放/暂停 + 从队列移除，两个按钮贴在一起便于识别。
-            IconButton(
-                onClick = onPlay,
-                modifier = Modifier.size(36.dp),
-                backgroundColor = if (current) LqColors.blueDeep else LqColors.surfaceHigh,
-                cornerRadius = 18.dp,
-                minWidth = 36.dp,
-                minHeight = 36.dp,
-            ) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        progress = null,
-                        size = 16.dp,
-                        strokeWidth = 2.dp,
-                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = if (current) LqColors.blue else LqColors.text,
-                            disabledForegroundColor = if (current) LqColors.blue else LqColors.text,
-                            backgroundColor = Color.Transparent,
-                        ),
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                        contentDescription = if (playing) "Pause" else "Play",
-                        tint = if (current) LqColors.blue else LqColors.text,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(LqSpace.xxs))
-            LqIconButton(
-                icon = LqIcons.X,
-                contentDescription = "Remove from playlist",
-                onClick = onRemove,
-                size = 34.dp,
-                iconSize = 14.dp,
-                tint = LqColors.faint,
-                background = Color.Transparent,
-            )
+    val rowPlayLabel = localized(
+        when {
+            loading -> "Loading audio…"
+            playing -> "Pause"
+            else -> "Play"
+        },
+    )
+    QuietLessonCard(onClick = onPlay, current = current) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(LqRadius.chip)),
+        ) {
+            RemoteImage(entry.imageUrl, entry.title, entry.level, Modifier.fillMaxSize())
         }
+        Spacer(Modifier.width(LqSpace.md))
+        Column(modifier = Modifier.weight(1f)) {
+            RawText(
+                text = entry.title,
+                color = if (current) LqColors.blue else LqColors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(LqSpace.xs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LqLevelBadge(entry.level, compact = true)
+                Spacer(Modifier.width(LqSpace.sm))
+                DurationLabel(entry.durationSec)
+            }
+        }
+        Spacer(Modifier.width(LqSpace.xs))
+        // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。
+        IconButton(
+            onClick = onPlay,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = rowPlayLabel },
+            backgroundColor = if (current) LqColors.blueDeep else LqColors.surfaceHigh,
+            cornerRadius = 24.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    progress = null,
+                    size = 16.dp,
+                    strokeWidth = 2.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = if (current) LqColors.blue else LqColors.text,
+                        disabledForegroundColor = if (current) LqColors.blue else LqColors.text,
+                        backgroundColor = Color.Transparent,
+                    ),
+                )
+            } else {
+                Icon(
+                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                    contentDescription = localized(if (playing) "Pause" else "Play"),
+                    tint = if (current) LqColors.blue else LqColors.text,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(LqSpace.xxs))
+        LqIconButton(
+            icon = LqIcons.X,
+            contentDescription = localized("Remove from playlist"),
+            onClick = onRemove,
+            size = 48.dp,
+            iconSize = 16.dp,
+            tint = LqColors.faint,
+            background = Color.Transparent,
+        )
     }
 }
 
