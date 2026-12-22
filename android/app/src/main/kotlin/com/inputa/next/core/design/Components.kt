@@ -892,6 +892,9 @@ fun LqQuietTopBar(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    rawTitle: Boolean = false,
+    titleModifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     BoxWithConstraints(
@@ -905,7 +908,7 @@ fun LqQuietTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = LqSpace.xl,
+                    start = if (leading == null) LqSpace.xl else LqSpace.sm,
                     end = LqSpace.sm,
                     top = LqSpace.xs,
                     bottom = LqSpace.sm,
@@ -913,19 +916,22 @@ fun LqQuietTopBar(
                 .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            leading?.invoke()
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = LqSpace.sm),
+                    .padding(end = LqSpace.sm)
+                    .then(titleModifier),
             ) {
-                Text(
-                    text = title,
+                RawText(
+                    text = if (rawTitle) title else localized(title),
                     color = LqColors.textStrong,
                     fontSize = if (compactTitle) LqType.headline else LqType.hero,
                     lineHeight = if (compactTitle) 30.sp else 36.sp,
                     letterSpacing = if (compactTitle) (-0.4).sp else (-0.6).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                     modifier = Modifier.semantics { heading() },
                 )
