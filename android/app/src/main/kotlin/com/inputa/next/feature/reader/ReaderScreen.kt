@@ -111,6 +111,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,7 +130,6 @@ import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
-import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.FrostedBarRow
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqType
@@ -284,18 +286,24 @@ fun ReaderScreen(
         onDispose { viewModel.stopSpeech() }
     }
 
-    val scrollProgress by remember {
+    val scrollProgress by remember(listState) {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
-            if (total <= 0) 0f else (listState.firstVisibleItemIndex + 1f) / total
+            when {
+                total == 0 -> 0f
+                !listState.canScrollForward -> 1f
+                else -> listState.firstVisibleItemIndex.toFloat() / total
+            }
         }
     }
-    val pageCount = viewModel.pageCount()
-    val totalSentences = state.sentences.size.coerceAtLeast(1)
+    val positionCount = when (state.mode) {
+        ReaderMode.Page -> viewModel.pageCount()
+        else -> state.sentences.size
+    }
     val progress = when (state.mode) {
         ReaderMode.Scroll -> scrollProgress
-        ReaderMode.Page -> (state.page + 1).toFloat() / pageCount
-        ReaderMode.Sentence -> (state.sentenceIndex + 1).toFloat() / totalSentences
+        ReaderMode.Page -> (state.page + 1f) / positionCount
+        ReaderMode.Sentence -> (state.sentenceIndex + 1f) / positionCount.coerceAtLeast(1)
     }
     val audioActive = state.lesson != null && playerState.entry?.lessonId == state.lesson?.id
     val navigationInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -353,7 +361,6 @@ fun ReaderScreen(
             if (!immersive) {
                 ReaderTopBar(
                     title = state.lesson?.title.orEmpty(),
-                    progress = progress,
                     newWordsCount = lessonNewWordCount,
                     onNewWords = onOpenReview,
                     onBack = onBack,
@@ -362,6 +369,30 @@ fun ReaderScreen(
                     onOpenChat = onOpenChat,
                     onFullscreen = { immersive = true },
                 )
+                if (state.sentences.isNotEmpty()) {
+                    key(state.lesson?.id, state.mode) {
+                        ReaderSeekBar(
+                            progress = progress,
+                            modifier = Modifier.padding(horizontal = LqSpace.xxl),
+                            touchHeight = 40.dp,
+                            label = localized("Reading progress"),
+                            onSeek = { fraction ->
+                                val index = ((fraction * positionCount).roundToInt() - 1)
+                                    .coerceIn(0, positionCount - 1)
+                                when (state.mode) {
+                                    ReaderMode.Page -> viewModel.setPage(index)
+                                    ReaderMode.Sentence -> viewModel.seekSentence(index)
+                                    ReaderMode.Scroll -> {
+                                        viewModel.dismissSelection()
+                                        listState.requestScrollToItem(
+                                            (fraction * positionCount).roundToInt().coerceAtMost(positionCount - 1),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
             }
 
             Box(modifier = Modifier.weight(1f)) {
@@ -441,7 +472,7 @@ fun ReaderScreen(
                         )
                         Spacer(Modifier.width(LqSpace.sm))
                         if (audioProgress != null) {
-                            ReaderAudioProgress(
+                            ReaderSeekBar(
                                 progress = audioProgress,
                                 onSeek = viewModel::seekAudio,
                                 modifier = Modifier.weight(1f),
@@ -590,7 +621,6 @@ fun ReaderScreen(
 @Composable
 private fun ReaderTopBar(
     title: String,
-    progress: Float,
     newWordsCount: Int,
     onNewWords: () -> Unit,
     onBack: () -> Unit,
@@ -604,7 +634,7 @@ private fun ReaderTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = LqSpace.xs, vertical = LqSpace.sm),
+            .padding(horizontal = LqSpace.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LqIconButton(
@@ -614,30 +644,16 @@ private fun ReaderTopBar(
             size = 48.dp,
             background = Color.Transparent,
         )
-        Column(
+        RawText(
+            text = title,
             modifier = Modifier.weight(1f).padding(end = LqSpace.md),
-            verticalArrangement = Arrangement.spacedBy(LqSpace.xs),
-        ) {
-            RawText(
-                text = title,
-                color = LqColors.textStrong,
-                fontSize = LqType.title,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LqProgressBar(progress = progress, height = 3.dp, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(LqSpace.sm))
-                Text(
-                    text = "${(progress.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                    fontSize = 11.sp,
-                    color = LqColors.muted,
-                    maxLines = 1,
-                )
-            }
-        }
+            color = LqColors.textStrong,
+            fontSize = LqType.title,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (newWordsCount > 0) {
             Box(
                 modifier = Modifier
@@ -1518,23 +1534,34 @@ private fun VolumeMenu(
  * 拖动时显示本地进度，避免被播放器 500ms 一次的 ticker 拉回去。
  */
 @Composable
-private fun ReaderAudioProgress(
+private fun ReaderSeekBar(
     progress: Float,
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    touchHeight: Dp = 24.dp,
+    label: String = localized("Audio progress"),
 ) {
+    val seek by rememberUpdatedState(onSeek)
     var widthPx by remember { mutableStateOf(1f) }
     var dragging by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableStateOf(progress) }
-    val shown = if (dragging) dragProgress else progress
+    val shown = if (dragging) dragProgress else progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(touchHeight)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                setProgress {
+                    seek(it.coerceIn(0f, 1f))
+                    true
+                }
+            }
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
-                    onSeek((offset.x / widthPx).coerceIn(0f, 1f))
+                    seek((offset.x / widthPx).coerceIn(0f, 1f))
                 }
             }
             .pointerInput(Unit) {
@@ -1543,13 +1570,13 @@ private fun ReaderAudioProgress(
                         dragging = true
                         dragProgress = (offset.x / widthPx).coerceIn(0f, 1f)
                     },
-                    onHorizontalDrag = { change, amount ->
+                    onHorizontalDrag = { change, _ ->
                         change.consume()
-                        dragProgress = (dragProgress + amount / widthPx).coerceIn(0f, 1f)
+                        dragProgress = (change.position.x / widthPx).coerceIn(0f, 1f)
                     },
                     onDragEnd = {
                         dragging = false
-                        onSeek(dragProgress)
+                        seek(dragProgress)
                     },
                     onDragCancel = { dragging = false },
                 )
@@ -1576,7 +1603,7 @@ private fun ReaderAudioProgress(
             }
             drawCircle(
                 color = Color.White,
-                radius = 5.dp.toPx(),
+                radius = (if (dragging) 7.dp else 5.dp).toPx(),
                 center = Offset(fillWidth, centerY),
             )
         }
