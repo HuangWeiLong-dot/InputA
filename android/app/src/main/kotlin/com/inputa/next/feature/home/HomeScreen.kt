@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,12 +73,10 @@ import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.formatCompactNumber
 import com.inputa.next.core.design.LqProgressBar
-import com.inputa.next.core.design.LqQuietTopBar
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
 import com.inputa.next.feature.common.ProfileSheet
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -448,23 +447,17 @@ private fun HomeHeader(
     onOpenSettings: () -> Unit,
     onOpenLanguages: () -> Unit,
 ) {
-    val language = localized(languageName)
-    val switchLanguage = localized("Switch language")
-    val profile = localized("Edit Profile")
-    LqQuietTopBar(
-        title = username.ifBlank { "Inputa" },
-        rawTitle = true,
-        subtitle = listOfNotNull(language, languageCode.uppercase(), languageLevel?.let { "Lv.$it" })
-            .joinToString(" · ") + " ▾",
-        titleModifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(LqRadius.control))
-            .clickable(onClickLabel = switchLanguage, onClick = onOpenLanguages),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = LqSpace.xl, end = LqSpace.sm, top = LqSpace.md, bottom = LqSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clickable(onClickLabel = profile, onClick = onOpenProfile),
+                .clickable(onClickLabel = localized("Edit Profile"), onClick = onOpenProfile),
         ) {
             AvatarImage(
                 path = avatarPath,
@@ -478,6 +471,37 @@ private fun HomeHeader(
                     .align(Alignment.BottomStart)
                     .border(1.dp, LqColors.bg, RoundedCornerShape(7.dp)),
             )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clickable(onClickLabel = localized("Switch language"), onClick = onOpenLanguages)
+                .padding(horizontal = LqSpace.md, vertical = LqSpace.xs),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            RawText(
+                text = username.ifBlank { "Inputa" },
+                color = LqColors.textStrong,
+                fontSize = LqType.section,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val language = localized(languageName)
+                RawText(
+                    text = listOfNotNull(language, languageCode.uppercase(), languageLevel?.let { "Lv.$it" })
+                        .joinToString(" · "),
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = LqColors.muted,
+                    fontSize = LqType.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(LqSpace.xs))
+                Icon(LqIcons.ChevronDown, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(14.dp))
+            }
         }
         LqIconButton(
             icon = LqIcons.Settings,
@@ -499,7 +523,6 @@ private fun KnownWordsCard(
 ) {
     val totalCount = knownCount + inputaCount + ignoredCount
     val knownProgress = if (totalCount <= 0) 0f else knownCount.toFloat() / totalCount
-    val statsLabel = LocalAppLanguage.current.translate("All Stats")
     Card(
         onClick = onOpenStats,
         modifier = Modifier.fillMaxWidth(),
@@ -518,58 +541,29 @@ private fun KnownWordsCard(
         ) {
             Text(
                 text = "Known Words",
-                color = LqColors.muted,
-                fontSize = LqType.body,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f, fill = false),
+                color = LqColors.textStrong,
+                fontSize = LqType.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
-            LqSourceTag(
-                label = "Local",
-                tint = LqColors.blue,
-                background = LqColors.blueSoft,
-            )
+            Text("All Stats", color = LqColors.blue, fontSize = LqType.caption)
+            Icon(LqIcons.ChevronRight, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(14.dp))
         }
         Spacer(Modifier.height(LqSpace.md))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
         ) {
-            Box(Modifier.weight(1f)) {
-                LqAnimatedCount(
-                    value = knownCount,
-                    loading = loading,
-                    color = LqColors.textStrong,
-                    fontSize = LqType.hero,
-                    letterSpacing = (-0.6).sp,
-                    pulseSize = DpSize(96.dp, 28.dp),
-                )
-            }
-            Button(
-                onClick = onOpenStats,
-                cornerRadius = LqRadius.pill,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
-                insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.sm),
-                colors = ButtonDefaults.buttonColors(
-                    color = LqColors.blueSoft,
-                    disabledColor = LqColors.blueSoft,
-                    contentColor = LqColors.textStrong,
-                    disabledContentColor = LqColors.textStrong,
-                ),
-            ) {
-                Text(
-                    text = statsLabel,
-                    color = LqColors.blue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Icon(
-                    LqIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = LqColors.blue,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            LqAnimatedCount(
+                value = knownCount,
+                modifier = Modifier.weight(1f, fill = false),
+                loading = loading,
+                color = LqColors.textStrong,
+                fontSize = LqType.hero,
+                letterSpacing = (-0.6).sp,
+                pulseSize = DpSize(96.dp, 28.dp),
+            )
+            LqSourceTag(label = "Local", tint = LqColors.blue, background = LqColors.blueSoft)
         }
         Spacer(Modifier.height(LqSpace.lg))
         LqProgressBar(progress = knownProgress.coerceIn(0f, 1f), height = 4.dp)

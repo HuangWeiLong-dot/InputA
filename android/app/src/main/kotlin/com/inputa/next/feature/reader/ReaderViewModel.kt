@@ -325,6 +325,13 @@ class ReaderViewModel @Inject constructor(
 
     fun setMode(mode: ReaderMode) = _state.update { it.copy(mode = mode, page = 0, sentenceIndex = 0, selection = null) }
 
+    fun seekSentence(index: Int) {
+        _state.update { state ->
+            if (state.sentences.isEmpty()) state
+            else state.copy(sentenceIndex = index.coerceIn(0, state.sentences.lastIndex), selection = null)
+        }
+    }
+
     /** 分页器跟手滑动时回报当前页。 */
     fun setPage(page: Int) {
         _state.update { state ->
