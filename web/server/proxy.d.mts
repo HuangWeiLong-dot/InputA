@@ -6,3 +6,5 @@ export function createLingqProxy(): (
   res: ServerResponse,
   next?: () => void,
 ) => Promise<void>
+
+export { createTranslationProxy } from './translate.d.mts'

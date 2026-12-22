@@ -11,7 +11,9 @@ import { tokenize, type Token } from '../../domain/tokenize'
 import { localLessonToDetail, splitLessonSentences } from '../../domain/localLessons'
 import type { Meaning, ReaderSentence, WordStatus } from '../../api/types'
 import type { Preferences } from '../../storage/preferences'
-import { cacheLesson, getCachedMeanings, getCachedLesson, getLastLesson, getLocalLesson, putCachedMeanings, putLastLesson, MEANINGS_TTL_MS } from '../../storage/db'
+import { cacheLesson, getCachedMeanings, getCachedTranslation, getCachedLesson, getLastLesson, getLocalLesson, putCachedMeanings, putCachedTranslation, putLastLesson, MEANINGS_TTL_MS } from '../../storage/db'
+import { effectiveTranslationLanguage } from '../../storage/preferences'
+import { translateWord } from '../../api/translate'
 import { useI18n } from '../../i18n/useI18n'
 
 type ReaderModeName = Preferences['readerMode']
@@ -30,6 +32,9 @@ interface WordPanelState {
   cachedAt: string | null
   /** 在线校验失败、仍展示旧缓存时为 true。 */
   offline: boolean
+  /** 词典下方的机器译文；关闭翻译或失败时为 null。 */
+  translation: string | null
+  translationLoading: boolean
 }
 
 /** 把缓存时间渲染成「缓存于 N 前」；超过一周的条目会先重新校验。 */
@@ -226,9 +231,25 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
     if (preferences.autoCreateLingq && wordMap.get(key) === undefined) void setStatus(term, 1)
     if (preferences.pronounceOnTap) void audio.pronounce(term)
 
-    // 先看本地缓存：命中就同步渲染，不阻塞在网络上。
-    const cached = await getCachedMeanings(activeLanguage, key)
+    const target = effectiveTranslationLanguage(preferences)
+    const sourceBase = activeLanguage.toLowerCase().split(/[-_]/)[0]
+    // Old/HMR-hydrated preference objects may not have autoTranslate yet; default it to on.
+    const translationEnabled = preferences.autoTranslate !== false && sourceBase !== target
+
+    // 先看本地缓存：词典和译文并行读取，命中就立刻渲染，不阻塞在网络上。
+    // 缓存读取失败（例如开发时库版本不一致）也要继续走网络，不能让弹窗打不开。
+    const [cached, cachedTranslation] = await Promise.all([
+      getCachedMeanings(activeLanguage, key),
+      translationEnabled ? getCachedTranslation(activeLanguage, key, target) : Promise.resolve(null),
+    ]).catch(() => [null, null] as const)
     if (generationRef.current !== requestGeneration) return
+    const now = Date.now()
+    const translationFresh = cachedTranslation
+      ? now - Date.parse(cachedTranslation.updatedAt) <= MEANINGS_TTL_MS
+      : false
+    const initialTranslation = translationEnabled ? cachedTranslation?.translation ?? null : null
+    const initialTranslationLoading = translationEnabled && !translationFresh
+
     if (cached) {
       setPanel({
         selection,
@@ -238,16 +259,63 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
         loading: false,
         cachedAt: cached.updatedAt,
         offline: false,
+        translation: initialTranslation,
+        translationLoading: initialTranslationLoading,
       })
       // 超过 TTL 才在后台重新校验；校验失败保留旧值。
-      if (Date.now() - Date.parse(cached.updatedAt) > MEANINGS_TTL_MS) {
+      if (now - Date.parse(cached.updatedAt) > MEANINGS_TTL_MS) {
         void revalidateMeanings(selection, term, key, requestGeneration)
+      }
+      if (initialTranslationLoading) {
+        void loadTranslation(selection, term, key, target, requestGeneration)
       }
       return
     }
 
-    setPanel({ selection, term, context: sentence.text, meanings: [], loading: true, cachedAt: null, offline: false })
+    setPanel({
+      selection,
+      term,
+      context: sentence.text,
+      meanings: [],
+      loading: true,
+      cachedAt: null,
+      offline: false,
+      translation: initialTranslation,
+      translationLoading: initialTranslationLoading,
+    })
+    if (initialTranslationLoading) {
+      void loadTranslation(selection, term, key, target, requestGeneration)
+    }
     await revalidateMeanings(selection, term, key, requestGeneration)
+  }
+
+  async function loadTranslation(
+    selection: WordSelection,
+    term: string,
+    key: string,
+    target: string,
+    requestGeneration: number,
+  ) {
+    if (!language) return
+    const activeLanguage = language
+    const translation = await translateWord(term, activeLanguage, target)
+    if (generationRef.current !== requestGeneration) return
+    if (translation) {
+      try {
+        await putCachedTranslation(activeLanguage, key, target, translation)
+      } catch {
+        // 缓存写入失败不影响本次显示。
+      }
+      if (generationRef.current !== requestGeneration) return
+      setPanel((current) => current?.selection === selection
+        ? { ...current, translation, translationLoading: false }
+        : current)
+      return
+    }
+    // 失败时静默保留已有缓存（如果有），没有缓存则不显示这一行。
+    setPanel((current) => current?.selection === selection
+      ? { ...current, translationLoading: false }
+      : current)
   }
 
   async function revalidateMeanings(
@@ -260,7 +328,13 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
     const activeLanguage = language
     try {
       const meanings = await api.getMeanings(activeLanguage, term)
-      if (meanings.length > 0) await putCachedMeanings(activeLanguage, key, meanings)
+      if (meanings.length > 0) {
+        try {
+          await putCachedMeanings(activeLanguage, key, meanings)
+        } catch {
+          // Cache unavailable (e.g. a mismatched IndexedDB version during development).
+        }
+      }
       if (generationRef.current !== requestGeneration) return
       setPanel((current) => current?.selection === selection
         ? {
@@ -365,6 +439,7 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
               {panel.loading ? <p className="muted">{t('loadingMeanings')}</p> : panel.meanings.length ? (
                 <ul className="meaning-list">{panel.meanings.map((meaning, index) => <li key={`${meaning.text}-${index}`}>{meaning.text}{meaning.locale && <span>{meaning.locale}</span>}</li>)}</ul>
               ) : <p className="muted">{t('noMeanings')}</p>}
+              {panel.translation && <p className="word-translation">{panel.translation}</p>}
               {panel.offline && panel.cachedAt && <p className="muted cached-age">{cachedAgeText(t, panel.cachedAt)}</p>}
             </div>
             <div className="word-panel-footer">

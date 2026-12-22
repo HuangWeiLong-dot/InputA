@@ -122,7 +122,27 @@ export function SettingsPage() {
         </div>
         <Toggle label={t('autoCreate')} checked={preferences.autoCreateLingq} onChange={(checked) => update({ autoCreateLingq: checked })} />
         <Toggle label={t('pronounceOnTap')} checked={preferences.pronounceOnTap} onChange={(checked) => update({ pronounceOnTap: checked })} />
-        <button className="button secondary" onClick={() => update({ readerMode: 'page', fontScale: 1, autoCreateLingq: true, pronounceOnTap: false })}><RotateCcw size={16} />{t('resetSettings')}</button>
+        <button className="button secondary" onClick={() => update({ readerMode: 'page', fontScale: 1, autoCreateLingq: true, pronounceOnTap: false, translationLanguage: '', autoTranslate: true })}><RotateCcw size={16} />{t('resetSettings')}</button>
+      </section>
+      <section className="settings-section">
+        <div className="settings-section-title"><Globe2 size={19} /><h2>{t('wordPopup')}</h2></div>
+        <div className="setting-row">
+          <label><strong>{t('translationLanguage')}</strong></label>
+          <div className="segmented-control translation-targets" role="group" aria-label={t('translationLanguage')}>
+            {([['', 'translationAuto'], ['zh', '中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어']] as const).map(([value, label]) => (
+              <button
+                key={value || 'auto'}
+                className={preferences.translationLanguage === value ? 'active' : ''}
+                aria-pressed={preferences.translationLanguage === value}
+                onClick={() => update({ translationLanguage: value })}
+              >
+                {value ? label : t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Toggle label={t('translateWord')} checked={preferences.autoTranslate !== false} onChange={(checked) => update({ autoTranslate: checked })} />
+        <p className="settings-hint">{t('translationHint')}</p>
       </section>
       <section className="settings-section">
         <div className="settings-section-title"><Code2 size={19} /><h2>{t('customCssTitle')}</h2></div>
