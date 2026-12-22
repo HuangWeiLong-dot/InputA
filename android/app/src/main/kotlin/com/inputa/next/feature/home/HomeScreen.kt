@@ -511,24 +511,30 @@ private fun KnownWordsCard(
         ),
         pressFeedbackType = PressFeedbackType.Sink,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Known Words",
-                        color = LqColors.muted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.4.sp,
-                    )
-                    Spacer(Modifier.width(LqSpace.sm))
-                    // 这里的数字是本机词状态算的，和服务端 profile 无关。
-                    LqSourceTag(
-                        label = "Local",
-                        tint = LqColors.blue,
-                        background = LqColors.blueSoft,
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        ) {
+            Text(
+                text = "Known Words",
+                color = LqColors.muted,
+                fontSize = LqType.body,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            LqSourceTag(
+                label = "Local",
+                tint = LqColors.blue,
+                background = LqColors.blueSoft,
+            )
+        }
+        Spacer(Modifier.height(LqSpace.md))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
+        ) {
+            Box(Modifier.weight(1f)) {
                 LqAnimatedCount(
                     value = knownCount,
                     loading = loading,
@@ -599,8 +605,8 @@ private fun BandMetric(
             fontSize = 16.sp,
             pulseSize = DpSize(44.dp, 14.dp),
         )
-        Spacer(Modifier.height(1.dp))
-        Text(label, color = LqColors.muted, fontSize = 10.sp, maxLines = 1)
+        Spacer(Modifier.height(LqSpace.xs))
+        Text(label, color = LqColors.muted, fontSize = 11.sp, maxLines = 1)
     }
 }
 

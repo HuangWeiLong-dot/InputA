@@ -118,6 +118,21 @@ fun FrostedBottomBar(
     modifier: Modifier = Modifier,
     backdrop: GraphicsLayer? = null,
 ) {
+    FrostedBarRow(backdrop, modifier) {
+        TabSlot(NextTab.Home, tab, onTab)
+        TabSlot(NextTab.Explore, tab, onTab)
+        CreateSlot(onCreate, createContentDescription)
+        TabSlot(NextTab.Vocabulary, tab, onTab)
+        TabSlot(NextTab.Playlist, tab, onTab)
+    }
+}
+
+@Composable
+internal fun FrostedBarRow(
+    backdrop: GraphicsLayer?,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
     val shape = RoundedCornerShape(30.dp)
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(
@@ -152,11 +167,7 @@ fun FrostedBottomBar(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabSlot(NextTab.Home, tab, onTab)
-            TabSlot(NextTab.Explore, tab, onTab)
-            CreateSlot(onCreate, createContentDescription)
-            TabSlot(NextTab.Vocabulary, tab, onTab)
-            TabSlot(NextTab.Playlist, tab, onTab)
+            content()
         }
     }
 }

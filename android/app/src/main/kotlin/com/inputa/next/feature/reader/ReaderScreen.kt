@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -73,17 +73,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -115,6 +110,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -130,7 +128,9 @@ import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqProgressBar
-import com.inputa.next.core.design.LqQuietTopBar
+import com.inputa.next.core.design.FrostedBarRow
+import com.inputa.next.core.design.LqIconButton
+import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
 import com.inputa.next.core.design.LqSpace
@@ -209,7 +209,7 @@ fun ReaderScreen(
     val listState = rememberLazyListState()
     val contentLayer = rememberGraphicsLayer()
     val blurredLayer = rememberGraphicsLayer()
-    val blurRadius = with(LocalDensity.current) { 18.dp.toPx() }
+    val blurRadius = with(LocalDensity.current) { 22.dp.toPx() }
     // 词锚点来自正文 Text 的 positionInRoot()；记录根 Box 的坐标原点，浮层测量与定位时再换算。
     var readerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var readerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
@@ -297,7 +297,10 @@ fun ReaderScreen(
         ReaderMode.Page -> (state.page + 1).toFloat() / pageCount
         ReaderMode.Sentence -> (state.sentenceIndex + 1).toFloat() / totalSentences
     }
-    val audioActive = playerState.entry?.lessonId == state.lesson?.id
+    val audioActive = state.lesson != null && playerState.entry?.lessonId == state.lesson?.id
+    val navigationInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    // 底栏 74dp + 上下各 10dp；播放时额外预留音量行及其下边距。
+    val controlsHeight = navigationInset + 94.dp + if (audioActive) 34.dp + LqSpace.xs else 0.dp
     val audioPlaying = audioActive && playerState.playing
     // 音频已经加载出时长后才显示进度条；暂停时保留当前位置。
     val audioProgress = playerState.entry
@@ -393,7 +396,7 @@ fun ReaderScreen(
                         wordSpacing = wordSpacing,
                         fullHeightGlyphs = fullHeightGlyphs,
                         listState = listState,
-                        bottomPadding = if (immersive) 24.dp else 110.dp,
+                        bottomPadding = if (immersive) 24.dp else controlsHeight + LqSpace.md,
                         onPrevious = viewModel::previous,
                         onNext = viewModel::next,
                         onPageSelected = viewModel::setPage,
@@ -422,9 +425,7 @@ fun ReaderScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = LqSpace.sm),
+                    .fillMaxWidth(),
             ) {
                 if (audioActive) {
                     Row(
@@ -599,129 +600,134 @@ private fun ReaderTopBar(
     onFullscreen: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    LqQuietTopBar(
-        title = title,
-        rawTitle = true,
-        leading = {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = LqSpace.xs, vertical = LqSpace.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LqIconButton(
+            icon = LqIcons.ArrowLeft,
+            contentDescription = localized("Back"),
+            onClick = onBack,
+            size = 48.dp,
+            background = Color.Transparent,
+        )
+        Column(
+            modifier = Modifier.weight(1f).padding(end = LqSpace.md),
+            verticalArrangement = Arrangement.spacedBy(LqSpace.xs),
+        ) {
+            RawText(
+                text = title,
+                color = LqColors.textStrong,
+                fontSize = LqType.title,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LqProgressBar(progress = progress, height = 3.dp, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(LqSpace.sm))
+                Text(
+                    text = "${(progress.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                    fontSize = 11.sp,
+                    color = LqColors.muted,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (newWordsCount > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(LqRadius.pill))
+                    .clickable(onClickLabel = localized("New Words"), onClick = onNewWords)
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp, max = 100.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "$newWordsCount ${localized("new")}",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(LqRadius.pill))
+                        .background(LqColors.blueSoft)
+                        .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
+                    color = LqColors.blue,
+                    fontSize = LqType.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box {
             IconButton(
-                onClick = onBack,
+                onClick = { menuOpen = true },
                 backgroundColor = Color.Transparent,
                 cornerRadius = 20.dp,
                 minWidth = 48.dp,
                 minHeight = 48.dp,
             ) {
                 Icon(
-                    LqIcons.ArrowLeft,
-                    contentDescription = localized("Back"),
+                    LqIcons.MoreHorizontal,
+                    contentDescription = localized("More"),
                     tint = LqColors.text,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
-        },
-        actions = {
-            if (newWordsCount > 0) {
-                Row(
-                    modifier = Modifier
-                        .padding(end = LqSpace.sm)
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .clickable(onClick = onNewWords)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        LqIcons.Sparkles,
-                        contentDescription = null,
-                        tint = LqColors.blue,
-                        modifier = Modifier.size(13.dp),
+            OverlayListPopup(
+                show = menuOpen,
+                alignment = PopupPositionProvider.Align.End,
+                enableWindowDim = false,
+                onDismissRequest = { menuOpen = false },
+            ) {
+                ListPopupColumn {
+                    ReaderMenuItem(
+                        icon = LqIcons.Settings,
+                        label = "Reading settings",
+                        onClick = {
+                            menuOpen = false
+                            onSettings()
+                        },
                     )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        text = newWordsCount.toString(),
-                        color = LqColors.blue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                    ReaderMenuItem(
+                        icon = LqIcons.Cards,
+                        label = "Review words",
+                        onClick = {
+                            menuOpen = false
+                            onNewWords()
+                        },
                     )
-                    Spacer(Modifier.width(2.dp))
-                    Text("new", color = LqColors.blue, fontSize = 12.sp, maxLines = 1)
+                    ReaderMenuItem(
+                        icon = LqIcons.Bot,
+                        label = "AI Tutor",
+                        onClick = {
+                            menuOpen = false
+                            onOpenChat()
+                        },
+                    )
+                    ReaderMenuItem(
+                        icon = LqIcons.Expand,
+                        label = "Fullscreen",
+                        onClick = {
+                            menuOpen = false
+                            onFullscreen()
+                        },
+                    )
+                    ReaderMenuItem(
+                        icon = LqIcons.Check,
+                        label = "Mark lesson complete",
+                        tint = LqColors.green,
+                        onClick = {
+                            menuOpen = false
+                            onFinish()
+                        },
+                    )
                 }
             }
-            Box {
-                IconButton(
-                    onClick = { menuOpen = true },
-                    backgroundColor = Color.Transparent,
-                    cornerRadius = 20.dp,
-                    minWidth = 48.dp,
-                    minHeight = 48.dp,
-                ) {
-                    Icon(
-                        LqIcons.MoreHorizontal,
-                        contentDescription = localized("More"),
-                        tint = LqColors.text,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                OverlayListPopup(
-                    show = menuOpen,
-                    alignment = PopupPositionProvider.Align.End,
-                    enableWindowDim = false,
-                    onDismissRequest = { menuOpen = false },
-                ) {
-                    ListPopupColumn {
-                        ReaderMenuItem(
-                            icon = LqIcons.Settings,
-                            label = "Reading settings",
-                            onClick = {
-                                menuOpen = false
-                                onSettings()
-                            },
-                        )
-                        ReaderMenuItem(
-                            icon = LqIcons.Cards,
-                            label = "Review words",
-                            onClick = {
-                                menuOpen = false
-                                onNewWords()
-                            },
-                        )
-                        ReaderMenuItem(
-                            icon = LqIcons.Bot,
-                            label = "AI Tutor",
-                            onClick = {
-                                menuOpen = false
-                                onOpenChat()
-                            },
-                        )
-                        ReaderMenuItem(
-                            icon = LqIcons.Expand,
-                            label = "Fullscreen",
-                            onClick = {
-                                menuOpen = false
-                                onFullscreen()
-                            },
-                        )
-                        ReaderMenuItem(
-                            icon = LqIcons.Check,
-                            label = "Mark lesson complete",
-                            tint = LqColors.green,
-                            onClick = {
-                                menuOpen = false
-                                onFinish()
-                            },
-                        )
-                    }
-                }
-            }
-        },
-    )
-    LqProgressBar(
-        height = 4.dp,
-        progress = progress,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LqSpace.xl)
-            .padding(bottom = LqSpace.md),
-    )
+        }
+    }
 }
 
 @Composable
@@ -1593,156 +1599,95 @@ private fun ReaderMediaBar(
     backdrop: GraphicsLayer? = null,
     modifier: Modifier = Modifier,
 ) {
-    val pillShape = RoundedCornerShape(28.dp)
-    var playOrigin by remember { mutableStateOf(Offset.Zero) }
-    var pillOrigin by remember { mutableStateOf(Offset.Zero) }
-    var aiOrigin by remember { mutableStateOf(Offset.Zero) }
-    // 阅读模式菜单贴着模式键弹出；三种模式的切换仍然走同一个回调。
     var modeMenuOpen by remember { mutableStateOf(false) }
-    // 玻璃底：真模糊来自正文图层，Miuix 按钮只负责按下反馈与形状。
-    val glass = Color(0xFF101014).copy(alpha = 0.42f)
-    val glassBorder = Color.White.copy(alpha = 0.08f)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 左侧播放键独立；中间三枚玻璃按钮；右侧 A 为 AI 入口。
-        IconButton(
-            onClick = onPlay,
-            enabled = audioAvailable,
-            modifier = Modifier
-                .size(48.dp)
-                .onGloballyPositioned { playOrigin = it.positionInRoot() }
-                .drawBehind { drawCircleBackdrop(backdrop, playOrigin) }
-                .clip(CircleShape)
-                .background(glass)
-                .border(1.dp, glassBorder, CircleShape),
-            backgroundColor = Color.Transparent,
-            cornerRadius = 24.dp,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = Color.White,
-                    strokeWidth = 2.dp,
-                )
-            } else {
-                Icon(
-                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                    contentDescription = localized(if (playing) "Pause" else "Play"),
-                    tint = if (audioAvailable) Color.White else Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .onGloballyPositioned { pillOrigin = it.positionInRoot() }
-                .shadow(
-                    elevation = 10.dp,
-                    shape = pillShape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.30f),
-                    spotColor = Color.Black.copy(alpha = 0.38f),
-                )
-                .drawBehind { drawPillBackdrop(backdrop, pillOrigin, 28.dp.toPx()) }
-                .clip(pillShape)
-                .background(Color(0xFF101014).copy(alpha = 0.42f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), pillShape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box {
-                MediaBarButton(
-                    icon = when (mode) {
-                        ReaderMode.Page -> LqIcons.Grid
-                        ReaderMode.Sentence -> LqIcons.List
-                        ReaderMode.Scroll -> LqIcons.Layers
-                    },
-                    description = mode.label,
-                    tint = LqColors.blue,
-                    onClick = { modeMenuOpen = true },
-                )
-                OverlayListPopup(
-                    show = modeMenuOpen,
-                    enableWindowDim = false,
-                    onDismissRequest = { modeMenuOpen = false },
-                ) {
-                    ListPopupColumn {
-                        ModeMenuItem(LqIcons.Grid, "Page Mode", mode == ReaderMode.Page) {
-                            modeMenuOpen = false
-                            onMode(ReaderMode.Page)
-                        }
-                        ModeMenuItem(LqIcons.List, "Sentence Mode", mode == ReaderMode.Sentence) {
-                            modeMenuOpen = false
-                            onMode(ReaderMode.Sentence)
-                        }
-                        ModeMenuItem(LqIcons.Layers, "Scroll Mode", mode == ReaderMode.Scroll) {
-                            modeMenuOpen = false
-                            onMode(ReaderMode.Scroll)
-                        }
-                    }
-                }
-            }
-            Box {
-                MediaBarButton(
-                    icon = LqIcons.Cards,
-                    description = "Vocabulary",
-                    onClick = onCards,
-                )
-                if (lingqCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 1.dp, y = 1.dp)
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(LqColors.blueStrong),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (lingqCount > 99) "99+" else lingqCount.toString(),
-                            color = Color.White,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+    FrostedBarRow(backdrop, modifier) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             MediaBarButton(
-                icon = LqIcons.Expand,
-                description = "Fullscreen",
-                onClick = onExpand,
+                icon = when (mode) {
+                    ReaderMode.Page -> LqIcons.Grid
+                    ReaderMode.Sentence -> LqIcons.List
+                    ReaderMode.Scroll -> LqIcons.Layers
+                },
+                description = mode.label,
+                tint = LqColors.blue,
+                onClick = { modeMenuOpen = true },
             )
+            OverlayListPopup(
+                show = modeMenuOpen,
+                enableWindowDim = false,
+                onDismissRequest = { modeMenuOpen = false },
+            ) {
+                ListPopupColumn {
+                    ModeMenuItem(LqIcons.Grid, "Page Mode", mode == ReaderMode.Page) {
+                        modeMenuOpen = false
+                        onMode(ReaderMode.Page)
+                    }
+                    ModeMenuItem(LqIcons.List, "Sentence Mode", mode == ReaderMode.Sentence) {
+                        modeMenuOpen = false
+                        onMode(ReaderMode.Sentence)
+                    }
+                    ModeMenuItem(LqIcons.Layers, "Scroll Mode", mode == ReaderMode.Scroll) {
+                        modeMenuOpen = false
+                        onMode(ReaderMode.Scroll)
+                    }
+                }
+            }
         }
-
-        IconButton(
-            onClick = onAi,
-            modifier = Modifier
-                .size(48.dp)
-                .onGloballyPositioned { aiOrigin = it.positionInRoot() }
-                .drawBehind { drawCircleBackdrop(backdrop, aiOrigin) }
-                .clip(CircleShape)
-                .background(glass)
-                .border(1.dp, glassBorder, CircleShape),
-            backgroundColor = Color.Transparent,
-            cornerRadius = 24.dp,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
-        ) {
-            Text(
-                text = "A",
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            MediaBarButton(
+                icon = LqIcons.Cards,
+                description = "Vocabulary",
+                onClick = onCards,
             )
+            if (lingqCount > 0) {
+                Text(
+                    text = if (lingqCount > 99) "99+" else lingqCount.toString(),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(y = (-5).dp)
+                        .clip(RoundedCornerShape(LqRadius.pill))
+                        .background(LqColors.blueStrong)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            IconButton(
+                onClick = onPlay,
+                enabled = audioAvailable && !loading,
+                modifier = Modifier.size(48.dp),
+                backgroundColor = if (audioAvailable) LqColors.textStrong else LqColors.surfaceHigh,
+                cornerRadius = 24.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                if (loading) {
+                    val loadingLabel = localized("Loading audio…")
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics { contentDescription = loadingLabel },
+                        color = LqColors.bg,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                        contentDescription = localized(if (playing) "Pause" else "Play"),
+                        tint = if (audioAvailable) LqColors.bg else LqColors.muted,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            MediaBarButton(icon = LqIcons.Bot, description = "AI Tutor", onClick = onAi)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            MediaBarButton(icon = LqIcons.Expand, description = "Fullscreen", onClick = onExpand)
         }
     }
 }
@@ -1763,29 +1708,6 @@ private fun MediaBarButton(
         minHeight = 48.dp,
     ) {
         Icon(icon, contentDescription = localized(description), tint = tint, modifier = Modifier.size(22.dp))
-    }
-}
-
-/** 把页面模糊层裁成圆形画在按钮底下，形成真正的半透明模糊底。 */
-private fun DrawScope.drawCircleBackdrop(layer: GraphicsLayer?, origin: Offset) {
-    if (layer == null) return
-    val path = Path().apply { addOval(Rect(0f, 0f, size.width, size.height)) }
-    clipPath(path) {
-        translate(left = -origin.x, top = -origin.y) {
-            drawLayer(layer)
-        }
-    }
-}
-
-private fun DrawScope.drawPillBackdrop(layer: GraphicsLayer?, origin: Offset, radiusPx: Float) {
-    if (layer == null) return
-    val path = Path().apply {
-        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radiusPx)))
-    }
-    clipPath(path) {
-        translate(left = -origin.x, top = -origin.y) {
-            drawLayer(layer)
-        }
     }
 }
 
