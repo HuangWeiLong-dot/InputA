@@ -57,7 +57,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,7 +80,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -175,7 +175,9 @@ fun ReaderScreen(
     val wordSpacing by viewModel.wordSpacing.collectAsStateWithLifecycle()
     val autoTts by viewModel.autoTts.collectAsStateWithLifecycle()
     val autoTranslate by viewModel.autoTranslate.collectAsStateWithLifecycle()
-    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val playback = viewModel.playerState.collectAsStateWithLifecycle()
+    // 播放进度只驱动音频控件，正文只关心当前课程是否在播放队列。
+    val activeLessonId by remember(playback) { derivedStateOf { playback.value.entry?.lessonId } }
     val speaker = rememberSpeaker(viewModel.language)
     // 中日韩/泰文的字形几乎占满整个字身，色块要按它们量高度，否则字头会被切掉。
     val fullHeightGlyphs = remember(viewModel.language) {
@@ -305,30 +307,25 @@ fun ReaderScreen(
         ReaderMode.Page -> (state.page + 1f) / positionCount
         ReaderMode.Sentence -> (state.sentenceIndex + 1f) / positionCount.coerceAtLeast(1)
     }
-    val audioActive = state.lesson != null && playerState.entry?.lessonId == state.lesson?.id
+    val audioActive = state.lesson != null && activeLessonId == state.lesson?.id
     val navigationInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     // 底栏 74dp + 上下各 10dp；播放时额外预留音量行及其下边距。
     val controlsHeight = navigationInset + 94.dp + if (audioActive) 34.dp + LqSpace.xs else 0.dp
-    val audioPlaying = audioActive && playerState.playing
-    // 音频已经加载出时长后才显示进度条；暂停时保留当前位置。
-    val audioProgress = playerState.entry
-        ?.takeIf { it.lessonId == state.lesson?.id && playerState.durationMs > 0 }
-        ?.let { (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f) }
-    val lessonLingqCount = remember(state.sentences, state.wordStates) {
-        state.sentences.asSequence()
-            .flatMap { it.tokens.asSequence() }
-            .map { it.text.lowercase() }
-            .distinct()
-            .count { state.wordStates[it] is WordState.Lingq }
+    val lessonTerms = remember(state.sentences) {
+        state.sentences.asSequence().flatMap { it.tokens.asSequence() }
+            .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
     }
-    // 本课里还没有任何状态的新词；右上角入口点击后进入翻转卡片复习。
-    val lessonNewWordCount = remember(state.sentences, state.wordStates) {
-        state.sentences.asSequence()
-            .flatMap { it.tokens.asSequence() }
-            .map { it.text.lowercase() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .count { state.wordStates[it] == null }
+    val (lessonLingqCount, lessonNewWordCount) = remember(lessonTerms, state.wordStates) {
+        var learning = 0
+        var fresh = 0
+        for (term in lessonTerms) {
+            when (state.wordStates[term]) {
+                is WordState.Lingq -> learning++
+                null -> fresh++
+                else -> Unit
+            }
+        }
+        learning to fresh
     }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
@@ -453,6 +450,12 @@ fun ReaderScreen(
         }
 
         if (!immersive && state.sentences.isNotEmpty()) {
+            val playerState = playback.value
+            val audioPlaying = audioActive && playerState.playing
+            // 音频已经加载出时长后才显示进度条；暂停时保留当前位置。
+            val audioProgress = playerState.entry
+                ?.takeIf { it.lessonId == state.lesson?.id && playerState.durationMs > 0 }
+                ?.let { (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f) }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1023,7 +1026,14 @@ private fun renderSentence(
         val start = token.start.coerceIn(0, sentence.text.length)
         val end = token.end.coerceIn(start, sentence.text.length)
         if (end <= start || start < cursor) return@forEachIndexed
-        if (start > cursor) appendGap(sentence.text.substring(cursor, start))
+        if (start > cursor) {
+            appendGap(sentence.text.substring(cursor, start))
+        } else if (cursor > 0 && wordSpacing > 0f) {
+            // 无空格的相邻词用一个 em 宽的显示间隔；原文和查询始终使用原始偏移。
+            builder.pushStyle(SpanStyle(fontSize = wordSpacing.sp, letterSpacing = 0.sp))
+            builder.append('\u2003')
+            builder.pop()
+        }
         val local = wordStates[token.text.lowercase()]
         val level = (local as? WordState.Lingq)?.level?.coerceIn(1, 4)
         // 正文文字始终白：蓝/黄只出现在色块上，字与底色同色会糊成一片。
@@ -1995,6 +2005,133 @@ private fun WordPopup(
     onDismiss: () -> Unit,
     onState: (WordState) -> Unit,
 ) {
+    AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (currentLevel != null) {
+                LevelBadge(currentLevel)
+                Spacer(Modifier.width(8.dp))
+            }
+            RawText(
+                text = token.text,
+                modifier = Modifier.weight(1f),
+                color = LqColors.textStrong,
+                fontSize = 19.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(LqSpace.sm))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            ) {
+                Button(
+                    onClick = onExplain,
+                    cornerRadius = LqRadius.pill,
+                    minWidth = 0.dp,
+                    minHeight = 48.dp,
+                    colors = ButtonDefaults.buttonColors(
+                        color = LqColors.blueSoft,
+                        contentColor = LqColors.blue,
+                    ),
+                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                ) {
+                    Icon(
+                        LqIcons.Bot,
+                        contentDescription = null,
+                        tint = LqColors.blue,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                IconButton(
+                    onClick = onPronounce,
+                    backgroundColor = Color.Transparent,
+                    cornerRadius = 24.dp,
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                ) {
+                    Icon(
+                        LqIcons.Volume,
+                        contentDescription = localized("Pronounce"),
+                        tint = LqColors.text,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(LqSpace.md))
+        token.transliteration?.takeIf { it.isNotBlank() }?.let {
+            RawText(it, color = LqColors.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(LqSpace.sm))
+        }
+        MeaningList(
+            meanings = meanings,
+            loading = meaningsLoading || machineLoading,
+            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
+            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
+            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+        )
+        if (meaningsCachedAt != null && meanings.isNotEmpty()) {
+            Spacer(Modifier.height(LqSpace.xs))
+            Text(
+                text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
+                color = LqColors.faint,
+                fontSize = 10.sp,
+            )
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        Button(
+            onClick = { speaker.speak(sentence.text) },
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = LqRadius.pill,
+            minWidth = 0.dp,
+            minHeight = 48.dp,
+            colors = ButtonDefaults.buttonColors(
+                color = LqColors.surfaceHigh,
+                contentColor = LqColors.text,
+            ),
+            insideMargin = PaddingValues(0.dp),
+        ) {
+            Icon(
+                LqIcons.Play,
+                contentDescription = null,
+                tint = LqColors.text,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(LqSpace.sm))
+            Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
+            Spacer(Modifier.weight(1f))
+            (1..4).forEachIndexed { index, level ->
+                if (index > 0) Spacer(Modifier.width(LqSpace.xs))
+                StatusCircle(level, selected = currentLevel == level) {
+                    onState(WordState.Lingq(level))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+        }
+    }
+}
+
+@Composable
+private fun AnchoredReaderPopup(
+    anchor: Rect,
+    readerOriginInRoot: Offset,
+    readerOriginInWindow: Offset,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     // 浮层挂在阅读器自己的全屏根 Box 内：返回键由这里拦下，外点关闭由透明点击层处理。
     BackHandler(onBack = onDismiss)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -2012,10 +2149,6 @@ private fun WordPopup(
         right = anchor.right - readerOriginInRoot.x,
         bottom = anchor.bottom - readerOriginInRoot.y,
     )
-    // 自然内容高度在 verticalScroll 内侧测量：滚动容器会按无限高量子内容，结果不受卡片最终
-    // maxHeight 或当前选边影响。异步释义加载变长后，仍能据真实高度重新判断上方还是下方。
-    var naturalContentHeightPx by remember { mutableIntStateOf(0) }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val containerWidthPx = constraints.maxWidth.toFloat()
         val containerHeightPx = constraints.maxHeight.toFloat()
@@ -2047,27 +2180,12 @@ private fun WordPopup(
         val aboveSpacePx = (localAnchor.top - gapPx - topLimitPx).coerceAtLeast(0f)
         val belowSpacePx = (bottomLimitPx - localAnchor.bottom - gapPx).coerceAtLeast(0f)
 
-        // 选边看自然内容（最多按 460dp 封顶）而不是被当前侧截断后的高度：上方优先，其次下方，
-        // 两边都放不下才选空间较大的一侧。下方高度上限立即随自然高度变化，不会产生测高反馈循环。
-        val wantedHeightPx = if (naturalContentHeightPx <= 0) {
-            0f
-        } else {
-            minOf(naturalContentHeightPx.toFloat(), maxCardHeightPx)
-        }
-        val placeAbove = when {
-            naturalContentHeightPx <= 0 -> aboveSpacePx >= belowSpacePx
-            wantedHeightPx <= aboveSpacePx -> true
-            wantedHeightPx <= belowSpacePx -> false
-            else -> aboveSpacePx >= belowSpacePx
-        }
-        val selectedSpacePx = if (placeAbove) aboveSpacePx else belowSpacePx
-        val maxHeightPx = minOf(maxCardHeightPx, selectedSpacePx)
-        // 测高第一帧自然高度还是 0，先隐藏；之后卡片实际高度 = 自然高度与最终上限的较小值。
-        val cardHeightPx = if (naturalContentHeightPx <= 0) {
-            0f
-        } else {
-            minOf(naturalContentHeightPx.toFloat(), maxHeightPx)
-        }
+        // 只由锚点和可用空间选边；异步释义变长时固定靠词的一侧，不再跨过正文跳位。
+        val placeAbove = aboveSpacePx >= belowSpacePx
+        val available = maxOf(aboveSpacePx, belowSpacePx)
+        val fallback = available < with(density) { 96.dp.toPx() }
+        val maxHeightPx = minOf(maxCardHeightPx, if (fallback) bottomLimitPx - topLimitPx else available)
+            .coerceAtLeast(0f)
 
         // 水平方向以词中心为目标，并夹在左右安全区各内缩 12dp 的范围内；最宽 380dp，窄屏随可用宽度收缩。
         val maxCardWidthPx = with(density) { 380.dp.toPx() }
@@ -2079,10 +2197,10 @@ private fun WordPopup(
         val maxLeftPx = (rightLimitPx - cardWidthPx).coerceAtLeast(leftLimitPx)
         val tokenCenterX = (localAnchor.left + localAnchor.right) / 2f
         val cardLeftPx = (tokenCenterX - cardWidthPx / 2f).coerceIn(leftLimitPx, maxLeftPx)
-        val cardTopPx = if (placeAbove) {
-            localAnchor.top - gapPx - cardHeightPx
-        } else {
-            localAnchor.bottom + gapPx
+        val cardTopPx = when {
+            fallback -> topLimitPx
+            placeAbove -> localAnchor.top - gapPx - maxHeightPx
+            else -> localAnchor.bottom + gapPx
         }
         val cardWidthDp = with(density) { cardWidthPx.toDp() }
         val maxHeightDp = with(density) { maxHeightPx.toDp() }
@@ -2101,8 +2219,8 @@ private fun WordPopup(
                 modifier = Modifier
                     .offset { IntOffset(cardLeftPx.roundToInt(), cardTopPx.roundToInt()) }
                     .width(cardWidthDp)
-                    .heightIn(max = maxHeightDp)
-                    .graphicsLayer(alpha = if (naturalContentHeightPx > 0) 1f else 0f)
+                    .height(maxHeightDp)
+                    .wrapContentHeight(if (placeAbove) Alignment.Bottom else Alignment.Top)
                     .shadow(
                         elevation = 16.dp,
                         shape = shape,
@@ -2114,136 +2232,20 @@ private fun WordPopup(
                     .background(LqColors.bgSoft)
                     .border(1.dp, LqColors.border, shape),
             ) {
-                // 滚动视口受所在一侧剩余空间约束；onSizeChanged 放在 verticalScroll 内侧，
-                // 记录的是按无限高量出的自然内容高度，而不是视口截断后的高度。短内容自然收缩，
-                // 长内容滚到底时 Play 与 Ignore/1..4/Known 状态行仍然完整可达。
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateContentSize()
                         .verticalScroll(rememberScrollState())
-                        .onSizeChanged { naturalContentHeightPx = it.height }
                         .padding(horizontal = 12.dp, vertical = LqSpace.lg),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (currentLevel != null) {
-                            LevelBadge(currentLevel)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        RawText(
-                            text = token.text,
-                            modifier = Modifier.weight(1f),
-                            color = LqColors.textStrong,
-                            fontSize = 19.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.width(LqSpace.sm))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-                        ) {
-                            Button(
-                                onClick = onExplain,
-                                cornerRadius = LqRadius.pill,
-                                minWidth = 0.dp,
-                                minHeight = 48.dp,
-                                colors = ButtonDefaults.buttonColors(
-                                    color = LqColors.blueSoft,
-                                    contentColor = LqColors.blue,
-                                ),
-                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            ) {
-                                Icon(
-                                    LqIcons.Bot,
-                                    contentDescription = null,
-                                    tint = LqColors.blue,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Spacer(Modifier.width(3.dp))
-                                Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            IconButton(
-                                onClick = onPronounce,
-                                backgroundColor = Color.Transparent,
-                                cornerRadius = 24.dp,
-                                minWidth = 48.dp,
-                                minHeight = 48.dp,
-                            ) {
-                                Icon(
-                                    LqIcons.Volume,
-                                    contentDescription = localized("Pronounce"),
-                                    tint = LqColors.text,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(LqSpace.md))
-                    token.transliteration?.takeIf { it.isNotBlank() }?.let {
-                        RawText(it, color = LqColors.muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(LqSpace.sm))
-                    }
-                    MeaningList(
-                        meanings = meanings,
-                        loading = meaningsLoading,
-                        // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-                        // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-                        inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
-                    )
-                    if (meaningsCachedAt != null && meanings.isNotEmpty()) {
-                        Spacer(Modifier.height(LqSpace.xs))
-                        Text(
-                            text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
-                            color = LqColors.faint,
-                            fontSize = 10.sp,
-                        )
-                    }
-                    Spacer(Modifier.height(LqSpace.lg))
-                    Button(
-                        onClick = { speaker.speak(sentence.text) },
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = LqRadius.pill,
-                        minWidth = 0.dp,
-                        minHeight = 48.dp,
-                        colors = ButtonDefaults.buttonColors(
-                            color = LqColors.surfaceHigh,
-                            contentColor = LqColors.text,
-                        ),
-                        insideMargin = PaddingValues(0.dp),
-                    ) {
-                        Icon(
-                            LqIcons.Play,
-                            contentDescription = null,
-                            tint = LqColors.text,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(LqSpace.sm))
-                        Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Spacer(Modifier.height(LqSpace.lg))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
-                        Spacer(Modifier.weight(1f))
-                        (1..4).forEachIndexed { index, level ->
-                            if (index > 0) Spacer(Modifier.width(LqSpace.xs))
-                            StatusCircle(level, selected = currentLevel == level) {
-                                onState(WordState.Lingq(level))
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
-                    }
+                    content()
                 }
             }
         }
     }
 }
+
 
 /** 单词标题旁的熟练度徽章，对应 LingQ 的金色数字圆点。 */
 @Composable
@@ -2274,8 +2276,8 @@ private fun MeaningList(meanings: List<Meaning>, loading: Boolean, inline: Strin
         if (extra != null && none { it.text == extra.text }) add(extra)
     }.take(4)
     when {
-        loading && entries.isEmpty() -> MeaningBox("Looking up…")
-        entries.isEmpty() -> MeaningBox("No translation available")
+        loading && entries.isEmpty() -> MeaningBox(localized("Looking up…"))
+        entries.isEmpty() -> MeaningBox(localized("No translation available"))
         else -> Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             entries.forEach { meaning ->
                 Row(
