@@ -14,6 +14,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -219,6 +223,7 @@ fun ReaderScreen(
     var readerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     var readerSize by remember { mutableStateOf(IntSize.Zero) }
     var anchoredWord by remember { mutableStateOf<AnchoredWord?>(null) }
+    var translationAnchor by remember(state.lesson?.id) { mutableStateOf<Rect?>(null) }
     val readerConfiguration = LocalConfiguration.current
     val readerWindowSize = LocalWindowInfo.current.containerSize
     val readerDensity = LocalDensity.current
@@ -246,6 +251,10 @@ fun ReaderScreen(
         fontScale = readerConfiguration.fontScale,
         uiMode = readerConfiguration.uiMode,
     )
+
+    LaunchedEffect(readerViewport) {
+        if (state.sentenceSheet != null) viewModel.dismissSentence()
+    }
 
     LaunchedEffect(state.notice) {
         val message = state.notice
@@ -429,7 +438,11 @@ fun ReaderScreen(
                         onNext = viewModel::next,
                         onPageSelected = viewModel::setPage,
                         onPageBreaks = viewModel::setPageBreaks,
-                        onSentenceLongPress = viewModel::translateSentence,
+                        translation = state.sentenceSheet,
+                        onSentenceLongPress = { index, range, anchor ->
+                            translationAnchor = anchor
+                            viewModel.translateSentence(index, range)
+                        },
                         onToken = { sentenceIndex, tokenIndex, anchor ->
                             val token = state.sentences
                                 .getOrNull(sentenceIndex)
@@ -550,6 +563,11 @@ fun ReaderScreen(
                         readerOriginInWindow = readerOriginInWindow,
                         token = token,
                         sentence = sentence,
+                        tokenIndex = selection.tokenIndex,
+                        onPhrase = { range ->
+                            translationAnchor = anchor
+                            viewModel.translateSentence(selection.sentenceIndex, range)
+                        },
                         speaker = speaker,
                         onPronounce = { viewModel.pronounce(token.text) },
                         onExplain = { viewModel.explainWord(token, sentence.text) },
@@ -568,14 +586,11 @@ fun ReaderScreen(
         }
 
         state.sentenceSheet?.let { sheet ->
-            SentenceTranslationSheet(
-                original = sheet.original,
-                translation = sheet.translation,
-                loading = sheet.loading,
-                disabled = sheet.disabled,
-                tooLong = sheet.tooLong,
-                onDismiss = viewModel::dismissSentence,
-            )
+            translationAnchor?.let { anchor ->
+                AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, viewModel::dismissSentence) {
+                    TranslationContent(sheet, viewModel::dismissSentence)
+                }
+            }
         }
 
         if (showSettings) {
@@ -788,7 +803,8 @@ private fun ReaderBody(
     onNext: () -> Unit,
     onPageSelected: (Int) -> Unit,
     onPageBreaks: (List<IntRange>) -> Unit,
-    onSentenceLongPress: (Int) -> Unit,
+    translation: SentenceSheet?,
+    onSentenceLongPress: (Int, IntRange?, Rect) -> Unit,
     onToken: (Int, Int, Rect) -> Unit,
 ) {
     val drag = remember(mode) { floatArrayOf(0f) }
@@ -841,7 +857,8 @@ private fun ReaderBody(
                         .fillMaxWidth()
                         .padding(top = if (sentence.paragraphStart) paragraphGap else 0.dp),
                     onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                    onSentenceLongPress = { onSentenceLongPress(sentence.index) },
+                    phraseRange = translation?.takeIf { it.index == sentence.index }?.tokens,
+                    onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
                 )
             }
         }
@@ -915,7 +932,8 @@ private fun ReaderBody(
                                     .fillMaxWidth()
                                     .padding(top = if (sentence.paragraphStart) paragraphGap else 0.dp),
                                 onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                                onSentenceLongPress = { onSentenceLongPress(sentence.index) },
+                                phraseRange = translation?.takeIf { it.index == sentence.index }?.tokens,
+                                onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
                             )
                         }
                     }
@@ -950,7 +968,8 @@ private fun ReaderBody(
                         fullHeightGlyphs = fullHeightGlyphs,
                         modifier = Modifier.fillMaxWidth(),
                         onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                        onSentenceLongPress = { onSentenceLongPress(sentence.index) },
+                        phraseRange = translation?.takeIf { it.index == sentence.index }?.tokens,
+                        onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
                     )
                 }
             }
@@ -1073,6 +1092,30 @@ private fun renderSentence(
 
 /** 一支出色块要画的内容：颜色、是否虚线、逐行矩形。 */
 private data class ChipShape(val color: Color, val dashed: Boolean, val rects: List<Rect>)
+
+private fun RenderedSentence.characters(tokens: IntRange): IntRange? {
+    val first = tokenRanges.getOrNull(tokens.first)?.takeUnless { it.isEmpty() } ?: return null
+    val last = tokenRanges.getOrNull(tokens.last)?.takeUnless { it.isEmpty() } ?: return null
+    return first.first..last.last
+}
+
+private fun RenderedSentence.tokenAt(layout: TextLayoutResult, point: Offset): Int {
+    // 光标落在字形右半侧时可能指向下一字，优先使用手指下的真实字框。
+    val caret = layout.getOffsetForPosition(point)
+    val offset = if (caret > 0 && layout.getBoundingBox(caret - 1).contains(point)) caret - 1 else caret
+    return tokenRanges.indexOfFirst { offset in it }
+}
+
+private fun RenderedSentence.anchor(layout: TextLayoutResult, tokens: IntRange, origin: Offset): Rect {
+    val spans = characters(tokens)?.let { lineSpansOf(layout, it) }.orEmpty()
+    if (spans.isEmpty()) return Rect(origin, origin)
+    return Rect(
+        left = origin.x + spans.minOf { it.left },
+        top = origin.y + layout.getLineTop(spans.first().line),
+        right = origin.x + spans.maxOf { it.right },
+        bottom = origin.y + layout.getLineBottom(spans.last().line),
+    )
+}
 
 /** 一个字符区间在某一行的横向范围。色块与选中描边共用，保证两者严丝合缝。 */
 private data class LineSpan(
@@ -1238,7 +1281,8 @@ private fun SentenceText(
     fullHeightGlyphs: Boolean,
     modifier: Modifier = Modifier,
     onToken: (Int, Rect) -> Unit,
-    onSentenceLongPress: () -> Unit,
+    phraseRange: IntRange?,
+    onSentenceLongPress: (IntRange?, Rect) -> Unit,
 ) {
     // 只按句子缓存排版结果：点词会改词库状态、重建 AnnotatedString，但字形位置不变。
     // 之前把 wordStates 写进 key，点一下新词就把 layout 清成 null，色块要等下一次
@@ -1274,11 +1318,13 @@ private fun SentenceText(
     // 选中词：LingQ 的金色实线框，色块外留 2dp 空隙，与色块明确分开。
     val outlineGapPx = with(density) { 2.dp.toPx() }
     val outlineWidthPx = with(density) { 2.dp.toPx() }
-    val selectedRange = if (selection?.sentenceIndex == sentence.index) {
-        rendered.tokenRanges.getOrNull(selection.tokenIndex)?.takeUnless { it.isEmpty() }
-    } else {
-        null
-    }
+    var draggingRange by remember(sentence) { mutableStateOf<IntRange?>(null) }
+    val onHold by rememberUpdatedState(onSentenceLongPress)
+    val onTap by rememberUpdatedState(onToken)
+    val selectedTokens = draggingRange ?: phraseRange ?: selection
+        ?.takeIf { it.sentenceIndex == sentence.index }
+        ?.let { it.tokenIndex..it.tokenIndex }
+    val selectedRange = selectedTokens?.let { rendered.characters(it) }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
     val chipShapes = remember(layout, rendered, band, padX) {
         val result = layout ?: return@remember emptyList<ChipShape>()
@@ -1355,27 +1401,42 @@ private fun SentenceText(
                 }
             }
             .pointerInput(rendered.text, sentence.index) {
-                detectTapGestures(onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSentenceLongPress() }) { offset ->
-                    val result = layout ?: return@detectTapGestures
-                    val charOffset = result.getOffsetForPosition(offset)
-                    val index = rendered.tokenRanges.indexOfFirst { charOffset in it }
-                    if (index >= 0) {
-                        val range = rendered.tokenRanges[index]
-                        val spans = if (range.isEmpty()) emptyList() else lineSpansOf(result, range)
-                        val anchor = if (spans.isEmpty()) {
-                            // 空区间/退化词没有可测字形：保留文本原点的零尺寸锚点，浮层按 top/bottom 回退。
-                            Rect(origin.x, origin.y, origin.x, origin.y)
-                        } else {
-                            // 用整个 token 的逐行排版范围取外包框：上下覆盖首行到末行，左右取各行极值。
-                            // 这样跨行 CJK/长词无论点在哪一行，浮层 gap 都基于整个词边界，不会压住另一行。
-                            Rect(
-                                left = origin.x + spans.minOf { it.left },
-                                top = origin.y + result.getLineTop(spans.first().line),
-                                right = origin.x + spans.maxOf { it.right },
-                                bottom = origin.y + result.getLineBottom(spans.last().line),
-                            )
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val result = layout ?: return@awaitEachGesture
+                    if (result.layoutInput.text.text != rendered.text.text) return@awaitEachGesture
+                    val first = rendered.tokenAt(result, down.position)
+                    down.consume()
+                    val completed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        val up = waitForUpOrCancellation()
+                        if (up != null && first >= 0) {
+                            up.consume()
+                            onTap(first, rendered.anchor(result, first..first, origin))
                         }
-                        onToken(index, anchor)
+                        true
+                    }
+                    if (completed != null) return@awaitEachGesture
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val initial = if (first >= 0) first..first else null
+                    draggingRange = initial
+                    try {
+                        val released = drag(down.id) { change ->
+                            change.consume()
+                            val last = rendered.tokenAt(result, change.position)
+                            if (first >= 0 && last >= 0) {
+                                draggingRange = minOf(first, last)..maxOf(first, last)
+                            }
+                        }
+                        if (released) {
+                            val range = draggingRange?.takeIf { it.first != it.last }
+                            val anchor = if (initial == null) {
+                                val point = origin + down.position
+                                Rect(point, point)
+                            } else rendered.anchor(result, range ?: initial, origin)
+                            onHold(range, anchor)
+                        }
+                    } finally {
+                        draggingRange = null
                     }
                 }
             },
@@ -1992,6 +2053,8 @@ private fun WordPopup(
     readerOriginInWindow: Offset,
     token: ReaderToken,
     sentence: ReaderSentence,
+    tokenIndex: Int,
+    onPhrase: (IntRange) -> Unit,
     speaker: Speaker,
     onPronounce: () -> Unit,
     onExplain: () -> Unit,
@@ -2082,6 +2145,29 @@ private fun WordPopup(
                 color = LqColors.faint,
                 fontSize = 10.sp,
             )
+        }
+        val phrases = remember(sentence, tokenIndex) { sentence.phrasesAt(tokenIndex) }
+        if (phrases.isNotEmpty()) {
+            Spacer(Modifier.height(LqSpace.md))
+            Text("Phrases in this sentence", color = LqColors.muted, fontSize = LqType.caption)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            ) {
+                phrases.forEach { range ->
+                    val phrase = sentence.phraseText(range) ?: return@forEach
+                    Button(
+                        onClick = { onPhrase(range) },
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                        cornerRadius = LqRadius.pill,
+                        insideMargin = PaddingValues(horizontal = LqSpace.md),
+                        colors = ButtonDefaults.buttonColors(color = LqColors.blueSoft),
+                    ) {
+                        RawText(phrase, color = LqColors.blue, fontSize = LqType.body)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(LqSpace.lg))
         Button(
@@ -2425,51 +2511,24 @@ private fun LessonCompleteOverlay(
 
 /** 长按句子后的底部面板：原文 + 整句译文。 */
 @Composable
-private fun SentenceTranslationSheet(
-    original: String,
-    translation: String?,
-    loading: Boolean,
-    disabled: Boolean,
-    tooLong: Boolean,
-    onDismiss: () -> Unit,
-) {
-    // 面板恒为打开态，返回键要在这里拦下来，否则会命中 Activity 的全局返回直接退出阅读页。
-    BackHandler { onDismiss() }
-    val language = LocalAppLanguage.current
-    OverlayBottomSheet(
-        show = true,
-        title = language.translate("Sentence"),
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onDismiss,
-        endAction = { SheetCloseButton(onDismiss) },
-    ) {
-        // 长句 + 长译文时内部滚动，不会把面板顶出屏幕；
-        // 导航栏留白放在滚动容器外面，滚到底时译文不会压在手势条下面。
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = sheetBottomGap()),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                RawText(original, color = LqColors.muted, fontSize = 14.sp, lineHeight = 21.sp)
-                Spacer(Modifier.height(LqSpace.md))
-                when {
-                    disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
-                    tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
-                    loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
-                    translation.isNullOrBlank() -> Text(
-                        "No translation available",
-                        color = LqColors.faint,
-                        fontSize = 15.sp,
-                    )
-                    else -> RawText(translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
-                }
-            }
-        }
+private fun TranslationContent(sheet: SentenceSheet, onDismiss: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (sheet.tokens == null) "Sentence" else "Phrase",
+            modifier = Modifier.weight(1f),
+            fontSize = LqType.title,
+            color = LqColors.textStrong,
+            fontWeight = FontWeight.SemiBold,
+        )
+        SheetCloseButton(onDismiss)
+    }
+    RawText(sheet.original, color = LqColors.muted, fontSize = 14.sp, lineHeight = 21.sp)
+    Spacer(Modifier.height(LqSpace.md))
+    when {
+        sheet.disabled -> Text("Translation is off", color = LqColors.faint, fontSize = 15.sp)
+        sheet.tooLong -> Text("Text is too long to translate", color = LqColors.faint, fontSize = 15.sp)
+        sheet.loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
+        sheet.translation.isNullOrBlank() -> Text("No translation available", color = LqColors.faint, fontSize = 15.sp)
+        else -> RawText(sheet.translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
     }
 }
