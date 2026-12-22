@@ -12,6 +12,7 @@ import { VocabularyPage } from './features/vocabulary/VocabularyPage'
 import { ReviewPage } from './features/review/ReviewPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { StatsPage } from './features/stats/StatsPage'
+import { LessonsPage } from './features/lessons/LessonsPage'
 import { useI18n } from './i18n/useI18n'
 
 function ProtectedRoute() {
@@ -35,6 +36,7 @@ export function App() {
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/lessons" element={<LessonsPage />} />
           <Route path="/lesson/:id" element={<LessonPage />} />
           <Route path="/course/:id" element={<CoursePage />} />
           <Route path="/vocabulary" element={<VocabularyPage />} />

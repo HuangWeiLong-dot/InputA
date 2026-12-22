@@ -8,9 +8,10 @@ import { useLessonAudio, formatTime } from '../../app/useLessonAudio'
 import { useWords } from '../../app/useWords'
 import { ErrorState, LoadingState } from '../../components/Feedback'
 import { tokenize, type Token } from '../../domain/tokenize'
+import { localLessonToDetail, splitLessonSentences } from '../../domain/localLessons'
 import type { Meaning, ReaderSentence, WordStatus } from '../../api/types'
 import type { Preferences } from '../../storage/preferences'
-import { cacheLesson, getCachedMeanings, getCachedLesson, getLastLesson, putCachedMeanings, putLastLesson, MEANINGS_TTL_MS } from '../../storage/db'
+import { cacheLesson, getCachedMeanings, getCachedLesson, getLastLesson, getLocalLesson, putCachedMeanings, putLastLesson, MEANINGS_TTL_MS } from '../../storage/db'
 import { useI18n } from '../../i18n/useI18n'
 
 type ReaderModeName = Preferences['readerMode']
@@ -71,6 +72,15 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
   const query = useQuery({
     queryKey: ['reader', language, lessonId],
     queryFn: async () => {
+      if (lessonId < 0) {
+        const local = await getLocalLesson(language ?? '', lessonId)
+        if (!local) throw new Error(t('emptyLesson'))
+        return {
+          lesson: localLessonToDetail(local),
+          sentences: splitLessonSentences(local.body, language ?? 'en'),
+          cached: true,
+        }
+      }
       const cached = await getCachedLesson(language ?? '', lessonId).catch(() => null)
       try {
         const lesson = await api.getLesson(language ?? '', lessonId)
