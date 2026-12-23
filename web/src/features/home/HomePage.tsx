@@ -18,6 +18,7 @@ export function HomePage() {
     enabled: Boolean(language && token),
   })
   const localQuery = useQuery({
+    networkMode: 'always',
     queryKey: ['home-local', language],
     queryFn: async () => {
       const [bookmarks, last] = await Promise.all([listBookmarks(language ?? ''), getLastLesson(language ?? '')])
@@ -32,7 +33,7 @@ export function HomePage() {
   const known = words.filter((word) => word.status === 0).length
   const ignored = words.filter((word) => word.status === -1).length
 
-  if (shelfQuery.isLoading) return <LoadingState />
+  if (shelfQuery.isLoading && !continueLesson) return <LoadingState />
 
   return (
     <div className="home-page page-stack">
@@ -40,7 +41,7 @@ export function HomePage() {
         <div><span className="eyebrow">{t('appName')}</span><h1>{t('continueLearning')}</h1></div>
         <Link className="button secondary" to="/review"><Sparkles size={17} />{learning} {t('todayReview')}</Link>
       </div>
-      {shelfQuery.isError && <ErrorState message={shelfQuery.error.message} onRetry={() => shelfQuery.refetch()} />}
+      {shelfQuery.isError && <ErrorState onRetry={() => shelfQuery.refetch()} />}
       {continueLesson ? (
         <section className="continue-card">
           <LessonImage src={continueLesson.imageUrl} />
@@ -54,7 +55,7 @@ export function HomePage() {
             </Link>
           </div>
         </section>
-      ) : (
+      ) : shelfQuery.isError || localQuery.isLoading ? null : (
         <EmptyState title={t('noRecentLesson')} action={<Link className="button primary" to="/explore">{t('browseLessons')}</Link>} />
       )}
 
