@@ -9,12 +9,14 @@ export function useWords() {
   const queryClient = useQueryClient()
   const key = useMemo(() => ['words', language] as const, [language])
   const query = useQuery({
+    networkMode: 'always',
     queryKey: key,
     queryFn: () => listWords(language ?? ''),
     enabled: Boolean(language && token),
     staleTime: 30_000,
   })
   const mutation = useMutation({
+    networkMode: 'always',
     mutationFn: ({ term, status }: { term: string; status: WordStatus }) =>
       putWord(language ?? '', term, status),
     onMutate: async ({ term, status }) => {
@@ -33,6 +35,7 @@ export function useWords() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   })
   const remove = useMutation({
+    networkMode: 'always',
     mutationFn: (term: string) => deleteWord(language ?? '', term),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   })
