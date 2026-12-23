@@ -60,6 +60,7 @@ import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
@@ -360,6 +361,7 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                LessonCounts(lesson.localStats)
                 if (!lesson.collectionTitle.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
                     RawText(
@@ -427,15 +429,7 @@ private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            Text(
-                text = lesson.newWordsCount?.let { "$it new words" }
-                    ?: lesson.collectionTitle
-                    ?: "Saved lesson",
-                color = LqColors.muted,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            LessonCounts(lesson.localStats)
         }
     }
 }
@@ -760,16 +754,7 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
             LqProgressBar(progress = if (lesson.isCompleted) 1f else 0f, height = 4.dp)
             Spacer(Modifier.height(LqSpace.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LqDot(LqColors.blue)
-                Spacer(Modifier.width(LqSpace.xs))
-                Text(
-                    text = lesson.newWordsCount?.let { "$it new words" } ?: "Lesson",
-                    color = LqColors.muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f)) { LessonCounts(lesson.localStats) }
                 if (lesson.isCompleted) {
                     Icon(LqIcons.Check, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
@@ -924,20 +909,14 @@ private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val newWordsCount = lesson.newWordsCount
+        LessonCounts(lesson.localStats)
         val durationSec = lesson.durationSec
-        if (lesson.level != null || newWordsCount != null || durationSec != null) {
+        if (lesson.level != null || durationSec != null) {
             Spacer(Modifier.height(LqSpace.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LqLevelBadge(level = lesson.level, compact = true)
-                if (newWordsCount != null) {
-                    if (lesson.level != null) Spacer(Modifier.width(LqSpace.sm))
-                    LqDot(LqColors.blue, 5.dp)
-                    Spacer(Modifier.width(3.dp))
-                    Text("$newWordsCount new", color = LqColors.muted, fontSize = 11.sp)
-                }
                 if (durationSec != null) {
-                    if (lesson.level != null || newWordsCount != null) {
+                    if (lesson.level != null) {
                         Spacer(Modifier.width(LqSpace.sm))
                     }
                     Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(11.dp))

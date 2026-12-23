@@ -1,5 +1,12 @@
 package com.inputa.next.feature.playlist
 
+import com.inputa.next.core.data.LessonTextCache
+import com.inputa.next.core.data.LessonWordStats
+import com.inputa.next.core.data.LingqApi
+import com.inputa.next.core.data.computeLessonWordStats
+import com.inputa.next.core.data.local.LocalWordStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.LessonSummary
@@ -25,6 +32,9 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
+    private val textCache: LessonTextCache,
+    private val localWords: LocalWordStore,
+    private val api: LingqApi,
     private val store: PlaylistStore,
     private val localLessons: LocalLessonStore,
     private val importHistory: ImportHistoryStore,
@@ -72,6 +82,22 @@ class PlaylistViewModel @Inject constructor(
      */
     private val _bookmarks = MutableStateFlow<List<LessonSummary>>(emptyList())
     val bookmarkedLessons: StateFlow<List<LessonSummary>> = _bookmarks.asStateFlow()
+
+    private val _counts = MutableStateFlow<Map<Int, LessonWordStats>>(emptyMap())
+    val counts = _counts.asStateFlow()
+
+    suspend fun refreshCounts(saved: List<LessonSummary>, queue: List<PlaylistEntry>, custom: List<LocalLesson>) {
+        val lang = language
+        _counts.value = emptyMap()
+        val calculated = withContext(Dispatchers.Default) {
+            val records = localWords.load(lang)
+            val ids = saved.filterNot { it.isCourse }.map { it.id } + queue.map { it.lessonId }
+            val texts = ids.distinct().mapNotNull { id -> textCache.get(lang, id)?.let { id to it } }.toMap()
+            val local = custom.filter { normalizeLanguage(it.language) == lang }.associate { it.id to it.text }
+            (texts + local).filterValues { it.isNotBlank() }.mapValues { computeLessonWordStats(api, it.value, lang, records) }
+        }
+        if (lang == language) _counts.value = calculated
+    }
 
     fun refreshBookmarks() {
         _bookmarks.value = bookmarks.list(session.language())
