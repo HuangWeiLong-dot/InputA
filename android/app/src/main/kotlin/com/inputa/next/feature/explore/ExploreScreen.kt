@@ -1177,7 +1177,7 @@ private fun ExploreLessonCard(
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.heightIn(min = 36.dp),
+            minLines = 2,
         )
         if (!lesson.collectionTitle.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
@@ -1189,21 +1189,13 @@ private fun ExploreLessonCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.height(LqSpace.xs))
         LessonCounts(lesson.localStats)
-        val durationSec = lesson.durationSec
-        if (durationSec != null) {
-            Spacer(Modifier.height(LqSpace.xs))
+        lesson.durationSec?.takeIf { it > 0 }?.let { duration ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (durationSec != null) {
-                    Icon(
-                        LqIcons.Clock,
-                        contentDescription = null,
-                        tint = LqColors.faint,
-                        modifier = Modifier.size(10.dp),
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    DurationLabel(durationSec, Modifier)
-                }
+                Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                DurationLabel(duration, Modifier)
             }
         }
     }
