@@ -229,6 +229,8 @@ private val ZH: Map<String, String> = mapOf(
     "Japanese" to "日语",
     "Korean" to "韩语",
     "Ignore" to "忽略",
+    "New" to "生词",
+    "Linked" to "学习中",
     "Known" to "已知",
 
     // 复习

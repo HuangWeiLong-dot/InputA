@@ -31,6 +31,8 @@ data class LessonWordStats(
     val total: Int,
     val unique: Int,
     val newWords: Int,
+    val linked: Int? = null,
+    val known: Int? = null,
 )
 
 /**
@@ -46,12 +48,17 @@ fun computeLessonWordStats(
     records: Map<String, Int>,
 ): LessonWordStats {
     val tokens = api.tokenizeWords(text, language)
-    val keys = ArrayList<String>(tokens.size)
-    tokens.forEach { keys += it.text.trim().lowercase() }
+    return countLessonTerms(tokens.map { it.text }, records)
+}
+
+internal fun countLessonTerms(terms: List<String>, records: Map<String, Int>): LessonWordStats {
+    val keys = terms.map { it.trim().lowercase() }
     val uniqueKeys = keys.toHashSet()
     return LessonWordStats(
         total = keys.size,
         unique = uniqueKeys.size,
         newWords = uniqueKeys.count { records[it] == null },
+        linked = uniqueKeys.count { records[it] in 1..4 },
+        known = uniqueKeys.count { records[it] == 0 },
     )
 }
