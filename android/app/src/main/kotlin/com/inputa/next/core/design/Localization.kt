@@ -582,6 +582,7 @@ private val ZH: Map<String, String> = mapOf(
 )
 
 private val ZH_PATTERNS: List<Pair<Regex, String>> = listOf(
+    Regex("^([0-9]+) words being learned$") to "正在学习 \$1 个词",
     Regex("^(\\d+) custom · (\\d+) queued$") to "\$1 自定义 · \$2 队列",
     Regex("^([\\d,]+) new words$") to "\$1 个生词",
     Regex("^([\\d,]+) new$") to "\$1 个生词",
