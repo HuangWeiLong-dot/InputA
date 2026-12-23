@@ -2212,20 +2212,12 @@ private fun WordPopup(
             Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(LqSpace.lg))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
-            Spacer(Modifier.weight(1f))
-            (1..4).forEachIndexed { index, level ->
-                if (index > 0) Spacer(Modifier.width(LqSpace.xs))
-                StatusCircle(level, selected = currentLevel == level) {
-                    onState(WordState.Lingq(level))
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+        ProficiencyControls(currentLevel) { status ->
+            onState(when (status) {
+                -1 -> WordState.Ignored
+                0 -> WordState.Known
+                else -> WordState.Lingq(status)
+            })
         }
     }
 }
@@ -2427,6 +2419,29 @@ private fun MeaningBox(text: String) {
  * LingQ 7 的等级圆钮：1/2/3 档的圆底就是正文色块的黄阶，
  * 4 档没有圆底（正文里它本来就不填色），选中用金色圆框标出。
  */
+@Composable
+internal fun ProficiencyControls(
+    currentLevel: Int?,
+    allowIgnore: Boolean = true,
+    onStatus: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (allowIgnore) StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onStatus(-1) }
+        Spacer(Modifier.weight(1f))
+        (1..4).forEachIndexed { index, level ->
+            if (index > 0) Spacer(Modifier.width(LqSpace.xs))
+            StatusCircle(level, selected = currentLevel == level) {
+                onStatus(level)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        StatusIcon(LqIcons.Check, LqColors.green, "Done") { onStatus(0) }
+    }
+}
+
 @Composable
 private fun StatusCircle(level: Int, selected: Boolean, onClick: () -> Unit) {
     val fill = WordChipYellows.getOrNull(level - 1) ?: Color.Transparent
