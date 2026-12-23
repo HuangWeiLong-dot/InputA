@@ -185,7 +185,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (state.error != null && state.continueLessons.isEmpty() && state.picked.isEmpty()) {
+                if (state.error != null && state.picked.isEmpty()) {
                     item(key = "error") {
                         LqErrorState(message = state.error.orEmpty(), onRetry = { viewModel.load() })
                     }
@@ -272,12 +272,16 @@ fun HomeScreen(
                     }
                 }
 
-                if (!state.loading && state.continueLessons.isEmpty() && state.picked.isEmpty() && state.error == null) {
+                if (!state.loading && !state.refreshing && state.picked.isEmpty() && state.error == null) {
                     item(key = "empty") {
                         LqQuietSectionHeader(title = "Picked For You")
                         LqEmptyState(
-                            title = "No lessons yet",
-                            message = "Find something you want to read or listen to in Explore.",
+                            title = if (state.languageLevel == null) "No lessons yet" else "No matching lessons",
+                            message = if (state.languageLevel == null) {
+                                "Find something you want to read or listen to in Explore."
+                            } else {
+                                "Try another level or keyword."
+                            },
                             icon = LqIcons.BookOpen,
                             actionLabel = "Explore lessons",
                             actionHeight = 48.dp,
@@ -798,7 +802,7 @@ private fun PickedHeader(
             modifier = Modifier.weight(1f),
         )
         TextButton(
-            text = if (lessonSort == LessonSort.Ascending) "1→9" else "9→1",
+            text = if (lessonSort == LessonSort.Ascending) "A→Z" else "Z→A",
             onClick = onToggleSort,
             cornerRadius = LqRadius.pill,
             minWidth = 48.dp,
