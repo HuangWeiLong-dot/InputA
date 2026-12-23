@@ -123,3 +123,11 @@ Not included yet:
 - Managed hosting or release automation
 
 LingQ's API is undocumented and may change. This is an unofficial personal-use client and is not affiliated with LingQ.
+
+## GitHub Pages and Render
+
+For the split deployment, create a Render Node 24 Web Service from main with root directory `web`, build command `npm ci`, start command `node server/render.mjs`, auto-deploy enabled and health path `/health`. Configure rate limiting before exposing login. Render serves only health and the existing allowlisted proxy. CORS is restricted to the owner's Pages origin. Every project on that origin shares the browser trust boundary.
+
+Set the repository variable `WEB_PROXY_ORIGIN` to the trusted service HTTPS origin without a trailing slash. This public value is built into the client and receives sign-in requests. Never put secrets there. Select GitHub Actions as Pages source and dispatch Publish Web to Pages on main. Without that variable publishing is skipped. Check the fresh bundle, sign-in, deep-link reload and proxy requests before advertising the site.
+
+The Pages build uses hash routes under the repository subpath. Default builds keep BrowserRouter and the same-origin proxy for npm start.
