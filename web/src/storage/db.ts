@@ -14,7 +14,19 @@ export interface CachedMeanings {
   updatedAt: string
 }
 
+export interface ImportHistoryRecord {
+  id: string
+  language: string
+  lessonId: number
+  title: string
+  importedAt: string
+}
+
 interface InputADatabase extends DBSchema {
+  importHistory: {
+    key: string
+    value: ImportHistoryRecord
+  }
   words: {
     key: [string, string]
     value: WordRecord
@@ -50,7 +62,7 @@ export const MAX_MEANINGS_PER_LANGUAGE = 400
 let database: Promise<IDBPDatabase<InputADatabase>> | null = null
 
 function db() {
-  database ??= openDB<InputADatabase>('inputa-web', 2, {
+  database ??= openDB<InputADatabase>('inputa-web', 3, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         const words = database.createObjectStore('words', { keyPath: ['language', 'term'] })
@@ -67,6 +79,7 @@ function db() {
         })
         meanings.createIndex('language', 'language')
       }
+      if (oldVersion < 3) database.createObjectStore('importHistory', { keyPath: 'id' })
     },
   })
   return database
@@ -182,4 +195,20 @@ async function evictMeanings(language: string) {
     excess.map((record) => transaction.store.delete([record.language, record.term, record.target])),
   )
   await transaction.done
+}
+
+/** 供 #43 的导入成功后调用；同一课程再次导入会覆盖原来的本地记录。 */
+export async function recordImportHistory(
+  language: string,
+  lesson: { id: number; title: string },
+): Promise<ImportHistoryRecord> {
+  const record: ImportHistoryRecord = {
+    id: `${language}:${lesson.id}`,
+    language,
+    lessonId: lesson.id,
+    title: lesson.title,
+    importedAt: new Date().toISOString(),
+  }
+  await (await db()).put('importHistory', record)
+  return record
 }

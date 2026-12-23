@@ -209,4 +209,59 @@ test('localizes Explore empty states in Chinese', async ({ page }) => {
   }))
   await page.getByRole('button', { name: 'LingQ', exact: true }).click()
   await expect(page.getByText('该来源暂无课程，试试其他来源。')).toBeVisible()
+  await page.getByRole('link', { name: '导入课程' }).click()
+  await expect(page.getByLabel('课程正文')).toBeVisible()
+})
+
+test('imports text, opens the reader and stores a language-specific history entry', async ({ page }) => {
+  await mockLingq(page)
+  await signIn(page)
+  await page.route('**/en/lessons/import/', route => {
+    expect(route.request().postDataJSON()).toEqual({ title: 'Story', text: 'Hello world.', level: 2, save: true })
+    return route.fulfill({ json: { results: [{ content_id: '1' }] } })
+  })
+  await page.getByRole('link', { name: 'Import lesson' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Story')
+  await page.getByLabel('Lesson text').fill('Hello world.')
+  await page.getByRole('button', { name: 'Import lesson' }).click()
+  await page.getByRole('link', { name: 'Start reading' }).click()
+  await expect(page.getByRole('button', { name: /^hello$/i })).toBeVisible()
+  const history = await page.evaluate(async () => {
+    const db = indexedDB.open('inputa-web')
+    return new Promise(resolve => {
+      db.onsuccess = () => {
+        const entry = db.result.transaction('importHistory').objectStore('importHistory').get('en:1')
+        entry.onsuccess = () => resolve(entry.result)
+      }
+    })
+  })
+  expect(history).toMatchObject({ language: 'en', lessonId: 1, title: 'Story' })
+})
+
+test('validates URLs, reports field errors and handles delayed indexing', async ({ page }) => {
+  await mockLingq(page)
+  await signIn(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  let attempts = 0
+  await page.route('**/en/lessons/import/', route => {
+    expect(route.request().postDataJSON()).toEqual({
+      title: 'News', url: 'https://example.org/', collection_title: 'Daily', level: 4, save: true,
+    })
+    return ++attempts === 1
+      ? route.fulfill({ status: 400, json: { title: ['Already exists'] } })
+      : route.fulfill({ status: 202, json: {} })
+  })
+  await page.getByRole('link', { name: 'Import lesson' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('News')
+  const submit = page.getByRole('button', { name: 'Import lesson' })
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('URL or text')
+  await page.getByLabel('Source URL').fill('https://example.org/')
+  await page.getByLabel('Collection (optional)').fill('Daily')
+  await page.getByLabel('Level').selectOption('4')
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('title: Already exists')
+  await submit.click()
+  await expect(page.getByRole('status')).toContainText('not indexed')
+  expect(attempts).toBe(2)
 })

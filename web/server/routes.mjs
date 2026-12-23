@@ -35,6 +35,12 @@ const definitions = [
     query: {},
   },
   {
+    id: 'import',
+    method: 'POST',
+    path: new RegExp('^api/v3/' + language + '/lessons/import/$'),
+    query: {},
+  },
+  {
     id: 'profile',
     method: 'GET',
     path: /^api\/v3\/profiles\/?$/,

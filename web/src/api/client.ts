@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import {
   extractText,
+  importErrors,
+  parseImportedId,
   parseAudioUrl,
   parseCourse,
   parseLanguages,
@@ -76,6 +78,10 @@ export class LingqClient {
       throw new ApiError(401, 'Your session has expired. Please sign in again.')
     }
     if (!response.ok) {
+      if (path.endsWith('/lessons/import/') && [400, 422].includes(response.status)) {
+        const message = importErrors(await response.json().catch(() => null))
+        if (message) throw new ApiError(response.status, message)
+      }
       throw new ApiError(response.status, `Request failed (${response.status})`)
     }
     if (response.status === 204) return undefined as T
@@ -106,6 +112,20 @@ export class LingqClient {
       },
     )
     return value
+  }
+
+  importLesson(language: string, lesson: {
+    title: string
+    text?: string
+    url?: string
+    level: number
+    collection_title?: string
+  }) {
+    return this.request(
+      '/api/v3/' + encodeURIComponent(language) + '/lessons/import/',
+      parseImportedId,
+      { method: 'POST', body: JSON.stringify({ ...lesson, save: true }) },
+    )
   }
 
   getProfile() {

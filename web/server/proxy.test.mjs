@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveUpstream } from './proxy.mjs'
+import { Readable } from 'node:stream'
+import { createLingqProxy, resolveUpstream } from './proxy.mjs'
 
 const prefix = '/api/lingq/'
 
@@ -29,4 +30,37 @@ test('uses a fixed LingQ origin and rejects malformed language tags', () => {
   assert.equal(target?.pathname, '/api/v3/zh-cn/shelves/')
   assert.equal(resolveUpstream(`${prefix}api/v3/../admin/`, 'GET'), null)
   assert.equal(resolveUpstream(`${prefix}api/v3/en%2F..%2Fadmin/`, 'GET'), null)
+})
+
+test('limits authenticated JSON imports separately from form login', async t => {
+  const path = prefix + 'api/v3/en/lessons/import/'
+  const login = prefix + 'api/v2/api-token-auth/'
+  const valid = { title: 'Example', level: 2, text: 'a'.repeat(20000), save: true }
+  assert.equal(resolveUpstream(path, 'GET'), null)
+  assert.equal(resolveUpstream(path + '?q=x', 'POST'), null)
+  const upstream = t.mock.method(globalThis, 'fetch', async (target, options) => {
+    assert.equal(target.href, 'https://www.lingq.com/api/v3/en/lessons/import/')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.headers.Cookie, undefined)
+    assert.deepEqual(JSON.parse(options.body), valid)
+    return new Response('{}', { status: 201 })
+  })
+  async function send(data, url = path, type = 'application/json', token = 'Token test-token') {
+    const req = Readable.from([Buffer.from(JSON.stringify(data))])
+    Object.assign(req, { method: 'POST', url, headers: {
+      'content-type': type, authorization: token, cookie: 'ignored',
+    } })
+    let code
+    await createLingqProxy()(req, { writeHead(status) { code = status }, end() {} })
+    return code
+  }
+  assert.equal(await send(valid), 201)
+  assert.equal(await send(valid, login, 'application/x-www-form-urlencoded'), 413)
+  assert.equal(await send(valid, login), 415)
+  assert.equal(await send(valid, path, 'application/json', ''), 401)
+  for (const fields of [{ source: 'x' }, { status: 2 }, { text: ' ' }, { url: 'file:///a' }, { level: 7 }]) {
+    assert.equal(await send({ ...valid, ...fields }), 400)
+  }
+  assert.equal(await send({ ...valid, text: 'a'.repeat(4 * 1024 * 1024) }), 413)
+  assert.equal(upstream.mock.callCount(), 1)
 })

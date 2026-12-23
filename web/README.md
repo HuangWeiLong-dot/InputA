@@ -45,7 +45,7 @@ npm start
 
 The Node server reads `web/dist`, provides SPA routing, and exposes the proxy at `/api/lingq/`. It defaults to `127.0.0.1:4173`; configure `HOST` and `PORT` when deploying.
 
-The server is a stateless static host plus a narrow forwarding proxy, not a business backend. It has no database, cookies, arbitrary upstream URLs, or LingQ write routes. Deploy behind HTTPS and add rate limiting at the reverse proxy before exposing the login endpoint publicly.
+The server is a stateless static host plus a narrow forwarding proxy, not a business backend. It has no database, cookies, arbitrary upstream URLs, or general write access. Only authenticated lesson imports can create content. Deploy behind HTTPS and add rate limiting at the reverse proxy before exposing the login endpoint publicly.
 
 ## Architecture
 
@@ -91,6 +91,7 @@ Included:
 - Home counters, continue learning, saved lessons, and shelves
 - Explore search and provider filters
 - Lesson and course previews
+- Use the toolbar import button to save a URL or pasted text to LingQ (4 MiB JSON limit). The browser records the lesson ID, title, language and timestamp locally. File parsing is deferred to phase two.
 - Page, sentence, and scroll reading modes
 - Dictionary meanings, pronunciation, word status, and lesson audio
 - Local vocabulary and self-graded flashcard review
@@ -101,7 +102,7 @@ Included:
 Not included yet:
 
 - AI explanations or chat
-- Playlists, imports, and reminders
+- Playlists, file imports, and reminders
 - Android/Web synchronization
 - Managed hosting or release automation
 
