@@ -55,8 +55,17 @@ class SessionStore @Inject constructor(
 
     /**
      * 用户为某门语言选的课程等级：1–6；0 表示“全部等级”；null 表示还没选过。
-     * 首页会用 null 回落到接口返回的语言等级。
+     * 尚未选择时，首页和探索共用当前会话的语言建议等级。
      */
+    private val suggestedLevels = mutableMapOf<String, Int>()
+
+    fun rememberSuggestedLevel(code: String, level: Int?) {
+        if (level != null && level in 1..6) suggestedLevels[normalizeLanguage(code)] = level
+    }
+
+    fun courseLevel(code: String): Int? =
+        (storedLanguageLevel(code) ?: suggestedLevels[normalizeLanguage(code)])?.takeIf { it in 1..6 }
+
     fun storedLanguageLevel(code: String): Int? {
         val key = KEY_LANGUAGE_LEVEL + normalizeLanguage(code)
         if (!prefs.contains(key)) return null
@@ -73,6 +82,7 @@ class SessionStore @Inject constructor(
     }
 
     fun clear() {
+        suggestedLevels.clear()
         prefs.edit().clear().apply()
         avatarDir().deleteRecursively()
         _language.value = normalizeLanguage(null)
