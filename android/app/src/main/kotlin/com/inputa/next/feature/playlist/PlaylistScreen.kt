@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
+import com.inputa.next.core.data.LessonWordStats
 import com.inputa.next.core.data.PlaylistEntry
 import com.inputa.next.core.data.local.ImportedLesson
 import com.inputa.next.core.data.local.LocalLesson
@@ -45,6 +46,7 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqQuietSectionHeader
@@ -85,6 +87,7 @@ fun PlaylistScreen(
     val custom by viewModel.customLessons.collectAsStateWithLifecycle()
     val imported by viewModel.importedLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
+    val counts by viewModel.counts.collectAsStateWithLifecycle()
     val customSorted = remember(custom) { custom.sortedByDescending { it.updatedAt } }
     val importedSorted = remember(imported) { imported.sortedByDescending { it.importedAt } }
     val nowPlaying = player.entry
@@ -92,6 +95,9 @@ fun PlaylistScreen(
 
     // 切回 Lessons 或从课程预览返回时重拉书签（BookmarkStore 无 Flow）。
     LaunchedEffect(Unit) { viewModel.refreshBookmarks() }
+    LaunchedEffect(bookmarks, items, custom) {
+        viewModel.refreshCounts(bookmarks, items, custom)
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -133,6 +139,7 @@ fun PlaylistScreen(
             }
             items(bookmarks, key = { "bookmark-${it.id}" }) { lesson ->
                 BookmarkLessonRow(
+                    stats = counts[lesson.id].takeUnless { lesson.isCourse },
                     lesson = lesson,
                     onOpen = { onOpenLesson(lesson) },
                     onRemove = { viewModel.removeBookmark(lesson) },
@@ -172,6 +179,7 @@ fun PlaylistScreen(
             }
             items(items, key = { it.lessonId }) { entry ->
                 PlaylistRow(
+                    stats = counts[entry.lessonId],
                     entry = entry,
                     current = nowPlaying?.lessonId == entry.lessonId,
                     playing = player.playing && nowPlaying?.lessonId == entry.lessonId,
@@ -214,6 +222,7 @@ fun PlaylistScreen(
             }
             items(customSorted, key = { "custom-${it.id}" }) { lesson ->
                 CustomLessonRow(
+                    stats = counts[lesson.id],
                     lesson = lesson,
                     onOpen = { onOpenCustom(lesson.toLessonSummary()) },
                     onEdit = { onEditCustom(lesson.id) },
@@ -497,6 +506,7 @@ private fun QuietLessonCard(
 /** 书签行：点行打开课程预览，右侧书签图标取消收藏。 */
 @Composable
 private fun BookmarkLessonRow(
+    stats: LessonWordStats?,
     lesson: LessonSummary,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
@@ -537,6 +547,7 @@ private fun BookmarkLessonRow(
                     DurationLabel(lesson.durationSec)
                 }
             }
+            LessonCounts(stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -554,6 +565,7 @@ private fun BookmarkLessonRow(
 /** 自定义课程行：点行打开阅读，右侧铅笔进编辑器；删除在编辑器里带确认地做。 */
 @Composable
 private fun CustomLessonRow(
+    stats: LessonWordStats?,
     lesson: LocalLesson,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
@@ -572,6 +584,7 @@ private fun CustomLessonRow(
             )
             Spacer(Modifier.height(LqSpace.xs))
             Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
+            LessonCounts(stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -652,6 +665,7 @@ private fun formatDay(millis: Long): String =
 
 @Composable
 private fun PlaylistRow(
+    stats: LessonWordStats?,
     entry: PlaylistEntry,
     current: Boolean,
     playing: Boolean,
@@ -690,6 +704,7 @@ private fun PlaylistRow(
                 Spacer(Modifier.width(LqSpace.sm))
                 DurationLabel(entry.durationSec)
             }
+            LessonCounts(stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。

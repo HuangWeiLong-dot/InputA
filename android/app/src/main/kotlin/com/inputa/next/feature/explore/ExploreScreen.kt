@@ -98,6 +98,7 @@ import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
@@ -1189,20 +1190,12 @@ private fun ExploreLessonCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // 等级只在封面右上角保留唯一一枚徽章，底部元信息只展示 new 数量与时长；
-        // 两者都缺失时整行（连同上方间距）不渲染，避免留下空行或多余间距。
-        val newWordsCount = lesson.newWordsCount
+        LessonCounts(lesson.localStats)
         val durationSec = lesson.durationSec
-        if (newWordsCount != null || durationSec != null) {
+        if (durationSec != null) {
             Spacer(Modifier.height(LqSpace.xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (newWordsCount != null) {
-                    LqDot(LqColors.blue, 5.dp)
-                    Spacer(Modifier.width(3.dp))
-                    Text("$newWordsCount new", color = LqColors.muted, fontSize = LqType.micro, maxLines = 1)
-                }
                 if (durationSec != null) {
-                    if (newWordsCount != null) Spacer(Modifier.width(LqSpace.xs))
                     Icon(
                         LqIcons.Clock,
                         contentDescription = null,

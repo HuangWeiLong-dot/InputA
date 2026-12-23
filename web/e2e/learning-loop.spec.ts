@@ -62,6 +62,32 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { name: 'Continue learning', exact: true })).toBeVisible()
 }
 
+for (const zh of [false, true]) {
+  test('responsive reader keeps long sentences and word panels reachable ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, fontScale: 1.35 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    const long = 'Hello ' + 'hello '.repeat(90) + 'x'.repeat(120) + '.'
+    await page.route('**/lessons/1/sentences/', route => route.fulfill({ json: [{ text: long }, { text: 'Next.' }] }))
+    await page.goto('/login')
+    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' }).click()
+    await page.getByRole('link', { name: zh ? '开始阅读' : 'Start reading' }).click()
+    const body = page.locator('.reader-body')
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 640 })
+      await expect(body).toBeVisible()
+      await expect.poll(() => body.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight)).toBe(true)
+      await body.getByRole('button', { name: 'Hello', exact: true }).first().click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toBeVisible()
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.keyboard.press('Escape')
+    }
+  })
+}
+
 test('completes the local reading, vocabulary and review loop without write APIs', async ({ page }) => {
   const methods = await mockLingq(page)
   await signIn(page)
@@ -100,6 +126,32 @@ test('completes the local reading, vocabulary and review loop without write APIs
   expect(methods.filter((method) => method !== 'GET')).toEqual(['POST'])
 })
 
+for (const zh of [false, true]) {
+  test('responsive Home distinguishes shelf errors and wraps long lesson titles ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, fontScale: 1.35 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    let failed = true
+    const title = 'Long'.repeat(30)
+    await page.route('**/en/shelves/**', route => failed
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: { sections: [{ title: 'Recent', lessons: [{ ...lesson, title }] }] } }))
+    await page.goto('/login')
+    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.locator('.empty-state')).toHaveCount(0)
+    failed = false
+    await page.getByRole('button', { name: zh ? '重试' : 'Try again' }).click()
+    await expect(page.locator('.continue-content h2')).toHaveText(title)
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect(page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+  })
+}
+
 test('keeps the login and navigation usable on a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockLingq(page)
@@ -113,6 +165,33 @@ test('keeps the login and navigation usable on a mobile viewport', async ({ page
   await page.getByRole('link', { name: 'Explore', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Explore', exact: true })).toBeVisible()
 })
+
+for (const zh of [false, true]) {
+  test('responsive Explore retries a failed fallback without an empty prompt ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, fontScale: 1.35 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    await page.route('**/en/shelves/**', route => route.fulfill({ json: [] }))
+    await page.route('**/en/providers/**', route => route.fulfill({ json: [{ id: 'source', title: 'Long'.repeat(30) }] }))
+    let failed = true
+    await page.route('**/en/search/**', route => failed
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: [lesson] }))
+    await page.goto('/login')
+    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await page.getByRole('link', { name: zh ? '发现' : 'Explore', exact: true }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.locator('.empty-state')).toHaveCount(0)
+    failed = false
+    await page.getByRole('button', { name: zh ? '重试' : 'Try again' }).click()
+    await expect(page.getByText(lesson.title)).toBeVisible()
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 700 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+  })
+}
 
 test('applies a provider filter without a text query', async ({ page }) => {
   const searches: URL[] = []
