@@ -589,3 +589,23 @@ internal fun String.absoluteUrl(): String? {
         else -> "https://www.lingq.com/$value"
     }
 }
+
+/** 优先使用完整的显式顺序，其次按合集给出的 ID 列表，最后保留接口分页顺序。 */
+internal fun List<JsonObject>.courseLessons(entries: List<JsonElement>): List<LessonSummary> {
+    val rows = mapNotNull { row ->
+        val lesson = row.toLessonSummary() ?: return@mapNotNull null
+        val position = row.int("position", "order", "sortOrder", "sort_order", "lessonOrder", "lesson_order")
+        lesson to position
+    }.distinctBy { it.first.id }
+    if (rows.all { it.second != null }) return rows.sortedBy { it.second }.map { it.first }
+    val byId = rows.associate { it.first.id to it.first }
+    val ids = entries.mapNotNull { entry ->
+        when (entry) {
+            is JsonPrimitive -> entry.content.toIntOrNull()
+            is JsonObject -> entry.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+            else -> null
+        }
+    }
+    val ordered = ids.mapNotNull(byId::get)
+    return (ordered + byId.values).distinctBy { it.id }
+}

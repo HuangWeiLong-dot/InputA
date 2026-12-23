@@ -495,16 +495,28 @@ class LingqApi @Inject constructor(
 
     suspend fun courseDetail(language: String, course: LessonSummary): CourseDetail {
         val collectionId = course.libraryId ?: course.id
-        val root = runCatching {
-            getJson("api/v3/$language/collections/$collectionId/")
-        }.getOrNull()
-        val obj = root?.let { unwrapSingle(it) }
-        var lessons = obj.lessonsFromCollection()
-        if (lessons.isEmpty()) {
-            lessons = runCatching {
-                searchCollectionLessons(language, collectionId)
-            }.getOrDefault(emptyList())
+        val obj = try {
+            unwrapSingle(getJson("api/v3/$language/collections/$collectionId/"))
+        } catch (_: ApiException) {
+            null
         }
+        val source = obj?.get("lessons")
+        val entries = when (source) {
+            is JsonArray -> source.toList()
+            is JsonObject -> source.array("results", "items")?.toList() ?: source.values.toList()
+            else -> emptyList()
+        }
+        val expected = obj?.int("lessonsCount", "lessons_count", "num_lessons")
+            ?: (source as? JsonObject)?.int("count") ?: course.lessonCount
+        val embedded = entries.filterIsInstance<JsonObject>()
+        val ordered = embedded.toMutableList()
+        val needsSearch = embedded.size != entries.size || embedded.isEmpty() ||
+            embedded.size < (expected ?: 0) || (source as? JsonObject)?.string("next") != null ||
+            embedded.any { it.toLessonSummary() == null }
+        if (needsSearch) {
+            ordered += searchCollectionLessons(language, collectionId)
+        }
+        var lessons = ordered.courseLessons(entries)
         if (lessons.isEmpty()) {
             obj?.obj("lessonPreview", "lesson_preview")
                 ?.toLessonSummary()
@@ -527,26 +539,33 @@ class LingqApi @Inject constructor(
         )
     }
 
-    private fun JsonObject?.lessonsFromCollection(): List<LessonSummary> {
-        val element = this?.get("lessons") ?: return emptyList()
-        return when (element) {
-            is JsonArray -> element.toLessons()
-            is JsonObject -> JsonArray(element.values.toList()).toLessons()
-            else -> emptyList()
+    private suspend fun searchCollectionLessons(language: String, collectionId: Int): List<JsonObject> {
+        val lessons = mutableListOf<JsonObject>()
+        val seen = mutableSetOf<Int>()
+        var page = 1
+        while (true) {
+            val params = mapOf(
+                "collection" to collectionId.toString(),
+                "page" to page.toString(),
+                "page_size" to "100",
+                "suppress" to "true",
+            )
+            val root = getJson("api/v3/$language/search/", params)
+            val rows = root.collectObjects { it.looksLikeLesson() }
+            val added = rows.filter { row -> row.toLessonSummary()?.let { seen.add(it.id) } == true }
+            if (added.isEmpty()) break
+            lessons += added
+            val wrapper = root as? JsonObject
+            val total = wrapper?.int("count", "total")
+            val more = when {
+                wrapper?.containsKey("next") == true -> wrapper.string("next") != null
+                total != null -> seen.size < total
+                else -> rows.size == 100
+            }
+            if (!more) break
+            page++
         }
-    }
-
-    private suspend fun searchCollectionLessons(
-        language: String,
-        collectionId: Int,
-    ): List<LessonSummary> {
-        val params = linkedMapOf(
-            "collection" to collectionId.toString(),
-            "page" to "1",
-            "page_size" to "100",
-            "suppress" to "true",
-        )
-        return getJson("api/v3/$language/search/", params).toLessons()
+        return lessons
     }
 
     private suspend fun lessonText(language: String, lessonId: Int): String? {
