@@ -415,14 +415,3 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
-
-.import-page { max-width: 720px; margin-inline: auto; }
-.import-page fieldset { min-width: 0; padding: 0; margin: 0; border: none; }
-.import-page .field { min-width: 0; }
-.import-page .button-row .field:last-child { flex: 1; }
-.import-page .form-error { overflow-wrap: anywhere; }
-.import-page [role=status] { display: flex; flex-wrap: wrap; gap: 1rem; }
-@media (max-width: 480px) {
-  .topbar { gap: .35rem; padding-inline: .6rem; }
-  .topbar .language-select, .topbar .language-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}

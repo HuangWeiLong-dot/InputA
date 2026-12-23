@@ -3,7 +3,6 @@ import { useAuth } from './app/AuthContext'
 import { AppShell } from './app/AppShell'
 import { LoadingState } from './components/Feedback'
 import { LoginPage } from './features/auth/LoginPage'
-import { ImportPage } from './features/import/ImportPage'
 import { HomePage } from './features/home/HomePage'
 import { ExplorePage } from './features/explore/ExplorePage'
 import { LessonPage } from './features/lesson/LessonPage'
@@ -34,7 +33,6 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
-          <Route path="/import" element={<ImportPage />} />
           <Route index element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/lesson/:id" element={<LessonPage />} />

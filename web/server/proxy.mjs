@@ -12,29 +12,12 @@ function json(res, status, message) {
   res.end(JSON.stringify({ error: message }))
 }
 
-const importKeys = new Set(['title', 'url', 'text', 'collection_title', 'level', 'save'])
-const nonempty = value => typeof value === 'string' && value.trim().length > 0
-
-function validImport(body) {
-  if (!body || Object.keys(body).some(key => !importKeys.has(key))) return false
-  if (!nonempty(body.title) || body.save !== true || !(body.text || body.url)) return false
-  if (!Number.isInteger(body.level) || body.level < 1 || body.level > 6) return false
-  if (body.collection_title !== undefined && !nonempty(body.collection_title)) return false
-  if (body.text !== undefined && !nonempty(body.text)) return false
-  if (body.url !== undefined) {
-    if (!nonempty(body.url) || !URL.canParse(body.url)) return false
-    const url = new URL(body.url)
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false
-  }
-  return true
-}
-
-async function readBody(req, limit) {
+async function readBody(req) {
   const chunks = []
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > limit) throw new Error('body_too_large')
+    if (size > MAX_BODY_BYTES) throw new Error('body_too_large')
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
@@ -91,33 +74,17 @@ export function createLingqProxy() {
 
     let body
     if (method === 'POST') {
-      const importing = target.pathname.endsWith('/lessons/import/')
-      if (importing && !authorization) {
-        json(res, 401, 'Authentication required')
-        return
-      }
-      const type = importing ? 'application/json' : 'application/x-www-form-urlencoded'
-      if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== type) {
+      if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
         json(res, 415, 'Unsupported content type')
         return
       }
       try {
-        body = await readBody(req, importing ? 4 * 1024 * 1024 : MAX_BODY_BYTES)
+        body = await readBody(req)
       } catch {
         json(res, 413, 'Request body is too large')
         return
       }
-      if (importing) {
-        try {
-          const data = JSON.parse(body.toString('utf8'))
-          if (!validImport(data)) throw new Error('Invalid import')
-          body = JSON.stringify(data)
-        } catch {
-          json(res, 400, 'Invalid lesson import')
-          return
-        }
-      }
-      headers['Content-Type'] = type
+      headers['Content-Type'] = 'application/x-www-form-urlencoded'
     }
 
     try {

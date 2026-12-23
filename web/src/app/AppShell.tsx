@@ -1,4 +1,4 @@
-import { BookOpen, Compass, House, Import, LibraryBig, LogOut, Settings, Sparkles, TrendingUp } from 'lucide-react'
+import { BookOpen, Compass, House, LibraryBig, LogOut, Settings, Sparkles, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../app/AuthContext'
 import { useI18n } from '../i18n/useI18n'
@@ -42,7 +42,6 @@ export function AppShell() {
       <div className="workspace">
         <header className="topbar">
           <NavLink to="/" className="brand mobile-brand"><span className="brand-mark">A</span><span>InputA</span></NavLink>
-          <NavLink className="icon-button" to="/import" aria-label={t('importLesson')} title={t('importLesson')}><Import size={19} /></NavLink>
           {languages.length > 1 ? (
             <select className="language-select" value={language ?? ''} onChange={(event) => selectLanguage(event.target.value)} aria-label={t('language')}>
               {languages.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}

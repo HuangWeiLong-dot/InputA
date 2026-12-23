@@ -521,16 +521,3 @@ export function parseAudioUrl(value: unknown, depth = 0): string | null {
   }
   return null
 }
-
-export function parseImportedId(value: unknown) {
-  const id = number('contentId', 'content_id', 'lessonId', 'lesson_id', 'id', 'pk')(unwrapSingle(value))
-  return id && Number.isSafeInteger(id) && id > 0 && id < 1e12 ? id : null
-}
-
-export function importErrors(value: unknown) {
-  return Object.entries(record(value)).flatMap(([field, errors]) =>
-    (Array.isArray(errors) ? errors : [errors])
-      .filter((error): error is string => typeof error === 'string')
-      .map(error => field + ': ' + error),
-  ).join('; ')
-}
