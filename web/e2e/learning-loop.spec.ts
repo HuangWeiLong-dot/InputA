@@ -100,6 +100,32 @@ test('completes the local reading, vocabulary and review loop without write APIs
   expect(methods.filter((method) => method !== 'GET')).toEqual(['POST'])
 })
 
+for (const zh of [false, true]) {
+  test('responsive Home distinguishes shelf errors and wraps long lesson titles ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, fontScale: 1.35 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    let failed = true
+    const title = 'Long'.repeat(30)
+    await page.route('**/en/shelves/**', route => failed
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: { sections: [{ title: 'Recent', lessons: [{ ...lesson, title }] }] } }))
+    await page.goto('/login')
+    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.locator('.empty-state')).toHaveCount(0)
+    failed = false
+    await page.getByRole('button', { name: zh ? '重试' : 'Try again' }).click()
+    await expect(page.locator('.continue-content h2')).toHaveText(title)
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect(page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+  })
+}
+
 test('keeps the login and navigation usable on a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockLingq(page)
