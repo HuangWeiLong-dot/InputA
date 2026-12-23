@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/useI18n'
 const items = [
   { to: '/', label: 'navHome', icon: House, end: true },
   { to: '/explore', label: 'navExplore', icon: Compass, end: false },
+  { to: '/lessons', label: 'navLessons', icon: BookOpen, end: false },
   { to: '/vocabulary', label: 'navVocabulary', icon: LibraryBig, end: false },
   { to: '/review', label: 'navReview', icon: Sparkles, end: false },
   { to: '/stats', label: 'navStats', icon: TrendingUp, end: false },
