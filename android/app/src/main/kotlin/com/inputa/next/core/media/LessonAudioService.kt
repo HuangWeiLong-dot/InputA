@@ -225,7 +225,21 @@ class LessonAudioService : Service() {
         )
 
     private fun updateSession(state: LessonPlayer.State) {
-        mediaSession.update(state, customActions(state), canSkip = player.adjacent(state, 1) != null)
+        val canSkip = player.adjacent(state, 1) != null
+        val actions = customActions(state).toMutableList()
+        if (state.entry != null && !canSkip) {
+            val locale = AppLanguage.fromCode(settings.appLanguage.value)
+            // 系统会用自定义动作填充不可用的上一首、下一首位置。
+            actions.addAll(0, listOf(
+                PlaybackStateCompat.CustomAction.Builder(
+                    ACTION_PREVIOUS_UNAVAILABLE, locale.translate("Previous unavailable"), R.drawable.ic_previous_disabled,
+                ).build(),
+                PlaybackStateCompat.CustomAction.Builder(
+                    ACTION_NEXT_UNAVAILABLE, locale.translate("Next unavailable"), R.drawable.ic_next_disabled,
+                ).build(),
+            ))
+        }
+        mediaSession.update(state, actions, canSkip)
     }
 
     private fun handleAction(action: String) {
@@ -305,6 +319,8 @@ class LessonAudioService : Service() {
         const val ACTION_TOGGLE = "com.inputa.next.action.TOGGLE_PLAYBACK"
         private const val ACTION_REPEAT = "com.inputa.next.action.CYCLE_REPEAT"
         private const val ACTION_BOOKMARK = "com.inputa.next.action.TOGGLE_BOOKMARK"
+        private const val ACTION_PREVIOUS_UNAVAILABLE = "com.inputa.next.action.PREVIOUS_UNAVAILABLE"
+        private const val ACTION_NEXT_UNAVAILABLE = "com.inputa.next.action.NEXT_UNAVAILABLE"
         private const val ACTION_PREVIOUS = "com.inputa.next.action.PREVIOUS_AUDIO"
         private const val ACTION_NEXT = "com.inputa.next.action.NEXT_AUDIO"
         const val ACTION_STOP = "com.inputa.next.action.STOP_PLAYBACK"
