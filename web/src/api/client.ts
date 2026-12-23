@@ -40,7 +40,7 @@ interface ClientOptions {
 }
 
 export class LingqClient {
-  private readonly prefix = '/api/lingq'
+  private readonly prefix = (import.meta.env.VITE_PROXY_ORIGIN ?? '') + '/api/lingq'
 
   private readonly options: ClientOptions
 
