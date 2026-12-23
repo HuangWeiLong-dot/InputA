@@ -159,8 +159,8 @@ class ExploreViewModel @Inject constructor(
                         .getOrNull()
                         .orEmpty()
                         .map { it.withLocalCounts(language, words) }
-                    val seen = mapped.flatMap { it.lessons }.mapTo(HashSet()) { it.id }
-                    val add = extra.filter { seen.add(it.id) }
+                    val seen = mapped.flatMap { it.lessons }.mapTo(HashSet()) { it.displayKey }
+                    val add = extra.filter { seen.add(it.displayKey) }
                     shelves = if (add.isEmpty()) mapped else mapped + ShelfSection("All resources", add)
                 } else {
                     shelves = mapped
