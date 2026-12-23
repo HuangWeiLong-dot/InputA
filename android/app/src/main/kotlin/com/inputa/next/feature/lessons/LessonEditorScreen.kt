@@ -1,5 +1,7 @@
 package com.inputa.next.feature.lessons
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,18 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.design.LqColors
-import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
@@ -31,9 +29,6 @@ import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
@@ -43,7 +38,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 自定义课程编辑器：本机新建 / 编辑 / 删除，保存后返回课程页。 */
 @Composable
 fun LessonEditorScreen(
-    lessonId: Int?,
     onBack: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -51,36 +45,18 @@ fun LessonEditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(lessonId) { viewModel.open(lessonId) }
     LaunchedEffect(state.done) {
         if (state.done) onDone()
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            SmallTopAppBar(
+            PageHeader(
                 title = localized(if (state.lessonId == null) "New lesson" else "Edit lesson"),
-                color = LqColors.bg,
-                titleColor = LqColors.textStrong,
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        backgroundColor = Color.Transparent,
-                        cornerRadius = 20.dp,
-                        minWidth = 40.dp,
-                        minHeight = 40.dp,
-                    ) {
-                        Icon(
-                            LqIcons.ArrowLeft,
-                            contentDescription = localized("Back"),
-                            tint = LqColors.text,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                },
+                onBack = onBack,
             )
         },
     ) { padding ->

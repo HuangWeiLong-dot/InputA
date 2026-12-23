@@ -17,9 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -70,12 +67,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -886,81 +880,6 @@ fun LqShimmerBox(
 }
 
 // ---------------------------------------------------------------------------
-// Quiet Library 共享件（对齐 Explore 0.6.1 已发布设计，仅 Vocabulary / Lessons 选用）
-//
-// 以下组件均为新增可选 API，不改变上方旧组件的签名与默认值，
-// 因此 Settings / Reader / Import / Home / Stats 等调用方保持原样。
-// ---------------------------------------------------------------------------
-
-/**
- * Quiet Library 标题栏：左对齐大标题 + 右上角可选工具。
- *
- * 大字体或窄屏时标题从 hero 30sp 降到 headline 24sp；根节点自己吃一次状态栏 inset。
- * [subtitle] 仅在需要时显示为标题下方一行弱化说明（Vocabulary 计数、Lessons 概览）。
- */
-@Composable
-fun LqQuietTopBar(
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    rawTitle: Boolean = false,
-    titleModifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .statusBarsPadding(),
-    ) {
-        val fontScale = LocalDensity.current.fontScale
-        val compactTitle = maxWidth < 340.dp || fontScale >= 1.4f
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = if (leading == null) LqSpace.xl else LqSpace.sm,
-                    end = LqSpace.sm,
-                    top = LqSpace.xs,
-                    bottom = LqSpace.sm,
-                )
-                .heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            leading?.invoke()
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = LqSpace.sm)
-                    .then(titleModifier),
-            ) {
-                RawText(
-                    text = if (rawTitle) title else localized(title),
-                    color = LqColors.textStrong,
-                    fontSize = if (compactTitle) LqType.headline else LqType.hero,
-                    lineHeight = if (compactTitle) 30.sp else 36.sp,
-                    letterSpacing = if (compactTitle) (-0.4).sp else (-0.6).sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        color = LqColors.muted,
-                        fontSize = LqType.caption,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            actions()
-        }
-    }
-}
-
 /**
  * Quiet Library 搜索框：50dp 高、14dp 圆角的 surface 面，默认无描边，聚焦才淡入 1dp 半透明蓝边。
  *

@@ -1,5 +1,7 @@
 package com.inputa.next.feature.reader
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Paint
@@ -30,7 +32,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,7 +40,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -120,7 +120,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -136,7 +135,6 @@ import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.FrostedBarRow
-import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
@@ -152,9 +150,8 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import com.inputa.next.core.design.LqBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 
@@ -325,22 +322,29 @@ fun ReaderScreen(
         state.sentences.asSequence().flatMap { it.tokens.asSequence() }
             .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
     }
-    val (lessonLingqCount, lessonNewWordCount) = remember(lessonTerms, state.wordStates) {
-        var learning = 0
-        var fresh = 0
-        for (term in lessonTerms) {
-            when (state.wordStates[term]) {
-                is WordState.Lingq -> learning++
-                null -> fresh++
-                else -> Unit
-            }
-        }
-        learning to fresh
+    val lessonLingqCount = remember(lessonTerms, state.wordStates) {
+        lessonTerms.count { state.wordStates[it] is WordState.Lingq }
     }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
-    Scaffold(modifier = modifier.fillMaxSize(), containerColor = LqColors.bg) {
+    PageScaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        showHeader = !immersive,
+        topBar = {
+            ReaderTopBar(
+                title = state.lesson?.title.orEmpty(),
+                onNewWords = onOpenReview,
+                onBack = onBack,
+                onSettings = { showSettings = true },
+                onFinish = viewModel::finishLesson,
+                onOpenChat = onOpenChat,
+                onFullscreen = { immersive = true },
+            )
+        },
+    ) { padding ->
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -364,18 +368,8 @@ fun ReaderScreen(
                     drawLayer(contentLayer)
                 },
         ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (!immersive) {
-                ReaderTopBar(
-                    title = state.lesson?.title.orEmpty(),
-                    newWordsCount = lessonNewWordCount,
-                    onNewWords = onOpenReview,
-                    onBack = onBack,
-                    onSettings = { showSettings = true },
-                    onFinish = viewModel::finishLesson,
-                    onOpenChat = onOpenChat,
-                    onFullscreen = { immersive = true },
-                )
                 if (state.sentences.isNotEmpty()) {
                     key(state.lesson?.id, state.mode) {
                         ReaderSeekBar(
@@ -641,7 +635,6 @@ fun ReaderScreen(
 @Composable
 private fun ReaderTopBar(
     title: String,
-    newWordsCount: Int,
     onNewWords: () -> Unit,
     onBack: () -> Unit,
     onSettings: () -> Unit,
@@ -650,53 +643,7 @@ private fun ReaderTopBar(
     onFullscreen: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = LqSpace.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LqIconButton(
-            icon = LqIcons.ArrowLeft,
-            contentDescription = localized("Back"),
-            onClick = onBack,
-            size = 48.dp,
-            background = Color.Transparent,
-        )
-        RawText(
-            text = title,
-            modifier = Modifier.weight(1f).padding(end = LqSpace.md),
-            color = LqColors.textStrong,
-            fontSize = LqType.title,
-            lineHeight = 22.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (newWordsCount > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(LqRadius.pill))
-                    .clickable(onClickLabel = localized("New Words"), onClick = onNewWords)
-                    .heightIn(min = 48.dp)
-                    .widthIn(min = 48.dp, max = 100.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "$newWordsCount ${localized("new")}",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.blueSoft)
-                        .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
-                    color = LqColors.blue,
-                    fontSize = LqType.caption,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    PageHeader(title = title, onBack = onBack) {
         Box {
             IconButton(
                 onClick = { menuOpen = true },
@@ -1866,18 +1813,6 @@ private fun ModeMenuItem(
     }
 }
 
-/**
- * 底部面板的底部留白。手势导航的设备（这台 MIUI 就是）根本不上报 navigationBars 内边距，
- * Miuix 底部面板的 insideMargin 上下又是 0，所以这里给一个保底间距：
- * 否则面板最后一行会直接贴着屏幕底边，被底部手势条截断。
- */
-@Composable
-private fun sheetBottomGap(): Dp {
-    val density = LocalDensity.current
-    val navigationBars = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    return maxOf(navigationBars, LqSpace.xxxl)
-}
-
 @Composable
 private fun ReaderSettingsSheet(
     mode: ReaderMode,
@@ -1893,97 +1828,78 @@ private fun ReaderSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val language = LocalAppLanguage.current
-    OverlayBottomSheet(
-        show = true,
-        title = language.translate("Reading Settings"),
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onDismiss,
-        endAction = { SheetCloseButton(onDismiss) },
-    ) {
-        // 同词弹窗：留白写在滚动容器外面，底部按钮才不会贴住手势条。
-        Column(
+    LqBottomSheet(title = language.translate("Reading Settings"), onDismiss = onDismiss) {
+        Text("Reading mode", color = LqColors.muted, fontSize = 12.sp)
+        Spacer(Modifier.height(LqSpace.sm))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        ) {
+            LqChip(
+                label = "Page Mode",
+                selected = mode == ReaderMode.Page,
+                onClick = { onMode(ReaderMode.Page) },
+            )
+            LqChip(
+                label = "Sentence Mode",
+                selected = mode == ReaderMode.Sentence,
+                onClick = { onMode(ReaderMode.Sentence) },
+            )
+            LqChip(
+                label = "Scroll Mode",
+                selected = mode == ReaderMode.Scroll,
+                onClick = { onMode(ReaderMode.Scroll) },
+            )
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        StepperLine(
+            label = "Font Size",
+            value = fontSize.toInt().toString(),
+            onMinus = { onFontSize(fontSize - 1f) },
+            onPlus = { onFontSize(fontSize + 1f) },
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        StepperLine(
+            label = "Line Spacing",
+            value = String.format("%.1fx", lineHeight),
+            onMinus = { onLineHeight(lineHeight - 0.1f) },
+            onPlus = { onLineHeight(lineHeight + 0.1f) },
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        StepperLine(
+            label = "Paragraph Spacing",
+            value = "${paragraphSpacing.toInt()}dp",
+            minusLabel = "−",
+            plusLabel = "+",
+            onMinus = { onParagraphSpacing(paragraphSpacing - 2f) },
+            onPlus = { onParagraphSpacing(paragraphSpacing + 2f) },
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        StepperLine(
+            label = "Word Spacing",
+            value = String.format("%.1f", wordSpacing),
+            minusLabel = "−",
+            plusLabel = "+",
+            onMinus = { onWordSpacing(wordSpacing - 0.5f) },
+            onPlus = { onWordSpacing(wordSpacing + 0.5f) },
+        )
+        Spacer(Modifier.height(LqSpace.lg))
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = sheetBottomGap()),
+                .clip(RoundedCornerShape(LqRadius.control))
+                .background(LqColors.bgSoft)
+                .padding(LqSpace.md),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text("Reading mode", color = LqColors.muted, fontSize = 12.sp)
-                Spacer(Modifier.height(LqSpace.sm))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-                ) {
-                    LqChip(
-                        label = "Page Mode",
-                        selected = mode == ReaderMode.Page,
-                        onClick = { onMode(ReaderMode.Page) },
-                    )
-                    LqChip(
-                        label = "Sentence Mode",
-                        selected = mode == ReaderMode.Sentence,
-                        onClick = { onMode(ReaderMode.Sentence) },
-                    )
-                    LqChip(
-                        label = "Scroll Mode",
-                        selected = mode == ReaderMode.Scroll,
-                        onClick = { onMode(ReaderMode.Scroll) },
-                    )
-                }
-                Spacer(Modifier.height(LqSpace.lg))
-                StepperLine(
-                    label = "Font Size",
-                    value = fontSize.toInt().toString(),
-                    onMinus = { onFontSize(fontSize - 1f) },
-                    onPlus = { onFontSize(fontSize + 1f) },
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-                StepperLine(
-                    label = "Line Spacing",
-                    value = String.format("%.1fx", lineHeight),
-                    onMinus = { onLineHeight(lineHeight - 0.1f) },
-                    onPlus = { onLineHeight(lineHeight + 0.1f) },
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-                StepperLine(
-                    label = "Paragraph Spacing",
-                    value = "${paragraphSpacing.toInt()}dp",
-                    minusLabel = "−",
-                    plusLabel = "+",
-                    onMinus = { onParagraphSpacing(paragraphSpacing - 2f) },
-                    onPlus = { onParagraphSpacing(paragraphSpacing + 2f) },
-                )
-                Spacer(Modifier.height(LqSpace.sm))
-                StepperLine(
-                    label = "Word Spacing",
-                    value = String.format("%.1f", wordSpacing),
-                    minusLabel = "−",
-                    plusLabel = "+",
-                    onMinus = { onWordSpacing(wordSpacing - 0.5f) },
-                    onPlus = { onWordSpacing(wordSpacing + 0.5f) },
-                )
-                Spacer(Modifier.height(LqSpace.lg))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LqRadius.control))
-                        .background(LqColors.bgSoft)
-                        .padding(LqSpace.md),
-                ) {
-                    Text(
-                        text = "The quick brown fox jumps over the lazy dog.",
-                        color = LqColors.text,
-                        fontSize = fontSize.sp,
-                        lineHeight = (fontSize * lineHeight).sp,
-                    )
-                }
-                Spacer(Modifier.height(LqSpace.lg))
-                PrimaryButton(label = "Done", onClick = onDismiss)
-            }
+            Text(
+                text = "The quick brown fox jumps over the lazy dog.",
+                color = LqColors.text,
+                fontSize = fontSize.sp,
+                lineHeight = (fontSize * lineHeight).sp,
+            )
         }
+        Spacer(Modifier.height(LqSpace.lg))
+        PrimaryButton(label = "Done", onClick = onDismiss)
     }
 }
 

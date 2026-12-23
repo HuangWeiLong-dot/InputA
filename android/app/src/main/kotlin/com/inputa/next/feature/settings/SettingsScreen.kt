@@ -1,5 +1,8 @@
 package com.inputa.next.feature.settings
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
+import com.inputa.next.core.design.localized
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -7,7 +10,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -48,9 +49,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
@@ -138,38 +137,21 @@ fun SettingsScreen(
 
     BackHandler(enabled = sheet != null) { sheet = null }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
-            SmallTopAppBar(
-                title = "Settings",
-                color = LqColors.bg,
-                titleColor = LqColors.textStrong,
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        backgroundColor = Color.Transparent,
-                        cornerRadius = 20.dp,
-                        minWidth = 40.dp,
-                        minHeight = 40.dp,
-                    ) {
-                        Icon(
-                            LqIcons.ArrowLeft,
-                            contentDescription = "Back",
-                            tint = LqColors.text,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                },
+            PageHeader(
+                title = localized("Settings"),
+                onBack = onBack,
             )
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .padding(padding)
                 .padding(bottom = LqSpace.xxxl),
         ) {
             SettingsGroup("LEARNING") {
@@ -357,8 +339,8 @@ fun SettingsScreen(
                 SettingsSheet.Profile -> ProfileSheet(
                     username = displayName,
                     avatarPath = avatarPath,
-                    onPickAvatar = viewModel::saveAvatar,
-                    onSave = { name ->
+                    onSave = { name, photo ->
+                        photo?.let(viewModel::saveAvatar)
                         viewModel.saveDisplayName(name)
                         sheet = null
                     },

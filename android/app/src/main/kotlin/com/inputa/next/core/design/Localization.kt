@@ -33,6 +33,7 @@ val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.English }
 
 private val ZH: Map<String, String> = mapOf(
     // 通用
+    "Lesson preview" to "课程预览",
     "Home" to "首页",
     "Explore" to "发现",
     "Playlist" to "播放列表",

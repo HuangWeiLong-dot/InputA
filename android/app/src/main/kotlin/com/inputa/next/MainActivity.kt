@@ -1,6 +1,23 @@
 package com.inputa.next
 
 import android.os.Build
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import com.inputa.next.feature.lessons.LessonEditorViewModel
+import com.inputa.next.feature.review.ReviewViewModel
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import com.inputa.next.core.design.HeaderProfile
+import com.inputa.next.core.design.LocalHeaderProfile
+import com.inputa.next.feature.common.ProfileSheet
+import com.inputa.next.feature.home.HomeViewModel
+import com.inputa.next.feature.settings.SettingsViewModel
+import top.yukonga.miuix.kmp.basic.Scaffold
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -124,7 +141,11 @@ class MainActivity : ComponentActivity() {
                 val loginState by login.state.collectAsStateWithLifecycle()
                 var loggedIn by rememberSaveable { mutableStateOf(alreadyLoggedIn) }
                 var tab by rememberSaveable { mutableStateOf(NextTab.Home) }
-                var screen by remember { mutableStateOf<Screen>(Screen.Tab) }
+                var stack by remember { mutableStateOf(listOf<Screen>(Screen.Tab)) }
+                fun navigate(target: Screen) {
+                    val index = stack.indexOf(target)
+                    stack = if (index < 0) stack + target else stack.take(index + 1)
+                }
                 var lastOpenedLesson by remember { mutableStateOf<Pair<Int, Long>?>(null) }
 
                 LaunchedEffect(loginState.loggedIn) {
@@ -144,12 +165,14 @@ class MainActivity : ComponentActivity() {
                     } else {
                         Shell(
                             tab = tab,
-                            screen = screen,
+                            screen = stack.last(),
+                            depth = stack.size,
+                            back = { if (stack.size > 1) stack = stack.dropLast(1) },
                             onTab = {
                                 tab = it
-                                screen = Screen.Tab
+                                navigate(Screen.Tab)
                             },
-                            onScreen = { screen = it },
+                            onScreen = ::navigate,
                             onOpenLesson = { lesson ->
                                 // 同一课程 600ms 内的重复点击忽略；不同课程仍然立即打开。
                                 val now = System.currentTimeMillis()
@@ -158,18 +181,18 @@ class MainActivity : ComponentActivity() {
                                     lastOpenedLesson = lesson.id to now
                                     if (lesson.isCourse) {
                                         currentCourse.select(lesson)
-                                        screen = Screen.Course
+                                        navigate(Screen.Course)
                                     } else {
                                         currentLesson.select(lesson)
                                         lastLessonStore.save(session.language(), lesson)
-                                        screen = Screen.Lesson
+                                        navigate(Screen.Lesson)
                                     }
                                 }
                             },
                             onOpenCustomLesson = { lesson ->
                                 // 本机自定义课程：直接进阅读器，不经过 LingQ 课程预览。
                                 currentLesson.select(lesson)
-                                screen = Screen.Reader
+                                navigate(Screen.Reader)
                             },
                             onImportRecorded = { lesson ->
                                 importHistory.add(session.language(), lesson)
@@ -178,7 +201,7 @@ class MainActivity : ComponentActivity() {
                                 currentLesson.clear()
                                 currentCourse.clear()
                                 tab = NextTab.Home
-                                screen = Screen.Tab
+                                navigate(Screen.Tab)
                                 loggedIn = false
                             },
                         )
@@ -203,7 +226,6 @@ private sealed interface Screen {
     data object Course : Screen
     data object Method : Screen
     data object Help : Screen
-    /** 自定义课程编辑器；editingLessonId 为 null 表示新建。 */
     data object LessonEditor : Screen
 }
 
@@ -211,6 +233,8 @@ private sealed interface Screen {
 private fun Shell(
     tab: NextTab,
     screen: Screen,
+    depth: Int,
+    back: () -> Unit,
     onTab: (NextTab) -> Unit,
     onScreen: (Screen) -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
@@ -218,46 +242,24 @@ private fun Shell(
     onImportRecorded: (LessonSummary) -> Unit,
     onSignedOut: () -> Unit,
 ) {
-    var chatReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
-    // 从「AI 设置」一类入口进聊天页时直接展开配置面板，否则只是普通对话。
     var chatOpenSetup by remember { mutableStateOf(false) }
-    // 统计页既可能从首页大卡进来，也可能从设置进来，返回要回到来的地方。
-    var statsReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
-    var languagesReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
-    var reviewReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
-    var importReturn by remember { mutableStateOf<Screen>(Screen.Tab) }
-    var editingLessonId by remember { mutableStateOf<Int?>(null) }
+    val editor: LessonEditorViewModel = hiltViewModel()
+    val review: ReviewViewModel = hiltViewModel()
+    fun openReview() {
+        review.load()
+        onScreen(Screen.Review)
+    }
     // 统计页下钻到词库时携带的筛选条件；从底栏直接进词库时清空，沿用词库自己的筛选。
     var vocabularyFilter by remember { mutableStateOf<VocabFilter?>(null) }
-    // 阅读器返回目标：LingQ 课回预览，本机自定义课回课程页。
-    var readerReturn by remember { mutableStateOf<Screen>(Screen.Lesson) }
     val importViewModel: ImportViewModel = hiltViewModel()
-
-    fun openLingqLesson(lesson: LessonSummary) {
-        readerReturn = Screen.Lesson
-        onOpenLesson(lesson)
-    }
-
-    fun openImport(returnTo: Screen) {
-        importViewModel.consumeImported()
-        importReturn = returnTo
-        onScreen(Screen.Import)
-    }
-
-    BackHandler(enabled = screen != Screen.Tab) {
-        onScreen(
-            when (screen) {
-                Screen.Reader -> readerReturn
-                Screen.Chat -> chatReturn
-                Screen.Languages -> languagesReturn
-                Screen.Review -> reviewReturn
-                Screen.Import -> importReturn
-                Screen.Stats -> statsReturn
-                Screen.Method, Screen.Help -> Screen.Settings
-                else -> Screen.Tab
-            },
-        )
-    }
+    val profile: SettingsViewModel = hiltViewModel()
+    val home: HomeViewModel = hiltViewModel()
+    val homeState by home.state.collectAsStateWithLifecycle()
+    val name by profile.displayName.collectAsStateWithLifecycle()
+    val avatar by profile.avatarPath.collectAsStateWithLifecycle()
+    var editingProfile by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { profile.refreshProfile() }
+    BackHandler(enabled = screen != Screen.Tab, onBack = back)
 
     val contentLayer = rememberGraphicsLayer()
     val blurredLayer = rememberGraphicsLayer()
@@ -272,6 +274,10 @@ private fun Shell(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
+                    if (screen != Screen.Tab) {
+                        drawContent()
+                        return@drawWithContent
+                    }
                     contentLayer.record { this@drawWithContent.drawContent() }
                     blurredLayer.record { drawLayer(contentLayer) }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -280,151 +286,167 @@ private fun Shell(
                     drawLayer(contentLayer)
                 },
         ) {
-        screenStates.SaveableStateProvider(if (screen == Screen.Tab) "tab-${tab.name}" else screen.toString()) {
-        when (screen) {
-            Screen.Tab -> Box(modifier = Modifier.fillMaxSize()) {
-                when (tab) {
-                    NextTab.Home -> HomeScreen(
-                        onOpenLesson = ::openLingqLesson,
-                        onOpenStats = {
-                            statsReturn = Screen.Tab
-                            onScreen(Screen.Stats)
-                        },
-                        onOpenSettings = { onScreen(Screen.Settings) },
-                        onExplore = { onTab(NextTab.Explore) },
-                        onOpenVocabulary = { onTab(NextTab.Vocabulary) },
-                        onOpenLanguages = {
-                            languagesReturn = Screen.Tab
-                            onScreen(Screen.Languages)
-                        },
-                        // #75：Saved 已并入底栏 Lessons；首页 View All 直接切到该页。
-                        onOpenSaved = { onTab(NextTab.Playlist) },
-                    )
+            AnimatedContent(
+                targetState = Route(screen, tab, depth),
+                contentKey = { it.key },
+                transitionSpec = {
+                    val tabs = initialState.screen == Screen.Tab && targetState.screen == Screen.Tab
+                    val forward = targetState.depth > initialState.depth
+                    val direction = if (forward) 1 else -1
+                    if (tabs) {
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(140))
+                    } else {
+                        (fadeIn(tween(210)) + slideInHorizontally(tween(230)) { direction * it / 12 }) togetherWith
+                            (fadeOut(tween(160)) + slideOutHorizontally(tween(190)) { -direction * it / 18 })
+                    }
+                },
+                label = "page",
+            ) { route ->
+                // 退场页面仍会短暂参与绘制，禁止它再次接收导航点击。
+                val active = route.screen == screen && route.tab == tab
+                val header = HeaderProfile(
+                    name = name,
+                    avatar = avatar,
+                    language = homeState.languageCode,
+                    level = homeState.languageLevel,
+                    edit = { editingProfile = true },
+                    languages = { onScreen(Screen.Languages) },
+                    settings = if (route.screen == Screen.Settings) null else ({ onScreen(Screen.Settings) }),
+                )
+                CompositionLocalProvider(LocalHeaderProfile provides header) {
+                    screenStates.SaveableStateProvider(route.key) {
+                        when (route.screen) {
+                            Screen.Tab -> Box(modifier = Modifier.fillMaxSize()) {
+                                when (route.tab) {
+                                    NextTab.Home -> HomeScreen(
+                                        onOpenLesson = onOpenLesson,
+                                        onOpenStats = {
+                                            onScreen(Screen.Stats)
+                                        },
+                                        onExplore = { onTab(NextTab.Explore) },
+                                        onOpenVocabulary = { onTab(NextTab.Vocabulary) },
+                                        // #75：Saved 已并入底栏 Lessons；首页 View All 直接切到该页。
+                                        onOpenSaved = { onTab(NextTab.Playlist) },
+                                    )
 
-                    NextTab.Explore -> ExploreScreen(onOpenLesson = ::openLingqLesson)
-                    NextTab.Playlist -> PlaylistScreen(
-                        onExplore = { onTab(NextTab.Explore) },
-                        onOpenLesson = ::openLingqLesson,
-                        onOpenCustom = { lesson ->
-                            readerReturn = Screen.Tab
-                            onOpenCustomLesson(lesson)
-                        },
-                        onEditCustom = { id ->
-                            editingLessonId = id
-                            onScreen(Screen.LessonEditor)
-                        },
-                        onCreateCustom = {
-                            editingLessonId = null
-                            onScreen(Screen.LessonEditor)
-                        },
-                    )
-                    NextTab.Vocabulary -> VocabularyScreen(
-                        onOpenReview = {
-                            reviewReturn = Screen.Tab
-                            onScreen(Screen.Review)
-                        },
-                        initialFilter = vocabularyFilter,
-                    )
+                                    NextTab.Explore -> ExploreScreen(onOpenLesson = onOpenLesson)
+                                    NextTab.Playlist -> PlaylistScreen(
+                                        onExplore = { onTab(NextTab.Explore) },
+                                        onOpenLesson = onOpenLesson,
+                                        onOpenCustom = { lesson ->
+                                            onOpenCustomLesson(lesson)
+                                        },
+                                        onEditCustom = { id ->
+                                            editor.open(id)
+                                            onScreen(Screen.LessonEditor)
+                                        },
+                                        onCreateCustom = {
+                                            editor.open(null)
+                                            onScreen(Screen.LessonEditor)
+                                        },
+                                    )
+                                    NextTab.Vocabulary -> VocabularyScreen(
+                                        onOpenReview = ::openReview,
+                                        initialFilter = vocabularyFilter,
+                                    )
+                                }
+                            }
+
+                            Screen.Lesson -> LessonPreviewScreen(
+                                onBack = back,
+                                onStart = { onScreen(Screen.Reader) },
+                                onOpenReview = ::openReview,
+                                onOpenChat = {
+                                    chatOpenSetup = true
+                                    onScreen(Screen.Chat)
+                                },
+                            )
+
+                            Screen.Course -> CourseScreen(
+                                onBack = back,
+                                onOpenLesson = onOpenLesson,
+                            )
+
+                            Screen.Reader -> ReaderScreen(
+                                onBack = back,
+                                onOpenVocabulary = { onTab(NextTab.Vocabulary) },
+                                onOpenChat = {
+                                    chatOpenSetup = true
+                                    onScreen(Screen.Chat)
+                                },
+                                onOpenReview = ::openReview,
+                            )
+
+                            Screen.Stats -> StatsScreen(
+                                onBack = back,
+                                // 概览数字下钻：带着筛选条件直接进词库明细。
+                                onOpenWordLibrary = { filter ->
+                                    vocabularyFilter = filter
+                                    onTab(NextTab.Vocabulary)
+                                },
+                            )
+
+                            Screen.Review -> ReviewScreen(onBack = back, viewModel = review)
+
+                            Screen.Languages -> LanguagePickerScreen(onBack = back, onChanged = { onTab(NextTab.Home) })
+
+                            Screen.Import -> ImportScreen(
+                                onBack = back,
+                                onImported = { lesson -> onOpenLesson(lesson) },
+                                // 导入成功即记入导入历史（页面负责调用一次），课程页的 Imported 区才有入口。
+                                onImportRecorded = onImportRecorded,
+                                // 结果态的主操作：落到底栏 Lessons 的 Imported 区。
+                                onViewImported = { onTab(NextTab.Playlist) },
+                                onOpenAiSettings = {
+                                    // 导入页的 AI 清洗和设置页共用同一个 AI 配置入口。
+                                    chatOpenSetup = true
+                                    onScreen(Screen.Chat)
+                                },
+                                viewModel = importViewModel,
+                            )
+
+                            Screen.LessonEditor -> LessonEditorScreen(
+                                viewModel = editor,
+                                onBack = back,
+                                onDone = back,
+                            )
+
+                            Screen.Chat -> ChatScreen(
+                                onBack = {
+                                    chatOpenSetup = false
+                                    back()
+                                },
+                                openSetup = chatOpenSetup,
+                            )
+
+                            Screen.Settings -> SettingsScreen(
+                                onBack = back,
+                                onSignedOut = onSignedOut,
+                                onOpenChat = {
+                                    chatOpenSetup = true
+                                    onScreen(Screen.Chat)
+                                },
+                                onOpenLanguages = {
+                                    onScreen(Screen.Languages)
+                                },
+                                onOpenMethod = { onScreen(Screen.Method) },
+                                onOpenHelp = { onScreen(Screen.Help) },
+                            )
+
+                            Screen.Method -> InfoScreen(kind = InfoKind.Method, onBack = back)
+
+                            Screen.Help -> InfoScreen(kind = InfoKind.Help, onBack = back)
+                        }
+                    }
+                    if (!active) {
+                        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        })
+                    }
                 }
             }
-
-            Screen.Lesson -> LessonPreviewScreen(
-                onBack = { onScreen(Screen.Tab) },
-                onStart = { onScreen(Screen.Reader) },
-                onOpenReview = {
-                    reviewReturn = Screen.Lesson
-                    onScreen(Screen.Review)
-                },
-                onOpenChat = {
-                    chatReturn = Screen.Lesson
-                    chatOpenSetup = true
-                    onScreen(Screen.Chat)
-                },
-            )
-
-            Screen.Course -> CourseScreen(
-                onBack = { onScreen(Screen.Tab) },
-                onOpenLesson = ::openLingqLesson,
-            )
-
-            Screen.Reader -> ReaderScreen(
-                onBack = { onScreen(Screen.Lesson) },
-                onOpenVocabulary = { onTab(NextTab.Vocabulary) },
-                onOpenChat = {
-                    chatReturn = Screen.Reader
-                    chatOpenSetup = true
-                    onScreen(Screen.Chat)
-                },
-                onOpenReview = {
-                    reviewReturn = Screen.Reader
-                    onScreen(Screen.Review)
-                },
-            )
-
-            Screen.Stats -> StatsScreen(
-                onBack = { onScreen(statsReturn) },
-                // 概览数字下钻：带着筛选条件直接进词库明细。
-                onOpenWordLibrary = { filter ->
-                    vocabularyFilter = filter
-                    onTab(NextTab.Vocabulary)
-                },
-            )
-
-            Screen.Review -> ReviewScreen(onBack = { onScreen(reviewReturn) })
-
-            Screen.Languages -> LanguagePickerScreen(onBack = { onScreen(languagesReturn) })
-
-            Screen.Import -> ImportScreen(
-                onBack = { onScreen(importReturn) },
-                onImported = { lesson -> openLingqLesson(lesson) },
-                // 导入成功即记入导入历史（页面负责调用一次），课程页的 Imported 区才有入口。
-                onImportRecorded = onImportRecorded,
-                // 结果态的主操作：落到底栏 Lessons 的 Imported 区。
-                onViewImported = { onTab(NextTab.Playlist) },
-                onOpenAiSettings = {
-                    // 导入页的 AI 清洗和设置页共用同一个 AI 配置入口。
-                    chatReturn = Screen.Import
-                    chatOpenSetup = true
-                    onScreen(Screen.Chat)
-                },
-                viewModel = importViewModel,
-            )
-
-            Screen.LessonEditor -> LessonEditorScreen(
-                lessonId = editingLessonId,
-                onBack = { onScreen(Screen.Tab) },
-                onDone = { onScreen(Screen.Tab) },
-            )
-
-            Screen.Chat -> ChatScreen(
-                onBack = {
-                    chatOpenSetup = false
-                    onScreen(chatReturn)
-                },
-                openSetup = chatOpenSetup,
-            )
-
-            Screen.Settings -> SettingsScreen(
-                onBack = { onScreen(Screen.Tab) },
-                onSignedOut = onSignedOut,
-                onOpenChat = {
-                    chatReturn = Screen.Settings
-                    chatOpenSetup = true
-                    onScreen(Screen.Chat)
-                },
-                onOpenLanguages = {
-                    languagesReturn = Screen.Settings
-                    onScreen(Screen.Languages)
-                },
-                onOpenMethod = { onScreen(Screen.Method) },
-                onOpenHelp = { onScreen(Screen.Help) },
-            )
-
-            Screen.Method -> InfoScreen(kind = InfoKind.Method, onBack = { onScreen(Screen.Settings) })
-
-            Screen.Help -> InfoScreen(kind = InfoKind.Help, onBack = { onScreen(Screen.Settings) })
-        }
-        }
         }
 
         if (screen == Screen.Tab) {
@@ -435,13 +457,34 @@ private fun Shell(
                     vocabularyFilter = null
                     onTab(it)
                 },
-                onCreate = { openImport(Screen.Tab) },
+                onCreate = {
+                    importViewModel.consumeImported()
+                    onScreen(Screen.Import)
+                },
                 createContentDescription = LocalAppLanguage.current.translate("Import Lesson"),
                 backdrop = blurredLayer,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
 
-
+        // 独立宿主覆盖底栏，所有页面共用同一份资料。
+        if (editingProfile) {
+            Scaffold(modifier = Modifier.fillMaxSize(), containerColor = androidx.compose.ui.graphics.Color.Transparent) {
+                ProfileSheet(
+                    username = name,
+                    avatarPath = avatar,
+                    onSave = { updated, photo ->
+                        photo?.let(profile::saveAvatar)
+                        profile.saveDisplayName(updated)
+                        editingProfile = false
+                    },
+                    onDismiss = { editingProfile = false },
+                )
+            }
+        }
     }
+}
+
+private data class Route(val screen: Screen, val tab: NextTab, val depth: Int) {
+    val key = if (screen == Screen.Tab) "tab-${tab.name}" else screen.toString()
 }

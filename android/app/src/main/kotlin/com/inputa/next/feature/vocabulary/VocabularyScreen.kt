@@ -1,5 +1,7 @@
 package com.inputa.next.feature.vocabulary
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,10 +32,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +72,6 @@ import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqQuietRailItem
 import com.inputa.next.core.design.LqQuietSearchField
-import com.inputa.next.core.design.LqQuietTopBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -90,8 +88,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import com.inputa.next.core.design.LqBottomSheet
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /** LingQ 7 词库：搜索、状态筛选、词详情、写回状态、进入复习。 */
@@ -123,13 +120,13 @@ fun VocabularyScreen(
         }
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
-            LqQuietTopBar(
-                title = "Vocabulary",
-                subtitle = state.total?.let { "All $it terms" } ?: "All ${state.cards.size} terms",
+            PageHeader(
+                title = localized("Vocabulary"),
+                subtitle = localized("All ${state.total ?: state.cards.size} terms"),
                 actions = {
                     if (state.cards.isNotEmpty()) {
                         ReviewButton(onClick = onOpenReview)
@@ -266,9 +263,7 @@ private fun ReviewButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(LqIcons.Cards, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(LqSpace.sm))
-        Text("Review", color = LqColors.blue, fontSize = LqType.body, fontWeight = FontWeight.SemiBold)
+        Icon(LqIcons.Cards, contentDescription = localized("Review"), tint = LqColors.blue, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -434,124 +429,102 @@ private fun VocabDetailSheet(
     onStatus: (Int) -> Unit,
     onDelete: () -> Unit,
 ) {
-    OverlayBottomSheet(
-        show = true,
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onDismiss,
-    ) {
-        Column(
+    LqBottomSheet(title = localized("Vocabulary"), onDismiss = onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RawText(
+                text = card.term,
+                color = LqColors.textStrong,
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(LqSpace.md))
+            LqIconButton(
+                icon = LqIcons.Volume,
+                contentDescription = localized("Pronounce"),
+                onClick = onSpeak,
+                size = 48.dp,
+                iconSize = 20.dp,
+                tint = LqColors.blue,
+                background = LqColors.blueSoft,
+            )
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+
+        val entries = meanings.take(4)
+        val machine = translation?.takeIf { it.isNotBlank() }
+        when {
+            (meaningsLoading || translationLoading) && entries.isEmpty() && machine == null ->
+                SheetNotice(label = "Looking up…", loading = true)
+
+            entries.isEmpty() && machine == null -> SheetNotice(label = "No translation available")
+
+            else -> Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+                entries.forEach { meaning ->
+                    MeaningRow(
+                        text = meaning.text,
+                        locale = meaning.locale?.takeIf { it.isNotBlank() },
+                    )
+                }
+                // 译文单独一行，不会被 meanings 的 take(4) 截掉。
+                if (machine != null) {
+                    MeaningRow(text = machine, locale = null)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(LqSpace.lg))
+        Text(
+            text = "STATUS",
+            color = LqColors.faint,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
+        )
+        Spacer(Modifier.height(LqSpace.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        ) {
+            (1..4).forEach { level ->
+                LevelButton(level, selected = card.status == level) { onStatus(level) }
+            }
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+            StatusPillButton(
+                label = "Known",
+                icon = LqIcons.Check,
+                selected = card.status == 0,
+                tint = LqColors.green,
+                onClick = { onStatus(5) },
+            )
+            StatusPillButton(
+                label = "Ignore",
+                icon = LqIcons.EyeOff,
+                selected = card.status == -1,
+                tint = LqColors.muted,
+                onClick = { onStatus(-1) },
+            )
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        Button(
+            onClick = onDelete,
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(bottom = LqSpace.xl),
+                .height(48.dp),
+            cornerRadius = LqRadius.control,
+            minWidth = 0.dp,
+            minHeight = 48.dp,
+            colors = ButtonDefaults.buttonColors(
+                color = LqColors.red.copy(alpha = 0.12f),
+                disabledColor = LqColors.red.copy(alpha = 0.12f),
+                contentColor = LqColors.red,
+                disabledContentColor = LqColors.red,
+            ),
+            insideMargin = PaddingValues(0.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RawText(
-                    text = card.term,
-                    color = LqColors.textStrong,
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(LqSpace.md))
-                LqIconButton(
-                    icon = LqIcons.Volume,
-                    contentDescription = localized("Pronounce"),
-                    onClick = onSpeak,
-                    size = 48.dp,
-                    iconSize = 20.dp,
-                    tint = LqColors.blue,
-                    background = LqColors.blueSoft,
-                )
-                Spacer(Modifier.width(LqSpace.sm))
-                LqIconButton(
-                    icon = LqIcons.X,
-                    contentDescription = localized("Close"),
-                    onClick = onDismiss,
-                    size = 48.dp,
-                    iconSize = 18.dp,
-                    tint = LqColors.muted,
-                    background = LqColors.surfaceHigh,
-                )
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-
-            val entries = meanings.take(4)
-            val machine = translation?.takeIf { it.isNotBlank() }
-            when {
-                (meaningsLoading || translationLoading) && entries.isEmpty() && machine == null ->
-                    SheetNotice(label = "Looking up…", loading = true)
-
-                entries.isEmpty() && machine == null -> SheetNotice(label = "No translation available")
-
-                else -> Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
-                    entries.forEach { meaning ->
-                        MeaningRow(
-                            text = meaning.text,
-                            locale = meaning.locale?.takeIf { it.isNotBlank() },
-                        )
-                    }
-                    // 译文单独一行，不会被 meanings 的 take(4) 截掉。
-                    if (machine != null) {
-                        MeaningRow(text = machine, locale = null)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(LqSpace.lg))
-            Text(
-                text = "STATUS",
-                color = LqColors.faint,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
-            )
-            Spacer(Modifier.height(LqSpace.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-            ) {
-                (1..4).forEach { level ->
-                    LevelButton(level, selected = card.status == level) { onStatus(level) }
-                }
-            }
-            Spacer(Modifier.height(LqSpace.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
-                StatusPillButton(
-                    label = "Known",
-                    icon = LqIcons.Check,
-                    selected = card.status == 0,
-                    tint = LqColors.green,
-                    onClick = { onStatus(5) },
-                )
-                StatusPillButton(
-                    label = "Ignore",
-                    icon = LqIcons.EyeOff,
-                    selected = card.status == -1,
-                    tint = LqColors.muted,
-                    onClick = { onStatus(-1) },
-                )
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-            Button(
-                onClick = onDelete,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                cornerRadius = LqRadius.control,
-                minWidth = 0.dp,
-                minHeight = 48.dp,
-                colors = ButtonDefaults.buttonColors(
-                    color = LqColors.red.copy(alpha = 0.12f),
-                    disabledColor = LqColors.red.copy(alpha = 0.12f),
-                    contentColor = LqColors.red,
-                    disabledContentColor = LqColors.red,
-                ),
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                Text("Delete word", color = LqColors.red, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            }
+            Text("Delete word", color = LqColors.red, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

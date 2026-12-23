@@ -1,5 +1,7 @@
 package com.inputa.next.feature.course
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,8 +57,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
@@ -75,7 +74,6 @@ fun CourseScreen(
     val lessons = detail?.lessons.orEmpty()
     val startLesson = lessons.firstOrNull { !it.isCompleted } ?: lessons.firstOrNull()
     val totalMinutes = lessons.sumOf { it.durationSec ?: 0 } / 60
-    val loaded = !state.loading && !(state.error != null && detail == null)
     val context = LocalContext.current
     val appLanguage = LocalAppLanguage.current
 
@@ -87,35 +85,13 @@ fun CourseScreen(
         }
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 封面要顶到状态栏，所以内容不额外吃 inset。
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (!loaded) {
-                SmallTopAppBar(
-                    title = localized("Course"),
-                    color = LqColors.bg,
-                    titleColor = LqColors.textStrong,
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            backgroundColor = Color.Transparent,
-                            cornerRadius = 20.dp,
-                            minWidth = 40.dp,
-                            minHeight = 40.dp,
-                        ) {
-                            Icon(
-                                LqIcons.ArrowLeft,
-                                contentDescription = localized("Back"),
-                                tint = LqColors.text,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    },
-                )
-            }
+            PageHeader(title = localized("Course"), onBack = onBack)
         },
     ) { padding ->
         when {
@@ -137,9 +113,8 @@ fun CourseScreen(
 
             else -> LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(bottom = 40.dp),
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 40.dp),
             ) {
                 item {
                     CourseHero(
@@ -148,7 +123,6 @@ fun CourseScreen(
                         level = detail?.level ?: course?.level,
                         lessonCount = lessons.size,
                         totalMinutes = totalMinutes,
-                        onBack = onBack,
                     )
                 }
                 item {
@@ -249,7 +223,6 @@ private fun CourseHero(
     level: Int?,
     lessonCount: Int,
     totalMinutes: Int,
-    onBack: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
         RemoteImage(
@@ -271,24 +244,6 @@ private fun CourseHero(
                     ),
                 ),
         )
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(LqSpace.lg),
-            backgroundColor = Color.Black.copy(alpha = 0.4f),
-            cornerRadius = 20.dp,
-            minWidth = 40.dp,
-            minHeight = 40.dp,
-        ) {
-            Icon(
-                LqIcons.ArrowLeft,
-                contentDescription = localized("Back"),
-                tint = Color.White,
-                modifier = Modifier.size(20.dp),
-            )
-        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
