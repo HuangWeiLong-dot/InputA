@@ -5,6 +5,8 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import com.inputa.next.core.data.PlaylistEntry
+import com.inputa.next.core.data.SessionStore
+import com.inputa.next.core.data.local.PlaylistStore
 import com.inputa.next.core.data.absoluteUrl
 import com.inputa.next.core.data.local.SettingsStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,9 +42,12 @@ class LessonPlayer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val downloader: AudioDownloader,
     private val settings: SettingsStore,
+    private val playlist: PlaylistStore,
+    private val session: SessionStore,
 ) {
     data class State(
         val entry: PlaylistEntry? = null,
+        val playlistLanguage: String? = null,
         val playing: Boolean = false,
         val preparing: Boolean = false,
         val positionMs: Int = 0,
@@ -66,7 +71,26 @@ class LessonPlayer @Inject constructor(
     private var ticker: Job? = null
     private var generation = 0
 
-    fun play(entry: PlaylistEntry) {
+    fun play(entry: PlaylistEntry) = play(entry, null)
+
+    fun playFromPlaylist(entry: PlaylistEntry) = play(entry, session.language())
+
+    internal fun adjacent(state: State, direction: Int, wrap: Boolean = true): PlaylistEntry? {
+        val language = state.playlistLanguage ?: return null
+        if (language != session.language()) return null
+        val queue = playlist.list(language).filter { !it.audioUrl.isNullOrBlank() }
+        val current = queue.indexOfFirst { it.lessonId == state.entry?.lessonId }
+        if (current < 0 || queue.size < 2) return null
+        val target = current + direction
+        return if (wrap) queue[target.mod(queue.size)] else queue.getOrNull(target)
+    }
+
+    fun skip(direction: Int) {
+        val state = _state.value
+        adjacent(state, direction)?.let { play(it, state.playlistLanguage) }
+    }
+
+    private fun play(entry: PlaylistEntry, playlistLanguage: String?) {
         val url = entry.audioUrl?.absoluteUrl()
         if (url == null) {
             _state.value = persistedState(entry = entry, error = "This lesson has no audio.")
@@ -74,7 +98,7 @@ class LessonPlayer @Inject constructor(
         }
         releasePlayer()
         val requestGeneration = ++generation
-        _state.value = persistedState(entry = entry, preparing = true)
+        _state.value = persistedState(entry = entry, preparing = true).copy(playlistLanguage = playlistLanguage)
         startPlaybackService()
         scope.launch {
             val file = downloader.download(url, "lesson-${entry.lessonId}")
@@ -136,7 +160,10 @@ class LessonPlayer @Inject constructor(
                         }
                     }
                 } else {
-                    _state.update { state -> state.copy(playing = false, positionMs = state.durationMs) }
+                    val state = _state.value
+                    val next = adjacent(state, 1, wrap = state.repeatMode == RepeatMode.All)
+                    if (next != null) play(next, state.playlistLanguage)
+                    else _state.update { it.copy(playing = false, positionMs = it.durationMs) }
                 }
             }
             mediaPlayer.setOnErrorListener { _, what, extra ->

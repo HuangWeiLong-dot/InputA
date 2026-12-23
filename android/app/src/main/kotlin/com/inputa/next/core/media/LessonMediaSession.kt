@@ -34,9 +34,17 @@ class LessonMediaSession(
 
             override fun onCustomAction(action: String, extras: Bundle?) = onAction(action)
 
+            override fun onSkipToPrevious() = player.skip(-1)
+
+            override fun onSkipToNext() = player.skip(1)
+
             override fun onStop() = player.stop()
 
             override fun onSeekTo(positionMs: Long) = player.seekTo(positionMs.toInt())
+        })
+        setExtras(Bundle().apply {
+            putBoolean("android.media.session.extra.SLOT_RESERVATION_SKIP_TO_PREV", true)
+            putBoolean("android.media.session.extra.SLOT_RESERVATION_SKIP_TO_NEXT", true)
         })
         isActive = true
     }
@@ -50,7 +58,7 @@ class LessonMediaSession(
     }
 
     /** 服务观察到播放器状态变化时同步给系统媒体控件。 */
-    fun update(state: LessonPlayer.State, actions: List<PlaybackStateCompat.CustomAction>) {
+    fun update(state: LessonPlayer.State, actions: List<PlaybackStateCompat.CustomAction>, canSkip: Boolean) {
         if (state.entry == null) return
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
@@ -59,7 +67,10 @@ class LessonMediaSession(
                         PlaybackStateCompat.ACTION_PAUSE or
                         PlaybackStateCompat.ACTION_PLAY_PAUSE or
                         PlaybackStateCompat.ACTION_STOP or
-                        PlaybackStateCompat.ACTION_SEEK_TO,
+                        PlaybackStateCompat.ACTION_SEEK_TO or
+                        (if (canSkip) {
+                            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                        } else 0L),
                 )
                 .setState(
                     when {

@@ -76,7 +76,7 @@ class LessonAudioService : Service() {
         // 无论状态如何都先 startForeground：本服务只能经 startForegroundService 启动，
         // 不进前台就 stopSelf 也会触发 5s 超时异常。
         val state = player.state.value
-        mediaSession.update(state, customActions(state))
+        updateSession(state)
         startAsForeground(buildNotification(state))
         if (state.entry == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -110,7 +110,7 @@ class LessonAudioService : Service() {
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             stopSelf()
                         } else {
-                            mediaSession.update(current, customActions(current))
+                            updateSession(current)
                             notifyManager().notify(NOTIFICATION_ID, buildNotification(current))
                         }
                     }
@@ -181,24 +181,34 @@ class LessonAudioService : Service() {
             .setContentIntent(openApp)
             // 暂停态通知可被滑除：经 ACTION_STOP 收敛播放器与服务，不留假状态。
             .setDeleteIntent(stop)
-            .addAction(
-                if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                language.translate(if (playing) "Pause" else "Play"),
-                toggle,
-            )
             .apply {
-                customActions(state).forEachIndexed { index, action ->
-                    val intent = Intent(this@LessonAudioService, LessonAudioService::class.java).setAction(action.action)
-                    val pending = PendingIntent.getService(
-                        this@LessonAudioService, 3010 + index, intent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                val actions = customActions(state)
+                if (actions.isNotEmpty()) addAction(actions.first().icon, actions.first().name, actionIntent(ACTION_BOOKMARK))
+                val canSkip = player.adjacent(state, 1) != null
+                if (actions.isNotEmpty()) {
+                    addAction(
+                        if (canSkip) android.R.drawable.ic_media_previous else R.drawable.ic_previous_disabled,
+                        language.translate("Previous"),
+                        if (canSkip) actionIntent(ACTION_PREVIOUS) else null,
                     )
-                    addAction(action.icon, action.name, pending)
+                }
+                addAction(
+                    if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                    language.translate(if (playing) "Pause" else "Play"),
+                    toggle,
+                )
+                if (actions.isNotEmpty()) {
+                    addAction(
+                        if (canSkip) android.R.drawable.ic_media_next else R.drawable.ic_next_disabled,
+                        language.translate("Next"),
+                        if (canSkip) actionIntent(ACTION_NEXT) else null,
+                    )
+                    addAction(actions.last().icon, actions.last().name, actionIntent(ACTION_REPEAT))
                 }
             }
             .setStyle(
                 MediaStyle()
-                    .setShowActionsInCompactView(*if (state.entry == null) intArrayOf(0) else intArrayOf(0, 1, 2))
+                    .setShowActionsInCompactView(*if (state.entry == null) intArrayOf(0) else intArrayOf(1, 2, 3))
                     .setMediaSession(mediaSession.token),
             )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -208,21 +218,29 @@ class LessonAudioService : Service() {
         return builder.build()
     }
 
+    private fun actionIntent(action: String): PendingIntent =
+        PendingIntent.getService(
+            this, 0, Intent(this, LessonAudioService::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun updateSession(state: LessonPlayer.State) {
+        mediaSession.update(state, customActions(state), canSkip = player.adjacent(state, 1) != null)
+    }
+
     private fun handleAction(action: String) {
         val entry = player.state.value.entry ?: return
         val language = session.language()
         when (action) {
             ACTION_TOGGLE -> player.toggle()
+            ACTION_PREVIOUS -> player.skip(-1)
+            ACTION_NEXT -> player.skip(1)
             ACTION_STOP -> player.stop()
             ACTION_REPEAT -> player.setRepeatMode(when (player.state.value.repeatMode) {
                 RepeatMode.Off -> RepeatMode.One
                 RepeatMode.One -> RepeatMode.All
                 RepeatMode.All -> RepeatMode.Off
             })
-            ACTION_PLAYLIST -> {
-                if (playlistStore.contains(language, entry.lessonId)) playlistStore.remove(language, entry.lessonId)
-                else playlistStore.add(language, entry)
-            }
             ACTION_BOOKMARK -> {
                 if (bookmarks.isBookmarked(language, entry.lessonId)) bookmarks.remove(language, entry.lessonId)
                 else bookmarks.set(language, LessonSummary(
@@ -236,7 +254,7 @@ class LessonAudioService : Service() {
         }
         val state = player.state.value
         if (state.entry != null) {
-            mediaSession.update(state, customActions(state))
+            updateSession(state)
             notifyManager().notify(NOTIFICATION_ID, buildNotification(state))
         }
     }
@@ -246,10 +264,11 @@ class LessonAudioService : Service() {
         val language = session.language()
         val locale = AppLanguage.fromCode(settings.appLanguage.value)
         val saved = bookmarks.isBookmarked(language, entry.lessonId)
-        val queued = playlistStore.contains(language, entry.lessonId)
         fun action(id: String, label: String, icon: Int) =
             PlaybackStateCompat.CustomAction.Builder(id, locale.translate(label), icon).build()
         return listOf(
+            action(ACTION_BOOKMARK, if (saved) "Remove bookmark" else "Bookmark",
+                if (saved) R.drawable.ic_bookmarked else R.drawable.ic_bookmark),
             action(ACTION_REPEAT, when (state.repeatMode) {
                 RepeatMode.Off -> "Loop off"
                 RepeatMode.One -> "Repeat one"
@@ -259,10 +278,6 @@ class LessonAudioService : Service() {
                 RepeatMode.One -> R.drawable.ic_repeat_one
                 RepeatMode.All -> R.drawable.ic_repeat
             }),
-            action(ACTION_BOOKMARK, if (saved) "Remove bookmark" else "Bookmark",
-                if (saved) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off),
-            action(ACTION_PLAYLIST, if (queued) "Remove from playlist" else "Add to playlist",
-                if (queued) R.drawable.ic_playlist_added else R.drawable.ic_playlist_add),
         )
     }
 
@@ -290,7 +305,8 @@ class LessonAudioService : Service() {
         const val ACTION_TOGGLE = "com.inputa.next.action.TOGGLE_PLAYBACK"
         private const val ACTION_REPEAT = "com.inputa.next.action.CYCLE_REPEAT"
         private const val ACTION_BOOKMARK = "com.inputa.next.action.TOGGLE_BOOKMARK"
-        private const val ACTION_PLAYLIST = "com.inputa.next.action.TOGGLE_PLAYLIST"
+        private const val ACTION_PREVIOUS = "com.inputa.next.action.PREVIOUS_AUDIO"
+        private const val ACTION_NEXT = "com.inputa.next.action.NEXT_AUDIO"
         const val ACTION_STOP = "com.inputa.next.action.STOP_PLAYBACK"
         private const val CHANNEL_ID = "lesson_audio_playback"
         private const val NOTIFICATION_ID = 2001
