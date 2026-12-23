@@ -40,6 +40,7 @@ data class LessonSummary(
     val isCourse: Boolean = false,
     val lessonCount: Int? = null,
     val libraryId: Int? = null,
+    val localStats: LessonWordStats? = null,
 ) {
     fun levelLabel(): String = levelLabel(level)
 
