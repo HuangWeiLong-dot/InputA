@@ -205,10 +205,10 @@ class HomeViewModel @Inject constructor(
                 if (language != session.language() || activeLevel != session.courseLevel(language)) {
                     return@coroutineScope
                 }
-                val continueIds = continueLessons.mapTo(mutableSetOf()) { it.id }
+                val continueIds = continueLessons.mapTo(mutableSetOf()) { it.displayKey }
                 val candidates = withContext(Dispatchers.Default) {
                     pickedResult.getOrDefault(emptyList())
-                        .filterNot { it.id in continueIds }
+                        .filterNot { it.displayKey in continueIds }
                         .map { it.withLocalCounts(language, records) }
                 }
                 val picked = candidates.sortedForDisplay(settings.lessonSort.value)
@@ -287,7 +287,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun removeBookmark(lesson: LessonSummary) {
-        bookmarks.remove(session.language(), lesson.id)
+        bookmarks.remove(session.language(), lesson)
     }
 
     private suspend fun <T> request(block: suspend () -> T): Result<T> =
