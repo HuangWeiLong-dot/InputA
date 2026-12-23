@@ -228,7 +228,7 @@ class LingqApi @Inject constructor(
             "api/v3/$language/shelves/",
             mapOf("suppress" to "true", "level" to level?.toString()),
         )
-        return root.toLessons()
+        return root.toLessons(level)
     }
 
     suspend fun searchLessons(
@@ -253,7 +253,7 @@ class LingqApi @Inject constructor(
         if (!type.isNullOrBlank()) params["type"] = type
         if (!shelf.isNullOrBlank()) params["shelf"] = shelf
         if (!provider.isNullOrBlank()) params["provider"] = provider
-        return getJson("api/v3/$language/search/", params).toLessons()
+        return getJson("api/v3/$language/search/", params).toLessons(level)
     }
 
     /** Explore 顶部来源：LingQ / Netflix / TED 等，`provider` 过滤用它的 id。 */
@@ -326,26 +326,23 @@ class LingqApi @Inject constructor(
         val fallback = runCatching {
             searchLessons(language, sortBy = "lastOpenTime", pageSize = 20)
         }.getOrNull().orEmpty()
-        val taken = fallback.filter { it.isTaken || it.isCompleted }
-        return taken.ifEmpty { fallback }
+        return fallback.filter { it.isTaken || it.isCompleted }
     }
 
-    /** 首页推荐：优先取指定等级，等级下没有内容再退回全部推荐。 */
+    /** 推荐、普通搜索和书架都遵守同一等级，取消时停止后续请求。 */
     suspend fun pickedForYou(language: String, level: Int? = null): List<LessonSummary> {
-        if (level != null) {
-            val leveled = runCatching {
-                searchLessons(language, level = level, sortBy = "recommended", pageSize = 40)
-            }.getOrNull().orEmpty()
-            if (leveled.isNotEmpty()) return leveled
+        val pageSize = if (level == null) 20 else 40
+        for (sort in listOf("recommended", null)) {
+            val lessons = try {
+                searchLessons(language, level = level, sortBy = sort, pageSize = pageSize)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: ApiException) {
+                continue
+            }
+            if (lessons.isNotEmpty()) return lessons
         }
-        val recommended = runCatching {
-            searchLessons(language, sortBy = "recommended", pageSize = 20)
-        }.getOrNull().orEmpty()
-        if (recommended.isNotEmpty()) return recommended
-        val plain = runCatching { searchLessons(language, pageSize = 20) }
-            .getOrNull().orEmpty()
-        if (plain.isNotEmpty()) return plain
-        return runCatching { shelves(language) }.getOrDefault(emptyList())
+        return shelves(language, level)
     }
 
     /**
@@ -363,17 +360,17 @@ class LingqApi @Inject constructor(
                 obj.array("lessons", "items", "contents") != null
         }.mapNotNull { obj ->
             val title = obj.string("title", "name")?.trim().orEmpty()
-            val lessons = obj.array("lessons", "items", "contents")?.toLessons().orEmpty()
+            val lessons = obj.array("lessons", "items", "contents")?.toLessons(level).orEmpty()
             if (title.isBlank() || lessons.isEmpty()) null else ShelfSection(title, lessons)
         }.distinctBy { it.title }
         if (grouped.isNotEmpty()) {
             // 同一课可能出现在多个书架里，按 id 全局去重，避免列表里重复出现。
             val seen = HashSet<Int>()
-            return grouped.map { section ->
+            return grouped.sortedBy { it.title.lowercase() }.map { section ->
                 section.copy(lessons = section.lessons.filter { seen.add(it.id) })
             }.filter { it.lessons.isNotEmpty() }.take(10)
         }
-        val flat = root.toLessons()
+        val flat = root.toLessons(level)
         return if (flat.isEmpty()) emptyList() else listOf(ShelfSection("Lessons", flat))
     }
 
