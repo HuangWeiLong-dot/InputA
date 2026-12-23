@@ -1796,37 +1796,38 @@ private fun MediaBarButton(
     val spokenLabel = if (learningCount == null) label else {
         "$label. " + localized("$learningCount words being learned")
     }
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .width(48.dp)
-            .height(if (learningCount == null) 48.dp else 64.dp)
-            .semantics { contentDescription = spokenLabel },
-        backgroundColor = Color.Transparent,
-        cornerRadius = 24.dp,
-        minWidth = 48.dp,
-        minHeight = 48.dp,
+    Box(
+        modifier = Modifier.width(48.dp).height(if (learningCount == null) 48.dp else 64.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize().semantics { contentDescription = spokenLabel },
+            backgroundColor = Color.Transparent,
+            cornerRadius = 24.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
+        ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            if (badge != null) {
-                Text(
-                    text = if (badge > 99) "99+" else badge.toString(),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 3.dp, end = 2.dp)
-                        .clearAndSetSemantics {}
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.blueSoft)
-                        .padding(horizontal = 5.dp),
-                    color = LqColors.blue,
-                    fontSize = badgeFontSize,
-                    lineHeight = badgeLineHeight,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+        }
+        // 角标放在按钮外层，避免被按钮的圆角裁剪。
+        if (badge != null) {
+            Text(
+                text = if (badge > 99) "99+" else badge.toString(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 2.dp)
+                    .clearAndSetSemantics {}
+                    .clip(RoundedCornerShape(LqRadius.pill))
+                    .background(LqColors.blueSoft)
+                    .padding(horizontal = 5.dp),
+                color = LqColors.blue,
+                fontSize = badgeFontSize,
+                lineHeight = badgeLineHeight,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
