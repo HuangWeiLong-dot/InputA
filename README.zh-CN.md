@@ -95,7 +95,7 @@ cd android
 
 ### Web
 
-需要 Node.js 24。完整的 Web 开发、部署与测试说明见 [web/README.md](web/README.md)。
+在课程页管理播放列表与离线本地课程。需要 Node.js 24。完整的 Web 开发、部署与测试说明见 [web/README.md](web/README.md)。
 
 ```bash
 cd web
@@ -137,7 +137,7 @@ web/
 
 - LingQ 内部接口没有公开文档，字段和额度可能变化并导致功能失效。
 - Android 暂无自动化测试；CI 会为 pull request 和推送至 `main` 的提交构建 debug APK。Web 已在 CI 中运行解析/领域测试、代理白名单测试、浏览器测试与生产构建。
-- Web 首版不包含 AI、播放列表、导入、提醒、完整统计页以及 Android/Web 同步。
+- Web 首版不包含 AI、导入、提醒、完整统计页以及 Android/Web 同步。
 - 界面只提供深色主题。页面统一走共享 Miuix 组件层（`Scaffold`、`Card`、`BasicComponent`、overlays）；不要再新增手绘行或对话框。
 - AI 功能需要自行填写 OpenAI 兼容的 Base URL、API Key 和模型名。
 

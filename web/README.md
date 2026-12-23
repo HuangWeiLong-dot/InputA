@@ -72,6 +72,16 @@ Tapping a word renders its dictionary meaning from IndexedDB before any network 
 - **Eviction**: each learning language keeps at most 400 entries (`MAX_MEANINGS_PER_LANGUAGE`); beyond that the oldest `updatedAt` entries are dropped first. Languages never evict each other.
 - **Boundary**: the cache stores dictionary text only. Word status stays in its own store and is never read or written by this cache.
 
+## Lessons page
+
+The `/lessons` page is backed by three IndexedDB stores added in database version 3:
+
+- **Playlist**: a locally ordered queue per learning language. Each item stores the lesson summary; items can be played (using `useLessonAudio`), moved up/down, or removed. A now-playing card mirrors the reader's audio controls.
+- **Local lessons**: title/body written in the editor, stored under negative ids so they never collide with LingQ's positive lesson ids. `/lesson/:id` and `/reader/:id` resolve negative ids from IndexedDB and split sentences locally with `Intl.Segmenter` — no network request is made for them.
+- **Import history**: local records for the active language, populated by #43; rows reopen `/lesson/:id` and the X button removes only the local record.
+
+Word status, bookmarks, cached lessons and meanings stay in their existing stores.
+
 ## Authentication and privacy
 
 - Password login exchanges credentials for a LingQ Token; pasted Tokens are also accepted.
@@ -93,6 +103,7 @@ Included:
 - Lesson and course previews
 - Page, sentence, and scroll reading modes
 - Dictionary meanings, pronunciation, word status, and lesson audio
+- Lessons page: language-specific playlist queue, local custom lessons (readable offline), and import history
 - Local vocabulary and self-graded flashcard review
 - Stats page with a daily goal and streak computed from the local word store
 - English/Chinese interface and basic reader preferences
@@ -101,7 +112,7 @@ Included:
 Not included yet:
 
 - AI explanations or chat
-- Playlists, imports, and reminders
+- Web lesson import (tracked in #43) and reminders
 - Android/Web synchronization
 - Managed hosting or release automation
 
