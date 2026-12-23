@@ -573,6 +573,8 @@ private val ZH: Map<String, String> = mapOf(
     "Lesson text cannot be empty." to "课程正文不能为空。",
     "Lesson not found." to "课程不存在。",
     "No lessons returned" to "没有返回课程",
+    "Single lesson" to "单课",
+    "Collection" to "合集",
     "Course" to "课程",
     "Title" to "标题",
     "Text" to "文本",
