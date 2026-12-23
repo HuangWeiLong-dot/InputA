@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.widget.Toast
+import android.support.v4.media.session.PlaybackStateCompat
+import com.inputa.next.core.data.LessonSummary
+import com.inputa.next.core.data.local.BookmarkStore
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import com.inputa.next.MainActivity
@@ -26,7 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -50,6 +52,9 @@ class LessonAudioService : Service() {
     lateinit var playlistStore: PlaylistStore
 
     @Inject
+    lateinit var bookmarks: BookmarkStore
+
+    @Inject
     lateinit var session: SessionStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -61,23 +66,17 @@ class LessonAudioService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        mediaSession = LessonMediaSession(this, player).apply {
+        mediaSession = LessonMediaSession(this, player, ::handleAction).apply {
             setSessionActivity(openAppIntent())
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_TOGGLE -> player.toggle()
-            ACTION_REPEAT_ONE -> player.toggleRepeatMode(RepeatMode.One)
-            ACTION_REPEAT_ALL -> player.toggleRepeatMode(RepeatMode.All)
-            ACTION_ADD_PLAYLIST -> addCurrentToPlaylist()
-            ACTION_STOP -> player.stop()
-        }
+        intent?.action?.let(::handleAction)
         // 无论状态如何都先 startForeground：本服务只能经 startForegroundService 启动，
         // 不进前台就 stopSelf 也会触发 5s 超时异常。
         val state = player.state.value
-        mediaSession.update(state)
+        mediaSession.update(state, customActions(state))
         startAsForeground(buildNotification(state))
         if (state.entry == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -87,7 +86,8 @@ class LessonAudioService : Service() {
         if (observeJob == null) {
             observeJob = scope.launch {
                 player.state
-                    .map { snapshot ->
+                    .combine(bookmarks.revision) { snapshot, revision -> snapshot to revision }
+                    .combine(playlistStore.revision) { (snapshot, bookmarkRevision), playlistRevision ->
                         // 进度按秒进入 key：通知进度条每秒刷新一次，不跟 500ms ticker 抖。
                         listOf(
                             snapshot.entry?.lessonId,
@@ -95,7 +95,9 @@ class LessonAudioService : Service() {
                             snapshot.preparing,
                             snapshot.error != null,
                             snapshot.repeatMode,
-                            snapshot.entry?.let { playlistStore.contains(session.language(), it.lessonId) },
+                            bookmarkRevision,
+                            playlistRevision,
+                            snapshot.durationMs,
                             snapshot.positionMs / 1000,
                         )
                     }
@@ -108,7 +110,7 @@ class LessonAudioService : Service() {
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             stopSelf()
                         } else {
-                            mediaSession.update(current)
+                            mediaSession.update(current, customActions(current))
                             notifyManager().notify(NOTIFICATION_ID, buildNotification(current))
                         }
                     }
@@ -169,26 +171,7 @@ class LessonAudioService : Service() {
             Intent(this, LessonAudioService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val repeatOne = PendingIntent.getService(
-            this,
-            REQUEST_REPEAT_ONE,
-            Intent(this, LessonAudioService::class.java).setAction(ACTION_REPEAT_ONE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val repeatAll = PendingIntent.getService(
-            this,
-            REQUEST_REPEAT_ALL,
-            Intent(this, LessonAudioService::class.java).setAction(ACTION_REPEAT_ALL),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val addPlaylist = PendingIntent.getService(
-            this,
-            REQUEST_ADD_PLAYLIST,
-            Intent(this, LessonAudioService::class.java).setAction(ACTION_ADD_PLAYLIST),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val playing = state.playing || state.preparing
-        val inPlaylist = state.entry?.let { playlistStore.contains(session.language(), it.lessonId) } == true
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(state.entry?.title ?: language.translate("Lesson audio"))
@@ -203,30 +186,19 @@ class LessonAudioService : Service() {
                 language.translate(if (playing) "Pause" else "Play"),
                 toggle,
             )
-            .addAction(
-                R.drawable.ic_repeat_one,
-                language.translate("Repeat one"),
-                repeatOne,
-            )
-            .addAction(
-                R.drawable.ic_repeat,
-                language.translate("Repeat all"),
-                repeatAll,
-            )
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                language.translate("Stop"),
-                stop,
-            )
-            .addAction(
-                if (inPlaylist) R.drawable.ic_playlist_added else R.drawable.ic_playlist_add,
-                language.translate(if (inPlaylist) "Already in playlist" else "Add to playlist"),
-                addPlaylist,
-            )
-            // MediaStyle：进入系统媒体播放器卡片；紧凑区展示播放与两枚循环按钮。
+            .apply {
+                customActions(state).forEachIndexed { index, action ->
+                    val intent = Intent(this@LessonAudioService, LessonAudioService::class.java).setAction(action.action)
+                    val pending = PendingIntent.getService(
+                        this@LessonAudioService, 3010 + index, intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    addAction(action.icon, action.name, pending)
+                }
+            }
             .setStyle(
                 MediaStyle()
-                    .setShowActionsInCompactView(0, 1, 2)
+                    .setShowActionsInCompactView(*if (state.entry == null) intArrayOf(0) else intArrayOf(0, 1, 2))
                     .setMediaSession(mediaSession.token),
             )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -236,16 +208,62 @@ class LessonAudioService : Service() {
         return builder.build()
     }
 
-    /** 通知栏“加入播放列表”：已在列表里就只提示，不动现有顺序。 */
-    private fun addCurrentToPlaylist() {
+    private fun handleAction(action: String) {
         val entry = player.state.value.entry ?: return
-        val added = playlistStore.add(session.language(), entry)
-        val language = AppLanguage.fromCode(settings.appLanguage.value)
-        Toast.makeText(
-            this,
-            language.translate(if (added) "Added to playlist" else "Already in playlist"),
-            Toast.LENGTH_SHORT,
-        ).show()
+        val language = session.language()
+        when (action) {
+            ACTION_TOGGLE -> player.toggle()
+            ACTION_STOP -> player.stop()
+            ACTION_REPEAT -> player.setRepeatMode(when (player.state.value.repeatMode) {
+                RepeatMode.Off -> RepeatMode.One
+                RepeatMode.One -> RepeatMode.All
+                RepeatMode.All -> RepeatMode.Off
+            })
+            ACTION_PLAYLIST -> {
+                if (playlistStore.contains(language, entry.lessonId)) playlistStore.remove(language, entry.lessonId)
+                else playlistStore.add(language, entry)
+            }
+            ACTION_BOOKMARK -> {
+                if (bookmarks.isBookmarked(language, entry.lessonId)) bookmarks.remove(language, entry.lessonId)
+                else bookmarks.set(language, LessonSummary(
+                    id = entry.lessonId, title = entry.title, imageUrl = entry.imageUrl,
+                    audioUrl = entry.audioUrl, durationSec = entry.durationSec, level = entry.level,
+                    newWordsCount = null, collectionTitle = entry.collectionTitle, collectionId = null,
+                    isCompleted = false, isTaken = true,
+                ), true)
+            }
+            else -> return
+        }
+        val state = player.state.value
+        if (state.entry != null) {
+            mediaSession.update(state, customActions(state))
+            notifyManager().notify(NOTIFICATION_ID, buildNotification(state))
+        }
+    }
+
+    private fun customActions(state: LessonPlayer.State): List<PlaybackStateCompat.CustomAction> {
+        val entry = state.entry ?: return emptyList()
+        val language = session.language()
+        val locale = AppLanguage.fromCode(settings.appLanguage.value)
+        val saved = bookmarks.isBookmarked(language, entry.lessonId)
+        val queued = playlistStore.contains(language, entry.lessonId)
+        fun action(id: String, label: String, icon: Int) =
+            PlaybackStateCompat.CustomAction.Builder(id, locale.translate(label), icon).build()
+        return listOf(
+            action(ACTION_REPEAT, when (state.repeatMode) {
+                RepeatMode.Off -> "Loop off"
+                RepeatMode.One -> "Repeat one"
+                RepeatMode.All -> "Repeat all"
+            }, when (state.repeatMode) {
+                RepeatMode.Off -> R.drawable.ic_repeat_off
+                RepeatMode.One -> R.drawable.ic_repeat_one
+                RepeatMode.All -> R.drawable.ic_repeat
+            }),
+            action(ACTION_BOOKMARK, if (saved) "Remove bookmark" else "Bookmark",
+                if (saved) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off),
+            action(ACTION_PLAYLIST, if (queued) "Remove from playlist" else "Add to playlist",
+                if (queued) R.drawable.ic_playlist_added else R.drawable.ic_playlist_add),
+        )
     }
 
     private fun createChannel() {
@@ -270,17 +288,14 @@ class LessonAudioService : Service() {
 
     companion object {
         const val ACTION_TOGGLE = "com.inputa.next.action.TOGGLE_PLAYBACK"
+        private const val ACTION_REPEAT = "com.inputa.next.action.CYCLE_REPEAT"
+        private const val ACTION_BOOKMARK = "com.inputa.next.action.TOGGLE_BOOKMARK"
+        private const val ACTION_PLAYLIST = "com.inputa.next.action.TOGGLE_PLAYLIST"
         const val ACTION_STOP = "com.inputa.next.action.STOP_PLAYBACK"
-        const val ACTION_REPEAT_ONE = "com.inputa.next.action.REPEAT_ONE"
-        const val ACTION_REPEAT_ALL = "com.inputa.next.action.REPEAT_ALL"
-        const val ACTION_ADD_PLAYLIST = "com.inputa.next.action.ADD_PLAYLIST"
         private const val CHANNEL_ID = "lesson_audio_playback"
         private const val NOTIFICATION_ID = 2001
         private const val REQUEST_OPEN = 3001
         private const val REQUEST_TOGGLE = 3002
         private const val REQUEST_STOP = 3003
-        private const val REQUEST_REPEAT_ONE = 3004
-        private const val REQUEST_REPEAT_ALL = 3005
-        private const val REQUEST_ADD_PLAYLIST = 3006
     }
 }

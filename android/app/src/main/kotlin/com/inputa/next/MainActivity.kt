@@ -56,8 +56,6 @@ import com.inputa.next.feature.imports.ImportViewModel
 import com.inputa.next.feature.languages.LanguagePickerScreen
 import com.inputa.next.feature.lesson.LessonPreviewScreen
 import com.inputa.next.feature.lessons.LessonEditorScreen
-import com.inputa.next.feature.player.FloatingPlayerBar
-import com.inputa.next.feature.player.FloatingPlayerViewModel
 import com.inputa.next.feature.playlist.PlaylistScreen
 import com.inputa.next.feature.reader.ReaderScreen
 import com.inputa.next.feature.review.ReviewScreen
@@ -234,8 +232,6 @@ private fun Shell(
     // 阅读器返回目标：LingQ 课回预览，本机自定义课回课程页。
     var readerReturn by remember { mutableStateOf<Screen>(Screen.Lesson) }
     val importViewModel: ImportViewModel = hiltViewModel()
-    val floatingPlayer: FloatingPlayerViewModel = hiltViewModel()
-    val floatingState by floatingPlayer.state.collectAsStateWithLifecycle()
 
     fun openLingqLesson(lesson: LessonSummary) {
         readerReturn = Screen.Lesson
@@ -446,20 +442,6 @@ private fun Shell(
             )
         }
 
-        // 悬浮播放条：退出课程不再停播，其余页面靠它继续控制（阅读器内已有控件）；
-        // 底部有固定按钮的页面（Start Lesson、Import Lesson）抬到按钮上方避免遮挡。
-        if (screen != Screen.Reader && floatingState.entry != null) {
-            FloatingPlayerBar(
-                state = floatingState,
-                bottomGap = when (screen) {
-                    Screen.Tab -> 104.dp
-                    Screen.Lesson, Screen.Import -> 96.dp
-                    else -> 16.dp
-                },
-                onToggle = floatingPlayer::toggle,
-                onStop = floatingPlayer::stop,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
+
     }
 }

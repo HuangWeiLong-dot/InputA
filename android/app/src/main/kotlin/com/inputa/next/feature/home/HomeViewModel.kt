@@ -277,6 +277,14 @@ class HomeViewModel @Inject constructor(
     }
 
     /** 从首页取消书签后立刻刷新 Saved Lessons。 */
+    init {
+        viewModelScope.launch {
+            bookmarks.revision.collect {
+                _state.update { it.copy(savedLessons = bookmarks.list(it.languageCode)) }
+            }
+        }
+    }
+
     fun removeBookmark(lesson: LessonSummary) {
         bookmarks.remove(session.language(), lesson.id)
         _state.update { it.copy(savedLessons = bookmarks.list(session.language())) }

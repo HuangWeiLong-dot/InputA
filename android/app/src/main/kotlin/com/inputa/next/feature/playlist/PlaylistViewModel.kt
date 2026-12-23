@@ -90,6 +90,7 @@ class PlaylistViewModel @Inject constructor(
     private var advancedFor: Int? = null
 
     init {
+        viewModelScope.launch { bookmarks.revision.collect { refreshBookmarks() } }
         viewModelScope.launch {
             player.state.collect { state ->
                 val entry = state.entry ?: return@collect
