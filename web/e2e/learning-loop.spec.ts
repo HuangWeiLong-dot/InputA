@@ -114,6 +114,33 @@ test('keeps the login and navigation usable on a mobile viewport', async ({ page
   await expect(page.getByRole('heading', { name: 'Explore', exact: true })).toBeVisible()
 })
 
+for (const zh of [false, true]) {
+  test('responsive Explore retries a failed fallback without an empty prompt ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, fontScale: 1.35 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    await page.route('**/en/shelves/**', route => route.fulfill({ json: [] }))
+    await page.route('**/en/providers/**', route => route.fulfill({ json: [{ id: 'source', title: 'Long'.repeat(30) }] }))
+    let failed = true
+    await page.route('**/en/search/**', route => failed
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: [lesson] }))
+    await page.goto('/login')
+    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await page.getByRole('link', { name: zh ? '发现' : 'Explore', exact: true }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.locator('.empty-state')).toHaveCount(0)
+    failed = false
+    await page.getByRole('button', { name: zh ? '重试' : 'Try again' }).click()
+    await expect(page.getByText(lesson.title)).toBeVisible()
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 700 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    }
+  })
+}
+
 test('applies a provider filter without a text query', async ({ page }) => {
   const searches: URL[] = []
   page.on('request', (request) => {
