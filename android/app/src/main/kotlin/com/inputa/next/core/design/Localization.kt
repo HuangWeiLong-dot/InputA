@@ -268,7 +268,8 @@ private val ZH: Map<String, String> = mapOf(
     "Release to refresh" to "松开刷新",
     "Refreshing…" to "正在刷新…",
     // 发现：排序 TalkBack 语义
-    "Sort by lesson number" to "按课程序号排序",
+    "No matching lessons" to "没有符合条件的课程",
+    "Sort by title" to "按标题排序",
     "Ascending" to "升序",
     "Descending" to "降序",
     "Unavailable for these lessons" to "当前课程无法按序号排序",
@@ -558,6 +559,8 @@ private val ZH: Map<String, String> = mapOf(
     "Remove from device" to "从本机移除",
     "Remove from playlist" to "从播放列表移除",
     "Pronounce" to "发音",
+    "Previous unavailable" to "没有上一首",
+    "Next unavailable" to "没有下一首",
     "Previous" to "上一首",
     "Next" to "下一首",
     "Edit lesson" to "编辑课程",

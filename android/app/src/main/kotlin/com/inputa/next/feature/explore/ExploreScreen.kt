@@ -376,7 +376,7 @@ private fun SortAction(
         animationSpec = tween(180),
         label = "sortArrow",
     )
-    val actionLabel = uiLanguage.translate("Sort by lesson number")
+    val actionLabel = uiLanguage.translate("Sort by title")
     val stateLabel = uiLanguage.translate(
         when {
             !sortable -> "Unavailable for these lessons"
@@ -412,7 +412,7 @@ private fun SortAction(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // 清掉内部可见方向字的语义，避免 TalkBack 把 "9→1" 再读一遍；点击语义仍留在外层。
+        // 清掉内部可见方向字的语义，避免 TalkBack 把 "Z→A" 再读一遍；点击语义仍留在外层。
         Column(
             modifier = Modifier.clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -436,7 +436,7 @@ private fun SortAction(
                 label = "sortDirection",
             ) { asc ->
                 Text(
-                    text = if (asc) "1→9" else "9→1",
+                    text = if (asc) "A→Z" else "Z→A",
                     color = labelColor,
                     fontSize = LqType.caption,
                     fontWeight = FontWeight.Medium,

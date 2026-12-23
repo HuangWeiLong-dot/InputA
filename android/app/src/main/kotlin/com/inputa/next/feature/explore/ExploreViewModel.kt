@@ -48,7 +48,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     private val _state = MutableStateFlow(
-        State(level = session.storedLanguageLevel(session.language())?.takeIf { it in 1..6 }),
+        State(level = session.courseLevel(session.language())),
     )
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -126,7 +126,7 @@ class ExploreViewModel @Inject constructor(
         }
         loadedLanguage = language
         // 首页滑块改了等级后，回到资料库也要跟着变。
-        val storedLevel = session.storedLanguageLevel(language)?.takeIf { it in 1..6 }
+        val storedLevel = session.courseLevel(language)
         if (_state.value.level != storedLevel) {
             _state.update { it.copy(level = storedLevel) }
         }
@@ -138,7 +138,6 @@ class ExploreViewModel @Inject constructor(
         loadProviders(language)
 
         val words = localWords.load(language)
-        val sort = settings.lessonSort.value
         val shelvesMode = snapshot.showingShelves
         var shelves: List<ShelfSection> = emptyList()
         var lessons: List<LessonSummary> = emptyList()
@@ -149,11 +148,7 @@ class ExploreViewModel @Inject constructor(
             val sections = shelvesResult.getOrNull().orEmpty()
             if (sections.isNotEmpty()) {
                 val mapped = sections.map { shelf ->
-                    shelf.copy(
-                        lessons = shelf.lessons
-                            .map { it.withLocalCounts(language, words) }
-                            .sortedForDisplay(sort),
-                    )
+                    shelf.copy(lessons = shelf.lessons.map { it.withLocalCounts(language, words) })
                 }
                 // 书架是 LingQ 按学习历史推的，换语言或长期没用时会很薄。
                 // 内容太少就再拉一页全部资源补在后面，避免「全部来源」只有几篇。
@@ -164,7 +159,6 @@ class ExploreViewModel @Inject constructor(
                         .getOrNull()
                         .orEmpty()
                         .map { it.withLocalCounts(language, words) }
-                        .sortedForDisplay(sort)
                     val seen = mapped.flatMap { it.lessons }.mapTo(HashSet()) { it.id }
                     val add = extra.filter { seen.add(it.id) }
                     shelves = if (add.isEmpty()) mapped else mapped + ShelfSection("All resources", add)
@@ -180,7 +174,6 @@ class ExploreViewModel @Inject constructor(
                 val all = fallback.getOrNull().orEmpty()
                 val mapped = all
                     .map { it.withLocalCounts(language, words) }
-                    .sortedForDisplay(sort)
                 shelves = if (mapped.isEmpty()) emptyList() else listOf(ShelfSection("All resources", mapped))
                 if (mapped.isEmpty()) {
                     error = shelvesResult.exceptionOrNull()?.message
@@ -200,10 +193,14 @@ class ExploreViewModel @Inject constructor(
             // 该等级没有结果就保留选中等级，交给现有空态；不再去掉等级偷偷重搜。
             lessons = lessonsResult.getOrNull().orEmpty()
                 .map { it.withLocalCounts(language, words) }
-                .sortedForDisplay(sort)
             error = lessonsResult.exceptionOrNull()?.message
         }
-        if (token != generation) return
+        if (token != generation || session.language() != language) return
+        if (snapshot.level != session.courseLevel(language)) {
+            refresh()
+            return
+        }
+        val sort = settings.lessonSort.value
 
         _state.update { state ->
             // 用户已经改了条件，旧请求的结果直接丢弃。
@@ -217,8 +214,8 @@ class ExploreViewModel @Inject constructor(
                     loading = false,
                     hasLoaded = true,
                     level = snapshot.level,
-                    shelves = shelves,
-                    lessons = lessons,
+                    shelves = shelves.map { it.copy(lessons = it.lessons.sortedForDisplay(sort)) },
+                    lessons = lessons.sortedForDisplay(sort),
                     error = error,
                 )
             }

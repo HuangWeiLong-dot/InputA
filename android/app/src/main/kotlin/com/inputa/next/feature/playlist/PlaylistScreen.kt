@@ -159,6 +159,9 @@ fun PlaylistScreen(
                         durationMs = player.durationMs,
                         error = player.error,
                         onToggle = viewModel::toggle,
+                        canSkip = player.playlistLanguage != null &&
+                            items.count { !it.audioUrl.isNullOrBlank() } > 1 &&
+                            items.any { it.lessonId == nowPlaying.lessonId },
                         onPrevious = viewModel::playPrevious,
                         onNext = { viewModel.playNext() },
                         onStop = viewModel::stop,
@@ -288,6 +291,7 @@ private fun NowPlayingCard(
     durationMs: Int,
     error: String?,
     onToggle: () -> Unit,
+    canSkip: Boolean,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onStop: () -> Unit,
@@ -373,15 +377,21 @@ private fun NowPlayingCard(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LqIconButton(
-                icon = LqIcons.SkipBack,
-                contentDescription = localized("Previous"),
+            IconButton(
                 onClick = onPrevious,
-                size = 48.dp,
-                iconSize = 20.dp,
-                tint = LqColors.text,
-                background = LqColors.surfaceHigh,
-            )
+                enabled = canSkip,
+                backgroundColor = LqColors.surfaceHigh,
+                cornerRadius = 24.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                Icon(
+                    LqIcons.SkipBack,
+                    contentDescription = localized("Previous"),
+                    tint = if (canSkip) LqColors.text else LqColors.faint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Spacer(Modifier.width(LqSpace.lg))
             IconButton(
                 onClick = onToggle,
@@ -414,15 +424,21 @@ private fun NowPlayingCard(
                 }
             }
             Spacer(Modifier.width(LqSpace.lg))
-            LqIconButton(
-                icon = LqIcons.SkipForward,
-                contentDescription = localized("Next"),
+            IconButton(
                 onClick = onNext,
-                size = 48.dp,
-                iconSize = 20.dp,
-                tint = LqColors.text,
-                background = LqColors.surfaceHigh,
-            )
+                enabled = canSkip,
+                backgroundColor = LqColors.surfaceHigh,
+                cornerRadius = 24.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+            ) {
+                Icon(
+                    LqIcons.SkipForward,
+                    contentDescription = localized("Next"),
+                    tint = if (canSkip) LqColors.text else LqColors.faint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         if (error != null) {
             Spacer(Modifier.height(LqSpace.sm))

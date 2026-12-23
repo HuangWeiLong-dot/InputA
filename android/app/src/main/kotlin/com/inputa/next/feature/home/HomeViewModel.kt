@@ -98,25 +98,29 @@ class HomeViewModel @Inject constructor(
     /** 语言选择页的等级滑块：null = 全部等级。 */
     fun setLanguageLevel(level: Int?) {
         session.saveLanguageLevel(session.language(), level)
-        _state.update { it.copy(languageLevel = level) }
         load(refresh = true)
     }
 
     fun load(refresh: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            val language = normalizeLanguage(session.storedLanguage())
+            val language = session.language()
+            val storedLevel = session.storedLanguageLevel(language)
+            val selectedLevel = session.courseLevel(language)
             val previousState = _state.value
             val languageChanged = previousState.languageCode != language
+            val levelChanged = selectedLevel != previousState.languageLevel
+            val clearPicks = languageChanged || levelChanged
             _state.update {
                 it.copy(
-                    loading = languageChanged || !refresh,
+                    loading = clearPicks || !refresh,
+                    languageLevel = selectedLevel,
                     refreshing = refresh && !languageChanged,
                     error = null,
                     languagesLoading = it.languages.isEmpty(),
                     continueLessons = if (languageChanged) emptyList() else it.continueLessons,
-                    picked = if (languageChanged) emptyList() else it.picked,
-                    pickedSections = if (languageChanged) emptyList() else it.pickedSections,
+                    picked = if (clearPicks) emptyList() else it.picked,
+                    pickedSections = if (clearPicks) emptyList() else it.pickedSections,
                 )
             }
 
@@ -134,16 +138,12 @@ class HomeViewModel @Inject constructor(
                     savedLessons = bookmarks.list(language),
                 ) to words
             }
-            val storedLevel = session.storedLanguageLevel(language)
-            val selectedLevel = storedLevel?.takeIf { it in 1..6 }
-            val previousLevel = previousState.languageLevel.takeIf { previousState.languageCode == language }
             _state.update { state ->
                 state.copy(
                     username = local.username,
                     avatarPath = local.avatarPath,
                     languageCode = language,
                     languageName = local.languageName,
-                    languageLevel = if (storedLevel == null) previousLevel else selectedLevel,
                     knownCount = local.knownCount,
                     inputaCount = local.inputaCount,
                     ignoredCount = local.ignoredCount,
@@ -178,12 +178,12 @@ class HomeViewModel @Inject constructor(
                     }
                 }
                 val pickedDeferred = async {
-                    val level = if (storedLevel != null) {
-                        selectedLevel
-                    } else {
-                        languagesDeferred.await().firstOrNull { it.code == language }?.level
+                    if (storedLevel == null) {
+                        val suggested = languagesDeferred.await().firstOrNull { it.code == language }?.level
+                        session.rememberSuggestedLevel(language, suggested)
                     }
-                    request { api.pickedForYou(language, level) }
+                    val level = session.courseLevel(language)
+                    level to request { api.pickedForYou(language, level) }
                 }
 
                 val continueResult = continueDeferred.await()
@@ -196,28 +196,24 @@ class HomeViewModel @Inject constructor(
                     } else {
                         state.copy(
                             continueLessons = continueLessons,
-                            loading = continueLessons.isEmpty() && state.picked.isEmpty(),
+                            loading = state.picked.isEmpty(),
                         )
                     }
                 }
 
-                val pickedResult = pickedDeferred.await()
-                val activeLevel = if (storedLevel != null) {
-                    selectedLevel
-                } else {
-                    languagesDeferred.await().firstOrNull { it.code == language }?.level
+                val (activeLevel, pickedResult) = pickedDeferred.await()
+                if (language != session.language() || activeLevel != session.courseLevel(language)) {
+                    return@coroutineScope
                 }
                 val continueIds = continueLessons.mapTo(mutableSetOf()) { it.id }
-                val sort = settings.lessonSort.value
-                val picked = withContext(Dispatchers.Default) {
+                val candidates = withContext(Dispatchers.Default) {
                     pickedResult.getOrDefault(emptyList())
                         .filterNot { it.id in continueIds }
                         .map { it.withLocalCounts(language, records) }
-                        .sortedForDisplay(sort)
                 }
-                val error = (continueResult.exceptionOrNull() ?: pickedResult.exceptionOrNull())
-                    ?.message
-                    ?.takeIf { continueLessons.isEmpty() && picked.isEmpty() }
+                val picked = candidates.sortedForDisplay(settings.lessonSort.value)
+                val error = pickedResult.exceptionOrNull()?.message
+                    ?: continueResult.exceptionOrNull()?.message?.takeIf { picked.isEmpty() }
 
                 _state.update { state ->
                     if (state.languageCode != language) {
