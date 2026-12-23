@@ -20,6 +20,7 @@ export function LessonPage() {
   const lessonId = Number(id)
   const query = useQuery({
     queryKey: ['lesson', language, lessonId],
+    networkMode: lessonId < 0 ? 'always' : 'online',
     queryFn: async () => {
       if (lessonId < 0) {
         const local = await getLocalLesson(language ?? '', lessonId)
@@ -44,8 +45,8 @@ export function LessonPage() {
     enabled: Boolean(language && token),
   })
   const playlist = useQuery({
-    queryKey: ['playlist'],
-    queryFn: getPlaylistItems,
+    queryKey: ['playlist', language],
+    queryFn: () => getPlaylistItems(language ?? ''),
     enabled: Boolean(language && token),
   })
   if (query.isLoading) return <LoadingState />
@@ -60,9 +61,9 @@ export function LessonPage() {
 
   async function togglePlaylist() {
     if (!language) return
-    if (inPlaylist) await removePlaylistItem(playlistKey)
+    if (inPlaylist) await removePlaylistItem(language, playlistKey)
     else await queuePlaylistItem(language, lesson)
-    await queryClient.invalidateQueries({ queryKey: ['playlist'] })
+    await queryClient.invalidateQueries({ queryKey: ['playlist', language] })
   }
 
   async function toggleBookmark() {
@@ -77,7 +78,7 @@ export function LessonPage() {
 
   return (
     <div className="page-stack lesson-detail-page">
-      <Link className="back-link" to="/explore"><ArrowLeft size={16} />{t('back')}</Link>
+      <Link className="back-link" to={lesson.id < 0 ? '/lessons' : '/explore'}><ArrowLeft size={16} />{t('back')}</Link>
       {cached && lesson.id > 0 && <p className="offline-banner">{t('serverUnavailable')}</p>}
       <section className="detail-hero">
         <LessonImage src={lesson.imageUrl} />
@@ -91,12 +92,12 @@ export function LessonPage() {
           <p>{lesson.description}</p>
           <div className="button-row">
             <Link className="button primary" to={`/reader/${lesson.id}`}><Play size={17} />{t('startReading')}</Link>
-            <button className={saved ? 'button secondary saved' : 'button secondary'} onClick={toggleBookmark}>
+            {lesson.id > 0 && <button className={saved ? 'button secondary saved' : 'button secondary'} onClick={toggleBookmark}>
               {saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}{saved ? t('saved') : t('save')}
-            </button>
-            <button className={inPlaylist ? 'button secondary saved' : 'button secondary'} onClick={() => void togglePlaylist()}>
+            </button>}
+            {lesson.audioUrl && <button className={inPlaylist ? 'button secondary saved' : 'button secondary'} onClick={() => void togglePlaylist()}>
               {inPlaylist ? t('inPlaylist') : t('addToPlaylist')}
-            </button>
+            </button>}
           </div>
         </div>
       </section>

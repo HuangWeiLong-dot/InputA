@@ -71,6 +71,7 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
 
   const query = useQuery({
     queryKey: ['reader', language, lessonId],
+    networkMode: lessonId < 0 ? 'always' : 'online',
     queryFn: async () => {
       if (lessonId < 0) {
         const local = await getLocalLesson(language ?? '', lessonId)

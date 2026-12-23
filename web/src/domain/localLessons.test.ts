@@ -28,6 +28,11 @@ describe('local lessons', () => {
     expect(sentences[sentences.length - 1].text).toBe('再见。')
   })
 
+  it('preserves paragraph boundaries when splitting offline', () => {
+    expect(splitLessonSentences('Hello. Goodbye!\n\nNext.', 'en').map(s => s.paragraphStart))
+      .toEqual([true, false, true])
+  })
+
   it('returns nothing for blank text', () => {
     expect(splitLessonSentences('   ', 'en')).toEqual([])
   })

@@ -24,7 +24,7 @@ export interface LocalLessonRecord {
   updatedAt: string
 }
 
-/** 播放队列里的一项；队列全局共享，语言只用于在打开阅读器时恢复上下文。 */
+/** 播放队列按学习语言隔离。 */
 export interface PlaylistItem {
   key: string
   language: string
@@ -33,7 +33,7 @@ export interface PlaylistItem {
 }
 
 interface PlaylistQueueRecord {
-  id: 'queue'
+  id: string
   items: PlaylistItem[]
 }
 
@@ -112,10 +112,10 @@ function db() {
         meanings.createIndex('language', 'language')
       }
       if (oldVersion < 3) {
+        database.createObjectStore('importHistory', { keyPath: 'id' })
         const localLessons = database.createObjectStore('localLessons', { keyPath: 'id' })
         localLessons.createIndex('language', 'language')
         database.createObjectStore('playlist', { keyPath: 'id' })
-        database.createObjectStore('importHistory', { keyPath: 'id' })
       }
     },
   })
@@ -234,12 +234,6 @@ async function evictMeanings(language: string) {
   await transaction.done
 }
 
-// ---------------------------------------------------------------------------
-// #44: local lessons, global playlist queue and import history
-// ---------------------------------------------------------------------------
-
-const PLAYLIST_ID = 'queue'
-
 export async function listLocalLessons(language: string): Promise<LocalLessonRecord[]> {
   const records = await (await db()).getAllFromIndex('localLessons', 'language', language)
   return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -262,15 +256,13 @@ export async function saveLocalLesson(
   if (!title || !body) throw new Error('Local lesson title and body are required')
   const database = await db()
   const now = new Date().toISOString()
-  let id = input.id
-  if (id === undefined) {
-    const keys = (await database.getAllKeys('localLessons')) as number[]
-    const min = keys.length > 0 ? Math.min(...keys) : 0
-    id = min - 1
-  } else if (!(id < 0)) {
-    throw new Error('Local lesson ids must be negative')
+  const tx = database.transaction(['localLessons', 'lastLesson', 'importHistory'], 'readwrite')
+  const store = tx.objectStore('localLessons')
+  const existing = input.id === undefined ? undefined : await store.get(input.id)
+  if (input.id !== undefined && (!(input.id < 0) || existing?.language !== language)) {
+    throw new Error('Invalid local lesson')
   }
-  const existing = input.id !== undefined ? await database.get('localLessons', id) : undefined
+  const id = input.id ?? ((await store.openKeyCursor())?.key ?? 0) - 1
   const record: LocalLessonRecord = {
     id,
     language,
@@ -279,58 +271,67 @@ export async function saveLocalLesson(
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   }
-  await database.put('localLessons', record)
+  await store.put(record)
+  const history = tx.objectStore('importHistory')
+  const previous = await history.get(language + ':' + id)
+  if (previous) await history.put({ ...previous, title })
+  const last = await tx.objectStore('lastLesson').get(language)
+  if (last?.lesson.id === id) {
+    await tx.objectStore('lastLesson').put({ ...last, lesson: { ...last.lesson, title }, sentenceIndex: 0 })
+  }
+  await tx.done
   return record
 }
 
 export async function deleteLocalLesson(language: string, id: number) {
   if (!(id < 0)) return
   const record = await getLocalLesson(language, id)
-  if (record) await (await db()).delete('localLessons', id)
+  if (!record) return
+  const tx = (await db()).transaction(['localLessons', 'lastLesson', 'importHistory'], 'readwrite')
+  await tx.objectStore('importHistory').delete(language + ':' + id)
+  await tx.objectStore('localLessons').delete(id)
+  const last = await tx.objectStore('lastLesson').get(language)
+  if (last?.lesson.id === id) await tx.objectStore('lastLesson').delete(language)
+  await tx.done
 }
 
-/** 全局播放队列（与 Android 的 PlaylistStore 一样不分学习语言）。 */
-export async function getPlaylistItems(): Promise<PlaylistItem[]> {
-  const record = await (await db()).get('playlist', PLAYLIST_ID)
-  return record?.items ?? []
+export async function getPlaylistItems(language: string): Promise<PlaylistItem[]> {
+  return (await (await db()).get('playlist', language))?.items ?? []
 }
 
-export async function savePlaylistItems(items: PlaylistItem[]) {
-  await (await db()).put('playlist', { id: 'queue', items })
+async function editPlaylist(language: string, update: (items: PlaylistItem[]) => PlaylistItem[]) {
+  const tx = (await db()).transaction('playlist', 'readwrite')
+  const items = update((await tx.store.get(language))?.items ?? [])
+  await tx.store.put({ id: language, items })
+  await tx.done
 }
 
-/** 已在队列中的同一语言、同一课程不会重复加入。 */
-export async function queuePlaylistItem(language: string, lesson: LessonSummary): Promise<PlaylistItem[]> {
-  const items = await getPlaylistItems()
-  const key = `${language}:${lesson.id}`
-  if (items.some((item) => item.key === key)) return items
-  const next = [...items, { key, language, lesson, addedAt: new Date().toISOString() }]
-  await savePlaylistItems(next)
-  return next
+export function queuePlaylistItem(language: string, lesson: LessonSummary) {
+  const key = language + ':' + lesson.id
+  return editPlaylist(language, items => items.some(item => item.key === key)
+    ? items
+    : [...items, { key, language, lesson, addedAt: new Date().toISOString() }])
 }
 
-export async function removePlaylistItem(key: string): Promise<PlaylistItem[]> {
-  const items = await getPlaylistItems()
-  const next = items.filter((item) => item.key !== key)
-  await savePlaylistItems(next)
-  return next
+export function removePlaylistItem(language: string, key: string) {
+  return editPlaylist(language, items => items.filter(item => item.key !== key))
 }
 
-/** 在队列里上移/下移一项；越界时原样返回。 */
-export async function movePlaylistItem(key: string, offset: -1 | 1): Promise<PlaylistItem[]> {
-  const items = await getPlaylistItems()
-  const index = items.findIndex((item) => item.key === key)
-  const target = index + offset
-  if (index < 0 || target < 0 || target >= items.length) return items
-  const next = [...items]
-  ;[next[index], next[target]] = [next[target], next[index]]
-  await savePlaylistItems(next)
-  return next
+export function movePlaylistItem(language: string, key: string, offset: -1 | 1) {
+  return editPlaylist(language, items => {
+    const index = items.findIndex(item => item.key === key)
+    const target = index + offset
+    if (index >= 0 && target >= 0 && target < items.length) {
+      const [item] = items.splice(index, 1)
+      items.splice(target, 0, item)
+    }
+    return items
+  })
 }
 
-export async function listImportHistory(): Promise<ImportHistoryRecord[]> {
+export async function listImportHistory(language: string): Promise<ImportHistoryRecord[]> {
   const records = await (await db()).getAll('importHistory')
-  return records.sort((a, b) => b.importedAt.localeCompare(a.importedAt))
+  return records.filter(record => record.language === language).sort((a, b) => b.importedAt.localeCompare(a.importedAt))
 }
 
 /** 供 #43 的导入成功后调用；同一课程再次导入会覆盖原来的本地记录。 */

@@ -27,18 +27,24 @@ function trackFor(item: PlaylistItem) {
 }
 
 export function LessonsPage() {
+  const { language } = useAuth()
+  return language && <LessonLibrary key={language} language={language} />
+}
+
+function LessonLibrary({ language }: { language: string }) {
   const { t } = useI18n()
-  const { api, language, token, selectLanguage } = useAuth()
+  const { api, token } = useAuth()
   const queryClient = useQueryClient()
   const audio = useLessonAudio(api, language)
 
-  const playlist = useQuery({ queryKey: ['playlist'], queryFn: getPlaylistItems })
+  const playlist = useQuery({ networkMode: 'always', queryKey: ['playlist', language], queryFn: () => getPlaylistItems(language) })
   const localLessons = useQuery({
+    networkMode: 'always',
     queryKey: ['localLessons', language],
     queryFn: () => listLocalLessons(language ?? ''),
     enabled: Boolean(language && token),
   })
-  const history = useQuery({ queryKey: ['importHistory'], queryFn: listImportHistory })
+  const history = useQuery({ networkMode: 'always', queryKey: ['importHistory', language], queryFn: () => listImportHistory(language) })
 
   const [nowPlayingKey, setNowPlayingKey] = useState<string | null>(null)
   const items = playlist.data ?? []
@@ -66,11 +72,11 @@ export function LessonsPage() {
   }
 
   async function refreshPlaylist() {
-    await queryClient.invalidateQueries({ queryKey: ['playlist'] })
+    await queryClient.invalidateQueries({ queryKey: ['playlist', language] })
   }
 
   async function moveItem(key: string, offset: -1 | 1) {
-    await movePlaylistItem(key, offset)
+    await movePlaylistItem(language, key, offset)
     await refreshPlaylist()
   }
 
@@ -79,7 +85,7 @@ export function LessonsPage() {
       audio.stop()
       setNowPlayingKey(null)
     }
-    await removePlaylistItem(item.key)
+    await removePlaylistItem(language, item.key)
     await refreshPlaylist()
   }
 
@@ -106,8 +112,9 @@ export function LessonsPage() {
       body: lessonBody,
     })
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['importHistory', language] }),
+      queryClient.invalidateQueries({ queryKey: ['home-local', language] }),
       queryClient.invalidateQueries({ queryKey: ['localLessons', language] }),
-      // The reader and lesson detail queries cache local lesson bodies too.
       queryClient.invalidateQueries({ queryKey: ['reader', language, record.id] }),
       queryClient.invalidateQueries({ queryKey: ['lesson', language, record.id] }),
     ])
@@ -121,10 +128,11 @@ export function LessonsPage() {
     if (!language) return
     if (!window.confirm(t('confirmDeleteLocalLesson'))) return
     await deleteLocalLesson(language, record.id)
-    await removePlaylistItem(`${language}:${record.id}`)
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['importHistory', language] }),
+      queryClient.invalidateQueries({ queryKey: ['home-local', language] }),
       queryClient.invalidateQueries({ queryKey: ['localLessons', language] }),
-      queryClient.invalidateQueries({ queryKey: ['playlist'] }),
+      queryClient.invalidateQueries({ queryKey: ['playlist', language] }),
       queryClient.invalidateQueries({ queryKey: ['reader', language, record.id] }),
       queryClient.invalidateQueries({ queryKey: ['lesson', language, record.id] }),
     ])
@@ -136,7 +144,7 @@ export function LessonsPage() {
 
   async function removeHistory(id: string) {
     await removeImportHistory(id)
-    await queryClient.invalidateQueries({ queryKey: ['importHistory'] })
+    await queryClient.invalidateQueries({ queryKey: ['importHistory', language] })
   }
 
   const canSave = lessonTitle.trim().length > 0 && lessonBody.trim().length > 0
@@ -245,7 +253,6 @@ export function LessonsPage() {
                 <div className="lesson-row-main">
                   <Link
                     to={`/lesson/${record.lessonId}`}
-                    onClick={() => { if (record.language !== language) selectLanguage(record.language) }}
                   >
                     <strong>{record.title}</strong>
                   </Link>

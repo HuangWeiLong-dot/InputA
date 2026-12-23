@@ -76,9 +76,9 @@ Tapping a word renders its dictionary meaning from IndexedDB before any network 
 
 The `/lessons` page is backed by three IndexedDB stores added in database version 3:
 
-- **Playlist**: a global, locally ordered queue (not scoped to a language, like Android's `PlaylistStore`). Each item stores the lesson summary; items can be played (using `useLessonAudio`), moved up/down, or removed. A now-playing card mirrors the reader's audio controls.
+- **Playlist**: a locally ordered queue per learning language. Each item stores the lesson summary; items can be played (using `useLessonAudio`), moved up/down, or removed. A now-playing card mirrors the reader's audio controls.
 - **Local lessons**: title/body written in the editor, stored under negative ids so they never collide with LingQ's positive lesson ids. `/lesson/:id` and `/reader/:id` resolve negative ids from IndexedDB and split sentences locally with `Intl.Segmenter` — no network request is made for them.
-- **Import history**: records written by the future import flow (#43); rows reopen `/lesson/:id` and the X button removes only the local record.
+- **Import history**: local records for the active language, populated by #43; rows reopen `/lesson/:id` and the X button removes only the local record.
 
 Word status, bookmarks, cached lessons and meanings stay in their existing stores.
 
@@ -103,7 +103,7 @@ Included:
 - Lesson and course previews
 - Page, sentence, and scroll reading modes
 - Dictionary meanings, pronunciation, word status, and lesson audio
-- Lessons page: global playlist queue, local custom lessons (readable offline), and import history
+- Lessons page: language-specific playlist queue, local custom lessons (readable offline), and import history
 - Local vocabulary and self-graded flashcard review
 - Stats page with a daily goal and streak computed from the local word store
 - English/Chinese interface and basic reader preferences

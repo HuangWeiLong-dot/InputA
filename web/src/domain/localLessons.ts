@@ -33,18 +33,21 @@ export function localLessonToDetail(record: LocalLessonRecord): LessonDetail {
 export function splitLessonSentences(text: string, language: string): ReaderSentence[] {
   const source = text.replace(/\r\n/g, '\n').trim()
   if (!source) return []
-  const pieces: string[] = []
-  if (typeof Intl.Segmenter === 'function') {
-    const segmenter = new Intl.Segmenter(language || undefined, { granularity: 'sentence' })
-    for (const part of segmenter.segment(source)) pieces.push(part.segment)
-  } else {
-    pieces.push(...source.split(/(?<=[.!?。！？])\s+|\n+/))
-  }
+  const segmenter = typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(language || undefined, { granularity: 'sentence' })
+    : null
   const sentences: ReaderSentence[] = []
-  for (const piece of pieces) {
-    const value = piece.trim()
-    if (!value) continue
-    sentences.push({ index: sentences.length, text: value, paragraphStart: sentences.length === 0 })
+  for (const paragraph of source.split(/\n\s*\n/)) {
+    const pieces = segmenter
+      ? Array.from(segmenter.segment(paragraph), part => part.segment)
+      : paragraph.split(/(?<=[.!?。！？…])\s*|\n+/)
+    let paragraphStart = true
+    for (const piece of pieces) {
+      const value = piece.trim()
+      if (!value) continue
+      sentences.push({ index: sentences.length, text: value, paragraphStart })
+      paragraphStart = false
+    }
   }
   return sentences
 }
