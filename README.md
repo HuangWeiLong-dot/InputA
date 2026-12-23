@@ -95,7 +95,7 @@ cd android
 
 ### Web
 
-Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
+Manage playlists and offline local lessons under Lessons. Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
 
 ```bash
 cd web
@@ -137,7 +137,7 @@ web/
 
 - LingQ's internal API is undocumented; fields and quotas can change and break features.
 - Android has no automated tests; CI builds the debug APK for pull requests and pushes to `main`. Web has parser/domain tests, proxy allowlist tests, browser tests, and a production build in CI.
-- The Web first release excludes AI, playlists, imports, reminders, the full stats screen, and Android/Web synchronization.
+- The Web first release excludes AI, imports, reminders, the full stats screen, and Android/Web synchronization.
 - The UI is dark-theme only. Screens use the shared Miuix layer (`Scaffold`, `Card`, `BasicComponent`, overlays); do not add new hand-drawn rows or dialogs.
 - AI features require your own OpenAI-compatible base URL, API key, and model.
 
