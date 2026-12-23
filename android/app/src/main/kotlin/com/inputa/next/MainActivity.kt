@@ -349,7 +349,6 @@ private fun Shell(
 
             Screen.Reader -> ReaderScreen(
                 onBack = { onScreen(Screen.Lesson) },
-                onOpenVocabulary = { onTab(NextTab.Vocabulary) },
                 onOpenChat = {
                     chatReturn = Screen.Reader
                     chatOpenSetup = true

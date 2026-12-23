@@ -49,9 +49,9 @@ class ReviewViewModel @Inject constructor(
 
     private val language: String get() = session.language()
 
-    fun load() {
+    fun load(lessonTerms: Set<String>? = null) {
         val base = localWords.load(language)
-            .filterValues { it in 1..4 }
+            .filter { (term, status) -> status in 1..4 && (lessonTerms == null || term in lessonTerms) }
             .map { (term, status) ->
                 VocabCard(
                     id = term.hashCode(),
@@ -64,7 +64,7 @@ class ReviewViewModel @Inject constructor(
             }
         val ordered = if (settings.reviewRandom.value) base.shuffled() else base.sortedBy { it.level }
         val limit = settings.reviewSessionSize.value
-        val pool = if (limit > 0) ordered.take(limit) else ordered
+        val pool = if (lessonTerms == null && limit > 0) ordered.take(limit) else ordered
         _state.update {
             State(
                 loading = false,

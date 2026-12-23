@@ -167,7 +167,6 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 @Composable
 fun ReaderScreen(
     onBack: () -> Unit,
-    onOpenVocabulary: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenReview: () -> Unit,
     modifier: Modifier = Modifier,
@@ -325,18 +324,11 @@ fun ReaderScreen(
         state.sentences.asSequence().flatMap { it.tokens.asSequence() }
             .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
     }
-    val (lessonLingqCount, lessonNewWordCount) = remember(lessonTerms, state.wordStates) {
-        var learning = 0
-        var fresh = 0
-        for (term in lessonTerms) {
-            when (state.wordStates[term]) {
-                is WordState.Lingq -> learning++
-                null -> fresh++
-                else -> Unit
-            }
-        }
-        learning to fresh
+    val linkedTerms = remember(lessonTerms, state.wordStates) {
+        lessonTerms.filterTo(mutableSetOf()) { state.wordStates[it] is WordState.Lingq }
     }
+    val lessonNewWordCount = lessonTerms.count { state.wordStates[it] == null }
+    var reviewTerms by remember(state.lesson?.id, viewModel.language) { mutableStateOf<Set<String>?>(null) }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
@@ -509,13 +501,13 @@ fun ReaderScreen(
                     loading = audioActive && playerState.preparing,
                     audioAvailable = state.lesson?.audioUrl != null,
                     mode = state.mode,
-                    lingqCount = lessonLingqCount,
+                    lingqCount = linkedTerms.size,
                     onPlay = {
                         requestNotificationPermission()
                         viewModel.playPauseAudio()
                     },
                     onMode = viewModel::setMode,
-                    onCards = onOpenVocabulary,
+                    onCards = { reviewTerms = linkedTerms },
                     onExpand = { immersive = true },
                     onAi = onOpenChat,
                     backdrop = blurredLayer,
@@ -632,6 +624,18 @@ fun ReaderScreen(
                     onBack()
                 },
                 onKeepReading = viewModel::dismissFinished,
+            )
+        }
+        reviewTerms?.let { terms ->
+            val close = {
+                viewModel.refreshWordStates()
+                reviewTerms = null
+            }
+            BackHandler(onBack = close)
+            com.inputa.next.feature.review.ReviewScreen(
+                onBack = close,
+                lessonTerms = terms,
+                modifier = Modifier.fillMaxSize().background(LqColors.bg),
             )
         }
     }
@@ -1736,7 +1740,7 @@ private fun ReaderMediaBar(
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             MediaBarButton(
                 icon = LqIcons.Cards,
-                description = "Vocabulary",
+                description = "Review",
                 learningCount = lingqCount,
                 onClick = onCards,
             )
