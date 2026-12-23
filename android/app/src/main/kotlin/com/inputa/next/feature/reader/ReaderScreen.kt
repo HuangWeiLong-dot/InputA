@@ -114,6 +114,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -1736,31 +1737,20 @@ private fun ReaderMediaBar(
             MediaBarButton(
                 icon = LqIcons.Cards,
                 description = "Vocabulary",
+                learningCount = lingqCount,
                 onClick = onCards,
             )
-            if (lingqCount > 0) {
-                Text(
-                    text = if (lingqCount > 99) "99+" else lingqCount.toString(),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(y = (-5).dp)
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.blueStrong)
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             IconButton(
                 onClick = onPlay,
                 enabled = audioAvailable && !loading,
-                modifier = Modifier.size(48.dp),
-                backgroundColor = if (audioAvailable) LqColors.textStrong else LqColors.surfaceHigh,
+                modifier = Modifier.size(48.dp).border(
+                    width = 1.5.dp,
+                    color = Color.White.copy(alpha = if (audioAvailable) 0.45f else 0.14f),
+                    shape = CircleShape,
+                ),
+                backgroundColor = Color.Transparent,
                 cornerRadius = 24.dp,
                 minWidth = 48.dp,
                 minHeight = 48.dp,
@@ -1769,14 +1759,14 @@ private fun ReaderMediaBar(
                     val loadingLabel = localized("Loading audio…")
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp).semantics { contentDescription = loadingLabel },
-                        color = LqColors.bg,
+                        color = LqColors.textStrong,
                         strokeWidth = 2.dp,
                     )
                 } else {
                     Icon(
                         imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
                         contentDescription = localized(if (playing) "Pause" else "Play"),
-                        tint = if (audioAvailable) LqColors.bg else LqColors.muted,
+                        tint = if (audioAvailable) LqColors.textStrong else LqColors.faint,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -1796,17 +1786,49 @@ private fun MediaBarButton(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
-    tint: Color = LqColors.text,
+    tint: Color = LqColors.textStrong,
+    learningCount: Int? = null,
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(48.dp),
-        backgroundColor = Color.Transparent,
-        cornerRadius = 24.dp,
-        minWidth = 48.dp,
-        minHeight = 48.dp,
+    val badgeFontSize = with(LocalDensity.current) { 10.dp.toSp() }
+    val badgeLineHeight = with(LocalDensity.current) { 13.dp.toSp() }
+    val label = localized(description)
+    val badge = learningCount?.takeIf { it > 0 }
+    val spokenLabel = if (learningCount == null) label else {
+        "$label. " + localized("$learningCount words being learned")
+    }
+    Box(
+        modifier = Modifier.width(48.dp).height(if (learningCount == null) 48.dp else 64.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = localized(description), tint = tint, modifier = Modifier.size(22.dp))
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize().semantics { contentDescription = spokenLabel },
+            backgroundColor = Color.Transparent,
+            cornerRadius = 24.dp,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        // 角标放在按钮外层，避免被按钮的圆角裁剪。
+        if (badge != null) {
+            Text(
+                text = if (badge > 99) "99+" else badge.toString(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 2.dp)
+                    .clearAndSetSemantics {}
+                    .clip(RoundedCornerShape(LqRadius.pill))
+                    .background(LqColors.blueSoft)
+                    .padding(horizontal = 5.dp),
+                color = LqColors.blue,
+                fontSize = badgeFontSize,
+                lineHeight = badgeLineHeight,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
