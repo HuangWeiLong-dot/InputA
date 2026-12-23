@@ -133,7 +133,7 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLoading
+import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.FrostedBarRow
 import com.inputa.next.core.design.LqIconButton
@@ -325,17 +325,8 @@ fun ReaderScreen(
         state.sentences.asSequence().flatMap { it.tokens.asSequence() }
             .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
     }
-    val (lessonLingqCount, lessonNewWordCount) = remember(lessonTerms, state.wordStates) {
-        var learning = 0
-        var fresh = 0
-        for (term in lessonTerms) {
-            when (state.wordStates[term]) {
-                is WordState.Lingq -> learning++
-                null -> fresh++
-                else -> Unit
-            }
-        }
-        learning to fresh
+    val lessonLingqCount = remember(lessonTerms, state.wordStates) {
+        lessonTerms.count { state.wordStates[it] is WordState.Lingq }
     }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
@@ -368,7 +359,6 @@ fun ReaderScreen(
             if (!immersive) {
                 ReaderTopBar(
                     title = state.lesson?.title.orEmpty(),
-                    newWordsCount = lessonNewWordCount,
                     onNewWords = onOpenReview,
                     onBack = onBack,
                     onSettings = { showSettings = true },
@@ -404,10 +394,7 @@ fun ReaderScreen(
 
             Box(modifier = Modifier.weight(1f)) {
                 when {
-                    state.loading -> LqLoading(
-                        modifier = Modifier.align(Alignment.Center),
-                        label = "Loading lesson…",
-                    )
+                    state.loading -> ReaderSkeleton()
 
                     state.error != null -> LqErrorState(
                         message = state.error.orEmpty(),
@@ -639,9 +626,30 @@ fun ReaderScreen(
 }
 
 @Composable
+private fun ReaderSkeleton() {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
+        visible = true
+    }
+    if (!visible) return
+    val label = localized("Loading lesson…")
+    Column(
+        modifier = Modifier.fillMaxSize().padding(LqSpace.xl)
+            .semantics { contentDescription = label },
+        verticalArrangement = Arrangement.spacedBy(LqSpace.md),
+    ) {
+        LqShimmerBox(Modifier.fillMaxWidth(0.64f).height(30.dp))
+        Spacer(Modifier.height(LqSpace.sm))
+        repeat(12) { line ->
+            LqShimmerBox(Modifier.fillMaxWidth(if (line % 4 == 3) 0.58f else 1f).height(16.dp))
+        }
+    }
+}
+
+@Composable
 private fun ReaderTopBar(
     title: String,
-    newWordsCount: Int,
     onNewWords: () -> Unit,
     onBack: () -> Unit,
     onSettings: () -> Unit,
@@ -674,29 +682,6 @@ private fun ReaderTopBar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (newWordsCount > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(LqRadius.pill))
-                    .clickable(onClickLabel = localized("New Words"), onClick = onNewWords)
-                    .heightIn(min = 48.dp)
-                    .widthIn(min = 48.dp, max = 100.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "$newWordsCount ${localized("new")}",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(LqColors.blueSoft)
-                        .padding(horizontal = LqSpace.md, vertical = LqSpace.sm),
-                    color = LqColors.blue,
-                    fontSize = LqType.caption,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
         Box {
             IconButton(
                 onClick = { menuOpen = true },
