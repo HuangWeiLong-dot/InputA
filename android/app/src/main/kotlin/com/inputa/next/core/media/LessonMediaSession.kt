@@ -43,8 +43,8 @@ class LessonMediaSession(
             override fun onSeekTo(positionMs: Long) = player.seekTo(positionMs.toInt())
         })
         setExtras(Bundle().apply {
-            putBoolean("android.media.session.extra.SLOT_RESERVATION_SKIP_TO_PREV", true)
-            putBoolean("android.media.session.extra.SLOT_RESERVATION_SKIP_TO_NEXT", true)
+            putBoolean("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_PREVIOUS", true)
+            putBoolean("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_NEXT", true)
         })
         isActive = true
     }
