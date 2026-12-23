@@ -64,6 +64,7 @@ function ExplorePageContent() {
         <button className="button primary" type="submit">{t('search')}</button>
       </form>
       <p className="muted">{t('searchHint')}</p>
+      {providers.isError && <ErrorState onRetry={() => providers.refetch()} />}
       <div className="filter-chips" aria-label={t('providers')}>
         <button className={provider === null ? 'chip active' : 'chip'} aria-pressed={provider === null} onClick={() => setProvider(null)}>{t('allProviders')}</button>
         {(providers.data ?? []).map((item) => (
@@ -83,6 +84,8 @@ function ExplorePageContent() {
           ))
         ) : fallback.isLoading ? (
           <LoadingState />
+        ) : fallback.isError ? (
+          <ErrorState onRetry={() => fallback.refetch()} />
         ) : fallback.data?.length ? (
           <section className="explore-shelf">
             <div className="section-heading"><h2>{t('allResources')}</h2><span className="muted">{fallback.data.length} {t('lessons')}</span></div>
