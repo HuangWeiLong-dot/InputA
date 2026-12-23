@@ -133,13 +133,16 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
       const viewport = viewportRef.current
       const layer = measureRef.current
       if (!viewport || !layer) return
-      const maxHeight = viewport.clientHeight
+      const style = getComputedStyle(viewport)
+      const maxHeight = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      const width = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      layer.style.width = Math.min(760, width) + 'px'
       const gap = Number.parseFloat(getComputedStyle(layer).rowGap) || 0
       const breaks: { first: number; last: number }[] = []
       let first = 0
       let height = 0
       Array.from(layer.children).forEach((element, index) => {
-        const itemHeight = (element as HTMLElement).offsetHeight
+        const itemHeight = element.getBoundingClientRect().height
         if (index > first && height + gap + itemHeight > maxHeight) {
           breaks.push({ first, last: index - 1 })
           first = index
@@ -166,6 +169,10 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [pageBreaks, sentenceIndex])
+
+  useLayoutEffect(() => {
+    if (mode !== 'scroll' && viewportRef.current) viewportRef.current.scrollTop = 0
+  }, [mode, page, sentenceIndex])
 
   function closePanel() {
     generationRef.current += 1
