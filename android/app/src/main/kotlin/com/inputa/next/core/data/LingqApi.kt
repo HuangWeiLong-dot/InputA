@@ -456,31 +456,16 @@ class LingqApi @Inject constructor(
         lessonId: Int,
         fallback: LessonSummary,
     ): LessonDetail {
-        fetchLessonDetail(language, lessonId, fallback)?.let { return it }
-        // 资料库 item 可能是课程/合集：把 id 当 collection 再解析一次真实 lesson id。
-        val collectionId = fallback.libraryId ?: lessonId
-        val resolved = resolveCourseLesson(language, collectionId)
-        if (resolved != null && resolved.id != lessonId) {
-            fetchLessonDetail(language, resolved.id, resolved)?.let { return it }
-            return LessonDetail(resolved, null, null, null, null, null)
+        val path = "api/v3/$language/lessons/$lessonId/"
+        val lessonObject = optionalLessonObject(path)
+        val info = optionalLessonObject("${path}info/")
+        val resolvedId = lessonObject?.contentId() ?: info?.contentId() ?: lessonId
+        val summary = (lessonObject?.toLessonSummary() ?: fallback).copy(id = resolvedId, isCourse = false)
+        val text = inlineLessonText(lessonObject) ?: inlineLessonText(info) ?: try {
+            lessonText(language, resolvedId)
+        } catch (_: ApiException) {
+            null
         }
-        return LessonDetail(fallback, null, null, null, null, null)
-    }
-
-    private suspend fun fetchLessonDetail(
-        language: String,
-        lessonId: Int,
-        fallback: LessonSummary,
-    ): LessonDetail? {
-        val lessonRoot = runCatching { getJson("api/v3/$language/lessons/$lessonId/") }.getOrNull()
-        val lessonObject = lessonRoot?.let { unwrapSingle(it) }
-        val infoRoot = runCatching {
-            getJson("api/v3/$language/lessons/$lessonId/info/")
-        }.getOrNull()
-        val info = infoRoot?.let { unwrapSingle(it) }
-        val text = runCatching { lessonText(language, lessonId) }.getOrNull()
-        if (lessonObject == null && info == null && text.isNullOrBlank()) return null
-        val summary = lessonObject?.toLessonSummary() ?: fallback
         return LessonDetail(
             lesson = summary,
             description = lessonObject?.string("description") ?: info?.string("description"),
@@ -493,44 +478,21 @@ class LingqApi @Inject constructor(
         )
     }
 
-    /** 把课程/合集 id 解析成第一门真实单课。 */
-    suspend fun resolveCourseLesson(language: String, collectionId: Int): LessonSummary? {
-        val root = runCatching {
-            getJson("api/v3/$language/collections/$collectionId/")
-        }.getOrNull() ?: return null
-        val obj = unwrapSingle(root) ?: return null
-        val lessonsElement = obj["lessons"]
-        val lessons = when (lessonsElement) {
-            is JsonArray -> lessonsElement.toLessons()
-            is JsonObject -> JsonArray(lessonsElement.values.toList()).toLessons()
-            else -> emptyList()
-        }
-        if (lessons.isNotEmpty()) return lessons.first()
-        val primitiveId = (lessonsElement as? JsonArray)
-            ?.firstOrNull()
-            ?.let { it as? JsonPrimitive }
-            ?.content
-            ?.toIntOrNull()
-        if (primitiveId != null) {
-            return LessonSummary(
-                id = primitiveId,
-                title = obj.string("title", "name") ?: "Lesson",
-                imageUrl = obj.string("imageUrl", "image_url"),
-                audioUrl = null,
-                durationSec = null,
-                level = obj.int("level"),
-                newWordsCount = null,
-                collectionTitle = obj.string("title", "name"),
-                collectionId = collectionId,
-                isCompleted = false,
-                isTaken = false,
-                libraryId = collectionId,
-            )
-        }
-        return obj.obj("lessonPreview", "lesson_preview")?.toLessonSummary()
+    private suspend fun optionalLessonObject(path: String): JsonObject? = try {
+        unwrapSingle(getJson(path))
+    } catch (_: ApiException) {
+        null
     }
 
-    /** 课程/合集详情 + 全部单集。 */
+    private fun inlineLessonText(obj: JsonObject?): String? {
+        if (obj == null) return null
+        for (key in listOf("text", "transcript", "paragraphs", "sentences")) {
+            val value = obj[key] ?: continue
+            extractText(value)?.let { return it }
+        }
+        return null
+    }
+
     suspend fun courseDetail(language: String, course: LessonSummary): CourseDetail {
         val collectionId = course.libraryId ?: course.id
         val obj = try {
@@ -621,16 +583,26 @@ class LingqApi @Inject constructor(
     }
 
     suspend fun sentences(language: String, lessonId: Int): List<ReaderSentence> {
-        val sentencesResult = runCatching {
-            getJson("api/v3/$language/lessons/$lessonId/sentences/")
+        val path = "api/v3/$language/lessons/$lessonId/"
+        var failure: ApiException? = null
+        for (suffix in listOf("sentences/", "text/", "", "info/")) {
+            val root = try {
+                getJson(path + suffix)
+            } catch (error: ApiException) {
+                if (error.code == 401 || error.code == 403) throw error
+                if (failure == null || failure.code == 404) failure = error
+                continue
+            }
+            if (suffix == "sentences/") {
+                val parsed = parseSentences(root, language)
+                if (parsed.isNotEmpty()) return parsed
+                continue
+            }
+            val text = if (suffix == "text/") extractText(root) else inlineLessonText(unwrapSingle(root))
+            val split = splitIntoSentences(text.orEmpty(), language)
+            if (split.isNotEmpty()) return split
         }
-        val parsed = parseSentences(sentencesResult.getOrNull(), language)
-        if (parsed.isNotEmpty()) return parsed
-        val textResult = runCatching { lessonText(language, lessonId) }
-        val split = splitIntoSentences(textResult.getOrNull().orEmpty(), language)
-        if (split.isNotEmpty()) return split
-        // 两种来源都拿不到正文时，优先把真实 HTTP 错误抛给 UI，而不是伪装成“空课程”。
-        (sentencesResult.exceptionOrNull() ?: textResult.exceptionOrNull())?.let { throw it }
+        failure?.let { throw it }
         return emptyList()
     }
 

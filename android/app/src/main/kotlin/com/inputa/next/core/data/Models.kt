@@ -426,8 +426,14 @@ internal fun JsonElement.collectObjects(
     return out
 }
 
+/** 视频条目外层 id 可能只标识资料库记录。 */
+internal fun JsonObject.contentId(): Int? =
+    int("contentId", "content_id", "lessonId", "lesson_id")
+        ?: obj("lesson", "content")?.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+        ?: int("lesson")
+
 internal fun JsonObject.looksLikeLesson(): Boolean {
-    val hasId = int("id", "lessonId", "lesson_id", "contentId", "content_id", "pk") != null
+    val hasId = contentId() != null || int("id", "pk") != null
     val hasTitle = string("title", "name") != null ||
         obj("lessonPreview", "lesson_preview")?.string("title", "name") != null
     val hasMarker = keys.any {
@@ -448,7 +454,7 @@ internal fun JsonObject.looksLikeLesson(): Boolean {
 internal fun JsonObject.toLessonSummary(): LessonSummary? {
     val previewElement = this["lessonPreview"] ?: this["lesson_preview"]
     val previewObject = previewElement as? JsonObject
-    val directId = int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+    val directId = contentId() ?: int("id", "pk")
         ?: return null
     val title = string("title", "name")?.trim().orEmpty()
         .ifBlank { previewObject?.string("title", "name")?.trim().orEmpty() }
@@ -482,7 +488,7 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
     val type = string("type")?.lowercase()
     val isCourse = when (type) {
         "collection", "folder" -> true
-        "content" -> false
+        "content", "lesson", "video" -> false
         else -> hasPreview || lessonCount != null || lessonsArray != null
     }
     val lessonId = if (isCourse) {
