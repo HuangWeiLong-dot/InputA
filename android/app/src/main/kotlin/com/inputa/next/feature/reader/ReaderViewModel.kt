@@ -51,10 +51,12 @@ data class WordSelection(
     val tokenIndex: Int,
 )
 
-/** 长按句子后底部弹出的原文 + 译文。 */
+/** 长按整句或框选词组后的原文与译文。 */
 data class SentenceSheet(
     val index: Int,
     val original: String,
+    val tokens: IntRange?,
+    val highlights: List<IntRange> = listOfNotNull(tokens),
     val translation: String? = null,
     val loading: Boolean = true,
     /** 用户关掉了翻译开关：面板给出明确提示，而不是「暂无翻译」。 */
@@ -493,63 +495,41 @@ class ReaderViewModel @Inject constructor(
 
     fun dismissSelection() = _state.update { it.copy(selection = null) }
 
-    /** 长按句子：先弹面板，再把整句翻成设置里的释义语言。 */
-    fun translateSentence(index: Int) {
+    private var translationJob: Job? = null
+
+    fun translateSentence(
+        index: Int,
+        tokens: IntRange? = null,
+        highlights: List<IntRange> = listOfNotNull(tokens),
+    ) {
         val sentence = _state.value.sentences.getOrNull(index) ?: return
+        val original = if (tokens == null) sentence.text else sentence.phraseText(tokens) ?: return
+        translationJob?.cancel()
         val enabled = settings.autoTranslate.value
-        _state.update {
-            it.copy(
-                sentenceSheet = SentenceSheet(
-                    index = index,
-                    original = sentence.text,
-                    loading = enabled,
-                    disabled = !enabled,
-                ),
-            )
-        }
-        // 翻译开关关着就不发请求，面板直接说明原因。
+        val request = SentenceSheet(index, original, tokens, highlights, loading = enabled, disabled = !enabled)
+        _state.update { it.copy(selection = null, sentenceSheet = request) }
         if (!enabled) return
-        viewModelScope.launch {
-            when (val result = wordMeanings.sentenceResult(language, sentence.text)) {
-                is WordTranslator.SentenceResult.Translated -> _state.update { state ->
-                    val sheet = state.sentenceSheet
-                    if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
-                        state.copy(
-                            sentenceSheet = sheet.copy(translation = result.text, loading = false, tooLong = false),
-                        )
-                    } else {
-                        state
-                    }
-                }
-
-                WordTranslator.SentenceResult.TooLong -> _state.update { state ->
-                    val sheet = state.sentenceSheet
-                    if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
-                        state.copy(
-                            sentenceSheet = sheet.copy(translation = null, loading = false, tooLong = true),
-                        )
-                    } else {
-                        state
-                    }
-                }
-
-                WordTranslator.SentenceResult.Failed -> _state.update { state ->
-                    val sheet = state.sentenceSheet
-                    if (sheet != null && sheet.index == index && sheet.original == sentence.text) {
-                        state.copy(
-                            sentenceSheet = sheet.copy(translation = null, loading = false, tooLong = false),
-                        )
-                    } else {
-                        state
-                    }
-                }
+        val source = language
+        translationJob = viewModelScope.launch {
+            val result = wordMeanings.sentenceResult(source, original)
+            _state.update { state ->
+                if (state.sentenceSheet !== request) state
+                else state.copy(
+                    sentenceSheet = request.copy(
+                        translation = (result as? WordTranslator.SentenceResult.Translated)?.text,
+                        loading = false,
+                        tooLong = result == WordTranslator.SentenceResult.TooLong,
+                    ),
+                )
             }
         }
     }
 
-    fun dismissSentence() = _state.update { it.copy(sentenceSheet = null) }
+    fun dismissSentence() {
+        translationJob?.cancel()
+        _state.update { it.copy(sentenceSheet = null) }
+    }
 
-    /** 点词弹窗里的 AI 按钮：优先读本机缓存，没有才请求大模型。 */
     fun explainWord(token: ReaderToken, context: String) {
         val word = token.text.trim()
         if (word.isEmpty()) return

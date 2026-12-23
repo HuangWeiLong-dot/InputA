@@ -3,6 +3,9 @@ package com.inputa.next.core.data.local
 import android.content.Context
 import com.inputa.next.core.data.LessonSummary
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.json.JSONArray
@@ -14,6 +17,9 @@ class BookmarkStore @Inject constructor(
     @ApplicationContext context: Context,
 ) {
     private val prefs = context.getSharedPreferences("inputa_next_bookmarks", Context.MODE_PRIVATE)
+
+    private val changes = MutableStateFlow(0)
+    val revision = changes.asStateFlow()
 
     fun list(language: String): List<LessonSummary> {
         val raw = prefs.getString(language, null) ?: return emptyList()
@@ -51,6 +57,7 @@ class BookmarkStore @Inject constructor(
             runCatching { JSONObject(lesson.toJsonString()) }.getOrNull()?.let { json -> array.put(json) }
         }
         prefs.edit().putString(language, array.toString()).apply()
+        changes.update { it + 1 }
     }
 }
 

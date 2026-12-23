@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,6 +55,15 @@ class LessonViewModel @Inject constructor(
     private val language: String get() = session.language()
 
     init {
+        viewModelScope.launch {
+            combine(bookmarks.revision, playlist.revision) { _, _ -> Unit }.collect {
+                _state.update { state ->
+                    val lesson = state.selected ?: return@update state
+                    state.copy(bookmarked = bookmarks.isBookmarked(language, lesson.id),
+                        inPlaylist = playlist.contains(language, lesson.id))
+                }
+            }
+        }
         viewModelScope.launch {
             // collectLatest：用户连续点不同课程时，取消上一门课的加载，避免旧结果覆盖新课程。
             current.changes.collectLatest { lesson ->
@@ -259,7 +269,7 @@ class LessonViewModel @Inject constructor(
 
     fun toggleBookmark() {
         val lesson = currentLessonSummary() ?: return
-        val target = bookmarks.set(language, lesson, !_state.value.bookmarked)
+        val target = bookmarks.set(language, lesson, !bookmarks.isBookmarked(language, lesson))
         _state.update {
             it.copy(bookmarked = target, notice = if (target) "Saved to bookmarks" else "Bookmark removed")
         }

@@ -1,5 +1,8 @@
 package com.inputa.next.core.data
 
+import android.icu.text.Collator
+import android.icu.text.RuleBasedCollator
+import java.util.Locale
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -135,34 +138,22 @@ fun lessonLevelLabel(level: Int?): String = when (level) {
     else -> "Level $level"
 }
 
-private val LessonNumberRegex = Regex("""\d+""")
-
-private fun sequenceNumber(text: String?): Int? =
-    text?.let { LessonNumberRegex.find(it)?.value?.toIntOrNull() }
-
-/** 课程标题/所属系列里的第一个数字，用来给“第 1、2、3 课”排序。 */
-fun lessonSequence(lesson: LessonSummary): Int? =
-    sequenceNumber(lesson.title) ?: sequenceNumber(lesson.collectionTitle)
-
-/**
- * 带序号的课程按数字正序/倒序排列；没有序号的课程保持标题字母序放在最后。
- */
-fun List<LessonSummary>.sortedForDisplay(sort: LessonSort): List<LessonSummary> {
-    val numbered = filter { lessonSequence(it) != null }
-        .sortedBy { lessonSequence(it) ?: Int.MAX_VALUE }
-    val ordered = if (sort == LessonSort.Ascending) numbered else numbered.reversed()
-    val unnumbered = filter { lessonSequence(it) == null }
-        .sortedBy { it.title.lowercase() }
-    return ordered + unnumbered
+/** 按完整标题自然排序，同名时用 ID 保证刷新后顺序一致。 */
+private val lessonTitleOrder by lazy {
+    (Collator.getInstance(Locale.ROOT) as RuleBasedCollator).apply {
+        numericCollation = true
+        strength = Collator.SECONDARY
+        freeze()
+    }
 }
 
-/**
- * 排序是否可能改变内容。Explore 的排序只作用于带序号（编号）的课程：
- * 结果里没有两门以上带序号的课程时，切换 1→9 / 9→1 前后完全一样，
- * UI 据此把排序按钮置灰，避免用户以为按钮坏了。
- */
-fun List<LessonSummary>.sortWouldChange(): Boolean =
-    count { lessonSequence(it) != null } >= 2
+fun List<LessonSummary>.sortedForDisplay(sort: LessonSort): List<LessonSummary> {
+    val order = compareBy<LessonSummary, String>(lessonTitleOrder) { it.title.trim() }
+        .thenBy { it.id }
+    return sortedWith(if (sort == LessonSort.Ascending) order else order.reversed())
+}
+
+fun List<LessonSummary>.sortWouldChange(): Boolean = size > 1
 
 /** 课程/合集详情：标题、封面、简介和全部单集。 */
 data class CourseDetail(
@@ -383,6 +374,7 @@ internal fun JsonObject.levelValue(): Int? =
             nested.int("id", "value", "level")
                 ?: levelFromLabel(nested.string("label", "name", "title"))
         }
+        ?: levelFromLabel(string("level"))
         ?: levelFromLabel(string("levelLabel", "level_label", "levelName", "level_name"))
 
 /** "Beginner 1" / "intermediate" / "2" 之类的标签转成 1–6。 */
@@ -518,7 +510,7 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
             ?: string("audioUrl", "audio_url")
             ?: obj("audio")?.string("url", "audioUrl", "audio_url"),
         durationSec = duration,
-        level = stats.levelValue() ?: levelValue() ?: collection?.levelValue(),
+        level = levelValue() ?: stats.levelValue() ?: collection?.levelValue(),
         newWordsCount = stats.int("newWordsCount", "new_words_count", "newWords", "new_words"),
         collectionTitle = if (isCourse) {
             null
@@ -540,9 +532,10 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
     )
 }
 
-internal fun JsonElement.toLessons(): List<LessonSummary> =
+internal fun JsonElement.toLessons(level: Int? = null): List<LessonSummary> =
     collectObjects { it.looksLikeLesson() }
         .mapNotNull { it.toLessonSummary() }
+        .filter { level == null || it.level == level }
         .distinctBy { it.id }
 
 internal fun JsonObject.toProfile(): Profile {

@@ -13,7 +13,6 @@ import com.inputa.next.core.data.local.LocalLessonStore
 import com.inputa.next.core.data.local.PlaylistStore
 import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.media.LessonPlayer
-import com.inputa.next.core.media.RepeatMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,33 +86,11 @@ class PlaylistViewModel @Inject constructor(
     fun removeImported(lessonId: Int) = importHistory.remove(language, lessonId)
     val playerState = player.state
 
-    private var advancedFor: Int? = null
-
     init {
-        viewModelScope.launch {
-            player.state.collect { state ->
-                val entry = state.entry ?: return@collect
-                val ended = !state.playing &&
-                    state.durationMs > 0 &&
-                    state.positionMs >= state.durationMs - 800
-                if (ended && advancedFor != entry.lessonId) {
-                    advancedFor = entry.lessonId
-                    when (state.repeatMode) {
-                        // 单曲循环由 LessonPlayer 在 completion 里自行重播。
-                        RepeatMode.One -> Unit
-                        RepeatMode.All -> playNext(entry)
-                        // 关闭循环：顺序播下一首，列表播完就停。
-                        RepeatMode.Off -> playNextLinear(entry)
-                    }
-                }
-            }
-        }
+        viewModelScope.launch { bookmarks.revision.collect { refreshBookmarks() } }
     }
 
-    fun play(entry: PlaylistEntry) {
-        advancedFor = null
-        player.play(entry)
-    }
+    fun play(entry: PlaylistEntry) = player.playFromPlaylist(entry)
 
     fun toggle() = player.toggle()
 
@@ -129,39 +106,9 @@ class PlaylistViewModel @Inject constructor(
         store.clear(language)
     }
 
-    fun playNext(current: PlaylistEntry? = player.state.value.entry) {
-        val list = items.value
-        if (list.isEmpty()) return
-        val index = list.indexOfFirst { it.lessonId == current?.lessonId }
-        val next = list.getOrNull(index + 1) ?: list.first()
-        if (next.lessonId != current?.lessonId) {
-            advancedFor = null
-            player.play(next)
-        }
-    }
+    fun playNext() = player.skip(1)
 
-    /** 循环关闭时的自动推进：不回绕，当前课不在列表或已到末尾就停。 */
-    private fun playNextLinear(current: PlaylistEntry) {
-        val list = items.value
-        val index = list.indexOfFirst { it.lessonId == current.lessonId }
-        if (index < 0) return
-        val next = list.getOrNull(index + 1) ?: return
-        if (next.lessonId != current.lessonId) {
-            advancedFor = null
-            player.play(next)
-        }
-    }
-
-    fun playPrevious() {
-        val list = items.value
-        val current = player.state.value.entry ?: return
-        val index = list.indexOfFirst { it.lessonId == current.lessonId }
-        val previous = list.getOrNull(index - 1) ?: list.last()
-        if (previous.lessonId != current.lessonId) {
-            advancedFor = null
-            player.play(previous)
-        }
-    }
+    fun playPrevious() = player.skip(-1)
 
     fun clearError() = player.clearError()
 }
