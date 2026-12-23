@@ -248,7 +248,7 @@ class CourseViewModel @Inject constructor(
                 lessons = detail.lessons.map { lesson ->
                     val text = textCache.get(language, lesson.id) ?: return@map lesson
                     val stats = computeLessonWordStats(api, text, language, records)
-                    lesson.copy(newWordsCount = stats.newWords)
+                    lesson.copy(newWordsCount = stats.newWords, localStats = stats)
                 },
             )
         }
