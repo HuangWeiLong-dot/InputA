@@ -435,3 +435,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .lesson-row { flex-wrap: wrap; }
   .lesson-row-actions { margin-left: auto; }
 }
+.import-page { max-width: 740px; margin-inline: auto; }
+.import-page fieldset { min-width: 0; padding: 0; margin: 0; border: none; }
+.import-page legend { margin-bottom: 1rem; color: var(--muted); }
+.import-page .button-row { align-items: center; }
+.import-page .button-row .field { flex: 1 1 220px; min-width: 0; }
+.import-page input { min-width: 0; }
+.import-page textarea { line-height: 1.6; }
