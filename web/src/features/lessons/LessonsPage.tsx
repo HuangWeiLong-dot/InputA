@@ -153,6 +153,7 @@ function LessonLibrary({ language }: { language: string }) {
     <div className="page-stack lessons-page">
       <div className="page-heading">
         <div><span className="eyebrow">InputA</span><h1>{t('lessonsTitle')}</h1></div>
+        <Link className="button primary" to="/import">{t('importLesson')}</Link>
       </div>
 
       <section>

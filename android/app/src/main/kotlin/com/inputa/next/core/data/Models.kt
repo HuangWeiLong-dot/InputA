@@ -427,8 +427,14 @@ internal fun JsonElement.collectObjects(
     return out
 }
 
+/** 视频条目外层 id 可能只标识资料库记录。 */
+internal fun JsonObject.contentId(): Int? =
+    int("contentId", "content_id", "lessonId", "lesson_id")
+        ?: obj("lesson", "content")?.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+        ?: int("lesson")
+
 internal fun JsonObject.looksLikeLesson(): Boolean {
-    val hasId = int("id", "lessonId", "lesson_id", "contentId", "content_id", "pk") != null
+    val hasId = contentId() != null || int("id", "pk") != null
     val hasTitle = string("title", "name") != null ||
         obj("lessonPreview", "lesson_preview")?.string("title", "name") != null
     val hasMarker = keys.any {
@@ -449,7 +455,7 @@ internal fun JsonObject.looksLikeLesson(): Boolean {
 internal fun JsonObject.toLessonSummary(): LessonSummary? {
     val previewElement = this["lessonPreview"] ?: this["lesson_preview"]
     val previewObject = previewElement as? JsonObject
-    val directId = int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+    val directId = contentId() ?: int("id", "pk")
         ?: return null
     val title = string("title", "name")?.trim().orEmpty()
         .ifBlank { previewObject?.string("title", "name")?.trim().orEmpty() }
@@ -483,7 +489,7 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
     val type = string("type")?.lowercase()
     val isCourse = when (type) {
         "collection", "folder" -> true
-        "content" -> false
+        "content", "lesson", "video" -> false
         else -> hasPreview || lessonCount != null || lessonsArray != null
     }
     val lessonId = if (isCourse) {
@@ -583,4 +589,24 @@ internal fun String.absoluteUrl(): String? {
         value.startsWith("/") -> "https://www.lingq.com$value"
         else -> "https://www.lingq.com/$value"
     }
+}
+
+/** 优先使用完整的显式顺序，其次按合集给出的 ID 列表，最后保留接口分页顺序。 */
+internal fun List<JsonObject>.courseLessons(entries: List<JsonElement>): List<LessonSummary> {
+    val rows = mapNotNull { row ->
+        val lesson = row.toLessonSummary() ?: return@mapNotNull null
+        val position = row.int("position", "order", "sortOrder", "sort_order", "lessonOrder", "lesson_order")
+        lesson to position
+    }.distinctBy { it.first.id }
+    if (rows.all { it.second != null }) return rows.sortedBy { it.second }.map { it.first }
+    val byId = rows.associate { it.first.id to it.first }
+    val ids = entries.mapNotNull { entry ->
+        when (entry) {
+            is JsonPrimitive -> entry.content.toIntOrNull()
+            is JsonObject -> entry.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+            else -> null
+        }
+    }
+    val ordered = ids.mapNotNull(byId::get)
+    return (ordered + byId.values).distinctBy { it.id }
 }
