@@ -98,6 +98,7 @@ import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqShimmerBox
@@ -1086,7 +1087,7 @@ private fun ResultsContent(
                 modifier = Modifier.padding(vertical = LqSpace.xs),
             )
         }
-        gridItems(lessons, key = { it.id }) { lesson ->
+        gridItems(lessons, key = { it.displayKey }) { lesson ->
             ExploreLessonCard(
                 lesson = lesson,
                 onClick = { onOpenLesson(lesson) },
@@ -1167,6 +1168,7 @@ private fun ExploreLessonCard(
             }
         }
         Spacer(Modifier.height(LqSpace.sm))
+        LessonKind(lesson)
         RawText(
             text = lesson.title,
             color = LqColors.text,

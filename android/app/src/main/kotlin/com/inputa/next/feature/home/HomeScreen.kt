@@ -60,6 +60,7 @@ import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
@@ -205,7 +206,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
                             contentPadding = PaddingValues(end = LqSpace.xl),
                         ) {
-                            items(state.continueLessons, key = { it.id }) { lesson ->
+                            items(state.continueLessons, key = { it.displayKey }) { lesson ->
                                 ContinueCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
                             }
                         }
@@ -225,7 +226,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
                             contentPadding = PaddingValues(end = LqSpace.xl),
                         ) {
-                            items(state.savedLessons, key = { "saved-${it.id}" }) { lesson ->
+                            items(state.savedLessons, key = { "saved-${it.displayKey}" }) { lesson ->
                                 SavedCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
                             }
                         }
@@ -353,6 +354,7 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(3.dp))
+                LessonKind(lesson)
                 RawText(
                     text = lesson.title,
                     color = LqColors.textStrong,
@@ -421,6 +423,7 @@ private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
             )
         }
         Column(modifier = Modifier.padding(LqSpace.md)) {
+            LessonKind(lesson)
             RawText(
                 text = lesson.title,
                 color = LqColors.text,
@@ -742,6 +745,7 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
             }
         }
         Column(modifier = Modifier.padding(LqSpace.md)) {
+            LessonKind(lesson)
             RawText(
                 text = lesson.title,
                 color = LqColors.textStrong,
@@ -901,6 +905,7 @@ private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
         insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
         onClick = onClick,
     ) {
+        LessonKind(lesson)
         RawText(
             text = lesson.title,
             color = LqColors.text,
