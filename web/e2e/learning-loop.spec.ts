@@ -62,6 +62,32 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { name: 'Continue learning', exact: true })).toBeVisible()
 }
 
+for (const zh of [false, true]) {
+  test('responsive reader keeps long sentences and word panels reachable ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, fontScale: 1.35 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    const long = 'Hello ' + 'hello '.repeat(90) + 'x'.repeat(120) + '.'
+    await page.route('**/lessons/1/sentences/', route => route.fulfill({ json: [{ text: long }, { text: 'Next.' }] }))
+    await page.goto('/login')
+    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' }).click()
+    await page.getByRole('link', { name: zh ? '开始阅读' : 'Start reading' }).click()
+    const body = page.locator('.reader-body')
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 640 })
+      await expect(body).toBeVisible()
+      await expect.poll(() => body.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight)).toBe(true)
+      await body.getByRole('button', { name: 'Hello', exact: true }).first().click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toBeVisible()
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.keyboard.press('Escape')
+    }
+  })
+}
+
 test('completes the local reading, vocabulary and review loop without write APIs', async ({ page }) => {
   const methods = await mockLingq(page)
   await signIn(page)
