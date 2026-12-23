@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -103,10 +104,12 @@ class LessonViewModel @Inject constructor(
     }
 
     private suspend fun loadFor(lesson: LessonSummary) {
+        val language = session.language()
         val result = runCatching { api.lessonDetail(language, lesson.id, lesson) }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (language != session.language() || current.lesson != lesson) return
         var detail = result.getOrNull()
-        // 资料库 item 是课程/合集时，lessonDetail 会解析出第一门真实单课；
-        // 把当前课切过去，预览和阅读器就不会再拿课程 id 去请求 /lessons/。
+        // 只跟随课时详情中的明确内容 ID，避免失败后跳到无关合集的第一课。
         if (detail != null && detail.lesson.id != lesson.id && !detail.lesson.isCourse) {
             current.select(detail.lesson)
             return
@@ -116,6 +119,8 @@ class LessonViewModel @Inject constructor(
         val records = localWords.load(language)
         detail?.let { loaded ->
             val resolved = resolveStats(loaded.lesson.id, loaded.text, records)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (language != session.language() || current.lesson != lesson) return
             if (resolved != null) {
                 textCache.put(language, loaded.lesson.id, resolved.text)
                 Log.d(

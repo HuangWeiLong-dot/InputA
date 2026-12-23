@@ -35,7 +35,7 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 - **Stats** — known words, learning words, words read, daily goal progress, and words learned today, computed from your local records.
 - **Playlist** — a device-local audio queue with the built-in player.
 - **AI tools** — word explanations and a tutor chat using your own OpenAI-compatible endpoint.
-- **Import** — create lessons from an article URL or pasted text through LingQ's import API, with an optional MiMo TTS read-aloud preview before importing.
+- **Android import** — create lessons from an article URL or pasted text through LingQ's import API, with an optional MiMo TTS read-aloud preview before importing.
 - **Daily reminder** — a local notification at a time you choose.
 - **English / Chinese interface**, plus AI explanations in English, Chinese, Japanese, or Korean.
 
@@ -95,7 +95,7 @@ cd android
 
 ### Web
 
-Manage playlists and offline local lessons under Lessons. Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
+Import pasted text, HTTPS articles, TXT, Markdown or HTML into this browser only. Manage playlists and offline local lessons under Lessons. Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
 
 ```bash
 cd web
@@ -137,7 +137,7 @@ web/
 
 - LingQ's internal API is undocumented; fields and quotas can change and break features.
 - Android has no automated tests; CI builds the debug APK for pull requests and pushes to `main`. Web has parser/domain tests, proxy allowlist tests, browser tests, and a production build in CI.
-- The Web first release excludes AI, imports, reminders, the full stats screen, and Android/Web synchronization.
+- The Web first release excludes AI, reminders, and Android/Web synchronization.
 - The UI is dark-theme only. Screens use the shared Miuix layer (`Scaffold`, `Card`, `BasicComponent`, overlays); do not add new hand-drawn rows or dialogs.
 - AI features require your own OpenAI-compatible base URL, API key, and model.
 

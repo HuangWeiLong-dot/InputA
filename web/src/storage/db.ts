@@ -249,7 +249,7 @@ export async function getLocalLesson(language: string, id: number): Promise<Loca
 /** 新建时传入 id 为空，自动取现有最小负 id - 1；不允许正数 id。 */
 export async function saveLocalLesson(
   language: string,
-  input: { id?: number; title: string; body: string },
+  input: { id?: number; title: string; body: string; imported?: boolean },
 ): Promise<LocalLessonRecord> {
   const title = input.title.trim()
   const body = input.body.trim()
@@ -274,7 +274,11 @@ export async function saveLocalLesson(
   await store.put(record)
   const history = tx.objectStore('importHistory')
   const previous = await history.get(language + ':' + id)
-  if (previous) await history.put({ ...previous, title })
+  if (input.imported) {
+    await history.put({ id: language + ':' + id, language, lessonId: id, title, importedAt: now })
+  } else if (previous) {
+    await history.put({ ...previous, title })
+  }
   const last = await tx.objectStore('lastLesson').get(language)
   if (last?.lesson.id === id) {
     await tx.objectStore('lastLesson').put({ ...last, lesson: { ...last.lesson, title }, sentenceIndex: 0 })
@@ -332,22 +336,6 @@ export function movePlaylistItem(language: string, key: string, offset: -1 | 1) 
 export async function listImportHistory(language: string): Promise<ImportHistoryRecord[]> {
   const records = await (await db()).getAll('importHistory')
   return records.filter(record => record.language === language).sort((a, b) => b.importedAt.localeCompare(a.importedAt))
-}
-
-/** 供 #43 的导入成功后调用；同一课程再次导入会覆盖原来的本地记录。 */
-export async function recordImportHistory(
-  language: string,
-  lesson: { id: number; title: string },
-): Promise<ImportHistoryRecord> {
-  const record: ImportHistoryRecord = {
-    id: `${language}:${lesson.id}`,
-    language,
-    lessonId: lesson.id,
-    title: lesson.title,
-    importedAt: new Date().toISOString(),
-  }
-  await (await db()).put('importHistory', record)
-  return record
 }
 
 export async function removeImportHistory(id: string) {

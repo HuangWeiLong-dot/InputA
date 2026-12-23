@@ -35,7 +35,7 @@
 - **统计**：已知词、学习中词、已读词、每日目标进度、今日学习词数，全部由本机记录计算。
 - **播放列表**：保存在设备上的音频队列与内置播放器。
 - **AI 工具**：单词精讲与导师对话，使用你自己配置的 OpenAI 兼容接口。
-- **导入**：通过 LingQ 的导入接口，从文章 URL 或粘贴文本创建课程，导入前可先用 MiMo TTS 朗读试听。
+- **Android 导入**：通过 LingQ 的导入接口，从文章 URL 或粘贴文本创建课程，导入前可先用 MiMo TTS 朗读试听。
 - **每日提醒**：在自定义时间发送本地通知。
 - **中英文界面切换**；AI 讲解可选英文、中文、日文或韩文。
 
@@ -95,7 +95,7 @@ cd android
 
 ### Web
 
-在课程页管理播放列表与离线本地课程。需要 Node.js 24。完整的 Web 开发、部署与测试说明见 [web/README.md](web/README.md)。
+粘贴正文、HTTPS 网页和 TXT、Markdown、HTML 文件仅导入到本浏览器。在课程页管理播放列表与离线本地课程。需要 Node.js 24。完整的 Web 开发、部署与测试说明见 [web/README.md](web/README.md)。
 
 ```bash
 cd web
@@ -137,7 +137,7 @@ web/
 
 - LingQ 内部接口没有公开文档，字段和额度可能变化并导致功能失效。
 - Android 暂无自动化测试；CI 会为 pull request 和推送至 `main` 的提交构建 debug APK。Web 已在 CI 中运行解析/领域测试、代理白名单测试、浏览器测试与生产构建。
-- Web 首版不包含 AI、导入、提醒、完整统计页以及 Android/Web 同步。
+- Web 首版不包含 AI、提醒以及 Android/Web 同步。
 - 界面只提供深色主题。页面统一走共享 Miuix 组件层（`Scaffold`、`Card`、`BasicComponent`、overlays）；不要再新增手绘行或对话框。
 - AI 功能需要自行填写 OpenAI 兼容的 Base URL、API Key 和模型名。
 
