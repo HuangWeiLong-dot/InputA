@@ -1,0 +1,28 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { handlePagesRequest } from './pages.mjs'
+
+test('permits only the Pages origin and allowlisted methods on Render', async t => {
+  const server = createServer(handlePagesRequest)
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port
+  const url = base + '/api/lingq/api/v3/profiles/'
+  const origin = 'https://huangweilong-dot.github.io'
+  const options = (method, site = origin) => ({
+    method: 'OPTIONS',
+    headers: { Origin: site, 'Access-Control-Request-Method': method },
+  })
+  const allowed = await fetch(url, options('GET'))
+  assert.equal(allowed.status, 204)
+  assert.equal(allowed.headers.get('access-control-allow-origin'), origin)
+  assert.equal(allowed.headers.has('access-control-allow-credentials'), false)
+  assert.equal((await fetch(url, options('POST'))).status, 404)
+  assert.equal((await fetch(url, options('GET', origin + '.example.org'))).status, 403)
+  assert.equal((await fetch(url)).status, 403)
+  assert.equal((await fetch(base + '/health')).status, 200)
+  const invalid = await fetch(url, { headers: { Origin: origin, Authorization: 'invalid' } })
+  assert.equal(invalid.status, 400)
+  assert.equal(invalid.headers.get('access-control-allow-origin'), origin)
+})
