@@ -2,6 +2,7 @@ package com.inputa.next.core.media
 
 import android.app.PendingIntent
 import android.content.Context
+import android.os.Bundle
 // androidx.media 的兼容类沿用 support 包名，没有迁到 androidx.*（该库的已知例外）。
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -18,6 +19,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 class LessonMediaSession(
     context: Context,
     private val player: LessonPlayer,
+    onAction: (String) -> Unit,
 ) {
     private val session = MediaSessionCompat(context, "lesson_audio").apply {
         setCallback(object : MediaSessionCompat.Callback() {
@@ -29,6 +31,8 @@ class LessonMediaSession(
             override fun onPause() {
                 if (player.state.value.playing) player.toggle()
             }
+
+            override fun onCustomAction(action: String, extras: Bundle?) = onAction(action)
 
             override fun onStop() = player.stop()
 
@@ -46,7 +50,7 @@ class LessonMediaSession(
     }
 
     /** 服务观察到播放器状态变化时同步给系统媒体控件。 */
-    fun update(state: LessonPlayer.State) {
+    fun update(state: LessonPlayer.State, actions: List<PlaybackStateCompat.CustomAction>) {
         if (state.entry == null) return
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
@@ -66,6 +70,7 @@ class LessonMediaSession(
                     state.positionMs.toLong(),
                     if (state.playing) 1f else 0f,
                 )
+                .apply { actions.forEach { addCustomAction(it) } }
                 .build(),
         )
         session.setMetadata(
