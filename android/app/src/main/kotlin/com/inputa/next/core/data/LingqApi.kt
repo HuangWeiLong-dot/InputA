@@ -365,9 +365,9 @@ class LingqApi @Inject constructor(
         }.distinctBy { it.title }
         if (grouped.isNotEmpty()) {
             // 同一课可能出现在多个书架里，按 id 全局去重，避免列表里重复出现。
-            val seen = HashSet<Int>()
+            val seen = HashSet<String>()
             return grouped.sortedBy { it.title.lowercase() }.map { section ->
-                section.copy(lessons = section.lessons.filter { seen.add(it.id) })
+                section.copy(lessons = section.lessons.filter { seen.add(it.displayKey) })
             }.filter { it.lessons.isNotEmpty() }.take(10)
         }
         val flat = root.toLessons(level)
