@@ -564,9 +564,10 @@ fun ReaderScreen(
                         token = token,
                         sentence = sentence,
                         tokenIndex = selection.tokenIndex,
-                        onPhrase = { range ->
+                        language = viewModel.language,
+                        onPhrase = { phrase ->
                             translationAnchor = anchor
-                            viewModel.translateSentence(selection.sentenceIndex, range)
+                            viewModel.translateSentence(selection.sentenceIndex, phrase.tokens, phrase.highlights)
                         },
                         speaker = speaker,
                         onPronounce = { viewModel.pronounce(token.text) },
@@ -857,7 +858,7 @@ private fun ReaderBody(
                         .fillMaxWidth()
                         .padding(top = if (sentence.paragraphStart) paragraphGap else 0.dp),
                     onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                    phraseRange = translation?.takeIf { it.index == sentence.index }?.tokens,
+                    phraseRanges = translation?.takeIf { it.index == sentence.index }?.highlights,
                     onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
                 )
             }
@@ -932,7 +933,7 @@ private fun ReaderBody(
                                     .fillMaxWidth()
                                     .padding(top = if (sentence.paragraphStart) paragraphGap else 0.dp),
                                 onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                                phraseRange = translation?.takeIf { it.index == sentence.index }?.tokens,
+                                phraseRanges = translation?.takeIf { it.index == sentence.index }?.highlights,
                                 onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
                             )
                         }
@@ -968,7 +969,7 @@ private fun ReaderBody(
                         fullHeightGlyphs = fullHeightGlyphs,
                         modifier = Modifier.fillMaxWidth(),
                         onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                        phraseRange = translation?.takeIf { it.index == sentence.index }?.tokens,
+                        phraseRanges = translation?.takeIf { it.index == sentence.index }?.highlights,
                         onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
                     )
                 }
@@ -1281,7 +1282,7 @@ private fun SentenceText(
     fullHeightGlyphs: Boolean,
     modifier: Modifier = Modifier,
     onToken: (Int, Rect) -> Unit,
-    phraseRange: IntRange?,
+    phraseRanges: List<IntRange>?,
     onSentenceLongPress: (IntRange?, Rect) -> Unit,
 ) {
     // 只按句子缓存排版结果：点词会改词库状态、重建 AnnotatedString，但字形位置不变。
@@ -1321,10 +1322,10 @@ private fun SentenceText(
     var draggingRange by remember(sentence) { mutableStateOf<IntRange?>(null) }
     val onHold by rememberUpdatedState(onSentenceLongPress)
     val onTap by rememberUpdatedState(onToken)
-    val selectedTokens = draggingRange ?: phraseRange ?: selection
+    val selectedTokens = draggingRange?.let { listOf(it) } ?: phraseRanges ?: selection
         ?.takeIf { it.sentenceIndex == sentence.index }
-        ?.let { it.tokenIndex..it.tokenIndex }
-    val selectedRange = selectedTokens?.let { rendered.characters(it) }
+        ?.let { listOf(it.tokenIndex..it.tokenIndex) }
+    val selectedRanges = selectedTokens.orEmpty().mapNotNull { rendered.characters(it) }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
     val chipShapes = remember(layout, rendered, band, padX) {
         val result = layout ?: return@remember emptyList<ChipShape>()
@@ -1339,18 +1340,18 @@ private fun SentenceText(
             if (rects.isEmpty()) null else ChipShape(highlight.color, highlight.dashed, rects)
         }
     }
-    val selectionRects = remember(layout, selectedRange, band, padX) {
+    val selectionRects = remember(layout, selectedRanges, band, padX) {
         val result = layout
-        if (result == null || selectedRange == null) {
+        if (result == null) {
             emptyList()
         } else {
-            chipRectsOf(
+            selectedRanges.flatMap { range -> chipRectsOf(
                 result = result,
-                range = selectedRange,
+                range = range,
                 ascentPx = band.ascentPx,
                 descentPx = band.descentPx,
                 padPx = padX,
-            )
+            ) }
         }
     }
 
@@ -2054,7 +2055,8 @@ private fun WordPopup(
     token: ReaderToken,
     sentence: ReaderSentence,
     tokenIndex: Int,
-    onPhrase: (IntRange) -> Unit,
+    language: String,
+    onPhrase: (ContextualPhrase) -> Unit,
     speaker: Speaker,
     onPronounce: () -> Unit,
     onExplain: () -> Unit,
@@ -2146,25 +2148,21 @@ private fun WordPopup(
                 fontSize = 10.sp,
             )
         }
-        val phrases = remember(sentence, tokenIndex) { sentence.phrasesAt(tokenIndex) }
-        if (phrases.isNotEmpty()) {
+        val phrase = remember(sentence, language, tokenIndex) { sentence.phraseAt(language, tokenIndex) }
+        if (phrase != null) {
             Spacer(Modifier.height(LqSpace.md))
             Text("Phrases in this sentence", color = LqColors.muted, fontSize = LqType.caption)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            Button(
+                onClick = { onPhrase(phrase) },
+                minHeight = 48.dp,
+                cornerRadius = LqRadius.pill,
+                insideMargin = PaddingValues(horizontal = LqSpace.md),
+                colors = ButtonDefaults.buttonColors(color = LqColors.blueSoft),
             ) {
-                phrases.forEach { range ->
-                    val phrase = sentence.phraseText(range) ?: return@forEach
-                    Button(
-                        onClick = { onPhrase(range) },
-                        minWidth = 48.dp,
-                        minHeight = 48.dp,
-                        cornerRadius = LqRadius.pill,
-                        insideMargin = PaddingValues(horizontal = LqSpace.md),
-                        colors = ButtonDefaults.buttonColors(color = LqColors.blueSoft),
-                    ) {
-                        RawText(phrase, color = LqColors.blue, fontSize = LqType.body)
+                Column {
+                    RawText(phrase.display, color = LqColors.blue, fontSize = LqType.body)
+                    if (phrase.dictionaryForm != phrase.display) {
+                        RawText(phrase.dictionaryForm, color = LqColors.muted, fontSize = LqType.caption)
                     }
                 }
             }
