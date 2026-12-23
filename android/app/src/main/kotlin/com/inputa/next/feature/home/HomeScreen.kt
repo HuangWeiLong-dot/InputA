@@ -539,32 +539,32 @@ private fun KnownWordsCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
         ) {
-            Text(
-                text = "Known Words",
-                color = LqColors.textStrong,
-                fontSize = LqType.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+            Row(
                 modifier = Modifier.weight(1f),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            ) {
+                Text(
+                    text = "Known Words",
+                    color = LqColors.textStrong,
+                    fontSize = LqType.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                LqSourceTag(label = "Local", tint = LqColors.blue, background = LqColors.blueSoft)
+            }
             Text("All Stats", color = LqColors.blue, fontSize = LqType.caption)
             Icon(LqIcons.ChevronRight, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(14.dp))
         }
         Spacer(Modifier.height(LqSpace.md))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
-        ) {
-            LqAnimatedCount(
-                value = knownCount,
-                modifier = Modifier.weight(1f, fill = false),
-                loading = loading,
-                color = LqColors.textStrong,
-                fontSize = LqType.hero,
-                letterSpacing = (-0.6).sp,
-                pulseSize = DpSize(96.dp, 28.dp),
-            )
-            LqSourceTag(label = "Local", tint = LqColors.blue, background = LqColors.blueSoft)
-        }
+        LqAnimatedCount(
+            value = knownCount,
+            loading = loading,
+            color = LqColors.textStrong,
+            fontSize = LqType.hero,
+            letterSpacing = (-0.6).sp,
+            pulseSize = DpSize(96.dp, 28.dp),
+        )
         Spacer(Modifier.height(LqSpace.lg))
         LqProgressBar(progress = knownProgress.coerceIn(0f, 1f), height = 4.dp)
         Spacer(Modifier.height(LqSpace.sm))

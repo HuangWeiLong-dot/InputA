@@ -47,6 +47,8 @@ private val ZH: Map<String, String> = mapOf(
     "Search" to "搜索",
     "More" to "更多",
     "Create" to "新建",
+    "Phrase" to "词组",
+    "Phrases in this sentence" to "本句词组候选",
     "Reading progress" to "阅读进度",
     "Audio progress" to "音频进度",
     "All Stats" to "全部统计",
