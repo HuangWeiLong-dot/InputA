@@ -269,3 +269,61 @@ test('isolates playlists and local lessons and reads negative IDs offline', asyn
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(local).toHaveCount(0)
 })
+
+test('imports text without a LingQ write and looks up only the tapped word', async ({ page }) => {
+  await mockLingq(page)
+  await signIn(page)
+  const calls: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/api/lingq/')) calls.push(request.method() + ' ' + request.url())
+  })
+  const library = page.getByRole('link', { name: 'Lessons', exact: true })
+  await library.click()
+  await page.getByRole('link', { name: 'Import lesson' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Private text')
+  await page.getByLabel('Text', { exact: true }).fill('Hello secret document.')
+  await page.getByRole('button', { name: 'Import and read' }).click()
+  await expect(page).toHaveURL(/reader\/-1$/)
+  await page.getByRole('button', { name: /^hello$/i }).click()
+  await expect(page.getByText('a greeting')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Back' }).click()
+  await library.click()
+  await expect(page.getByRole('link', { name: 'Private text' })).toHaveCount(2)
+  await page.getByRole('button', { name: 'Remove from history' }).click()
+  await expect(page.getByRole('link', { name: 'Private text' })).toHaveCount(1)
+  expect(calls).toHaveLength(1)
+  expect(calls[0]).toMatch(/^GET .*hints\/search\/\?term=hello&/i)
+  expect(calls[0]).not.toContain('secret')
+})
+
+test('previews safe article text and local files without loading embedded content', async ({ page }) => {
+  await mockLingq(page)
+  await signIn(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.getByRole('link', { name: 'Lessons', exact: true }).click()
+  await page.getByRole('link', { name: 'Import lesson' }).click()
+  const requests: string[] = []
+  await page.route('https://example.org/**', route => {
+    const request = route.request()
+    requests.push(request.url())
+    expect(request.headers().authorization).toBeUndefined()
+    expect(request.headers().referer).toBeUndefined()
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: '<title>News</title><nav>Menu</nav><article><p>Hello!</p><script>alert(1)</script><img src="https://example.org/pixel"><p>World.</p></article>',
+    })
+  })
+  await page.getByLabel('Source URL').fill('https://example.org/article')
+  await page.getByRole('button', { name: 'Read URL' }).click()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('News')
+  const text = page.getByRole('textbox', { name: 'Text', exact: true })
+  await expect(text).toHaveValue('Hello!\n\nWorld.')
+  await page.getByRole('button', { name: 'Clear text' }).click()
+  await page.getByLabel('Load file').setInputFiles({ name: 'Story.md', mimeType: 'text/markdown', buffer: Buffer.from('Local file.') })
+  await expect(text).toHaveValue('Local file.')
+  await page.getByRole('button', { name: 'Import and read' }).click()
+  await expect(page.getByRole('button', { name: /^local$/i })).toBeVisible()
+  expect(requests).toEqual(['https://example.org/article'])
+})

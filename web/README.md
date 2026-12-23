@@ -78,9 +78,15 @@ The `/lessons` page is backed by three IndexedDB stores added in database versio
 
 - **Playlist**: a locally ordered queue per learning language. Each item stores the lesson summary; items can be played (using `useLessonAudio`), moved up/down, or removed. A now-playing card mirrors the reader's audio controls.
 - **Local lessons**: title/body written in the editor, stored under negative ids so they never collide with LingQ's positive lesson ids. `/lesson/:id` and `/reader/:id` resolve negative ids from IndexedDB and split sentences locally with `Intl.Segmenter` — no network request is made for them.
-- **Import history**: local records for the active language, populated by #43; rows reopen `/lesson/:id` and the X button removes only the local record.
+- **Import history**: local records for the active language, created atomically with the lesson; rows reopen `/lesson/:id` and the X button removes only the local record.
 
 Word status, bookmarks, cached lessons and meanings stay in their existing stores.
+
+## Local import
+
+Open Lessons → Import lesson. Paste text, select a UTF-8 TXT, Markdown or HTML file, or read a public HTTPS article. Review the extracted text, then save and read. Markdown is treated as plain text. Files and responses are limited to 4 MiB, extracted text to 400,000 characters. The reader needs an existing signed-in session for offline use.
+
+URLs are fetched directly by the browser without credentials or referrer. The static host permits HTTPS connections for this purpose. Redirects, CORS restrictions and script-only sites may require pasting text. No article is sent to the LingQ proxy. Dictionary and pronunciation requests may send the selected word. Clearing site data deletes local lessons and history.
 
 ## Authentication and privacy
 
@@ -112,7 +118,7 @@ Included:
 Not included yet:
 
 - AI explanations or chat
-- Web lesson import (tracked in #43) and reminders
+- PDF, EPUB and DOCX parsing, and reminders
 - Android/Web synchronization
 - Managed hosting or release automation
 
