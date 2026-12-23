@@ -398,7 +398,7 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
 private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.width(190.dp),
+        modifier = Modifier.width(210.dp),
         cornerRadius = LqRadius.card,
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(
@@ -425,11 +425,13 @@ private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
                 color = LqColors.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            LessonCounts(lesson.localStats)
+            LessonCounts(lesson.localStats, reserveSpace = true)
         }
     }
 }
