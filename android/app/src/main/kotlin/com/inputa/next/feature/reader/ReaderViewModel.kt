@@ -56,6 +56,7 @@ data class SentenceSheet(
     val index: Int,
     val original: String,
     val tokens: IntRange?,
+    val highlights: List<IntRange> = listOfNotNull(tokens),
     val translation: String? = null,
     val loading: Boolean = true,
     /** 用户关掉了翻译开关：面板给出明确提示，而不是「暂无翻译」。 */
@@ -496,12 +497,16 @@ class ReaderViewModel @Inject constructor(
 
     private var translationJob: Job? = null
 
-    fun translateSentence(index: Int, tokens: IntRange? = null) {
+    fun translateSentence(
+        index: Int,
+        tokens: IntRange? = null,
+        highlights: List<IntRange> = listOfNotNull(tokens),
+    ) {
         val sentence = _state.value.sentences.getOrNull(index) ?: return
         val original = if (tokens == null) sentence.text else sentence.phraseText(tokens) ?: return
         translationJob?.cancel()
         val enabled = settings.autoTranslate.value
-        val request = SentenceSheet(index, original, tokens, loading = enabled, disabled = !enabled)
+        val request = SentenceSheet(index, original, tokens, highlights, loading = enabled, disabled = !enabled)
         _state.update { it.copy(selection = null, sentenceSheet = request) }
         if (!enabled) return
         val source = language
