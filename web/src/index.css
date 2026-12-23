@@ -108,11 +108,14 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .error-state { color: var(--red); }
 .empty-state h3 { font-size: 1.05rem; }
 
+.home-page { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.home-page .page-heading { flex-wrap: wrap; gap: .75rem; }
+.home-page .stat-card { min-width: 0; }
 .continue-card { position: relative; min-height: 290px; display: flex; align-items: flex-end; overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
 .continue-card > .lesson-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .continue-overlay { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11, 14, 20, .96) 0%, rgba(11, 14, 20, .82) 42%, rgba(11, 14, 20, .2) 100%), linear-gradient(0deg, rgba(11, 14, 20, .75), transparent 60%); }
-.continue-content { position: relative; z-index: 1; max-width: 600px; padding: 2rem; }
-.continue-content h2 { margin: .7rem 0 .45rem; font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.continue-content { min-width: 0; position: relative; z-index: 1; max-width: 600px; padding: 2rem; }
+.continue-content h2 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: .7rem 0 .45rem; font-size: clamp(1.6rem, 4vw, 2.2rem); }
 .continue-content p { display: -webkit-box; overflow: hidden; margin-bottom: 1.2rem; color: #c4c7d1; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .continue-label { display: inline-flex; align-items: center; gap: .4rem; color: #b7d9ff; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
