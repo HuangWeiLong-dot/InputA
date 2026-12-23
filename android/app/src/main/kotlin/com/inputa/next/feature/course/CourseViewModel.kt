@@ -234,7 +234,7 @@ class CourseViewModel @Inject constructor(
             imageUrl = detail?.imageUrl ?: course.imageUrl,
             level = detail?.level ?: course.level,
             isCourse = true,
-            lessonCount = detail?.lessons?.size ?: course.lessonCount,
+            lessonCount = detail?.lessons?.size?.takeIf { it > 0 } ?: course.lessonCount,
             libraryId = collectionId,
             collectionTitle = null,
             collectionId = null,
