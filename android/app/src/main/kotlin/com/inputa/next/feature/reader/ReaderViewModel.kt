@@ -237,6 +237,11 @@ class ReaderViewModel @Inject constructor(
     }
 
     /** -1 忽略、0 已知、1–4 LingQ 等级。 */
+    fun refreshWordStates() {
+        val latest = storedWordStates()
+        _state.update { it.copy(wordStates = latest) }
+    }
+
     private fun storedWordStates(): Map<String, WordState> =
         localWords.load(language).mapValues { (_, status) ->
             when {

@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
                 var loggedIn by rememberSaveable { mutableStateOf(alreadyLoggedIn) }
                 var tab by rememberSaveable { mutableStateOf(NextTab.Home) }
                 var screen by remember { mutableStateOf<Screen>(Screen.Tab) }
-                var lastOpenedLesson by remember { mutableStateOf<Pair<Int, Long>?>(null) }
+                var lastOpenedLesson by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
                 LaunchedEffect(loginState.loggedIn) {
                     if (loginState.loggedIn) loggedIn = true
@@ -154,8 +154,8 @@ class MainActivity : ComponentActivity() {
                                 // 同一课程 600ms 内的重复点击忽略；不同课程仍然立即打开。
                                 val now = System.currentTimeMillis()
                                 val last = lastOpenedLesson
-                                if (last == null || last.first != lesson.id || now - last.second > 600) {
-                                    lastOpenedLesson = lesson.id to now
+                                if (last == null || last.first != lesson.displayKey || now - last.second > 600) {
+                                    lastOpenedLesson = lesson.displayKey to now
                                     if (lesson.isCourse) {
                                         currentCourse.select(lesson)
                                         screen = Screen.Course
@@ -349,7 +349,6 @@ private fun Shell(
 
             Screen.Reader -> ReaderScreen(
                 onBack = { onScreen(Screen.Lesson) },
-                onOpenVocabulary = { onTab(NextTab.Vocabulary) },
                 onOpenChat = {
                     chatReturn = Screen.Reader
                     chatOpenSetup = true
