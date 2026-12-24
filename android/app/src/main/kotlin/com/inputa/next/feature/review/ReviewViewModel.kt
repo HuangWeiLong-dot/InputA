@@ -49,7 +49,10 @@ class ReviewViewModel @Inject constructor(
 
     private val language: String get() = session.language()
 
+    private var generation = 0L
+
     fun load() {
+        generation++
         val base = localWords.load(language)
             .filterValues { it in 1..4 }
             .map { (term, status) ->
@@ -78,6 +81,8 @@ class ReviewViewModel @Inject constructor(
     }
 
     fun reveal() {
+        if (_state.value.revealed || _state.value.done) return
+        val request = ++generation
         val card = _state.value.current ?: return
         val cachedDictionary = wordMeanings.peekDictionary(language, card.term)
         val cachedTranslation = wordMeanings.peekTranslation(language, card.term)
@@ -98,7 +103,7 @@ class ReviewViewModel @Inject constructor(
 
             val translated = translation.await()
             _state.update {
-                if (it.current?.id == card.id) {
+                if (generation == request && it.current === card) {
                     it.copy(translation = translated, translationLoading = false)
                 } else {
                     it
@@ -106,7 +111,7 @@ class ReviewViewModel @Inject constructor(
             }
             val entries = dictionary.await()
             _state.update {
-                if (it.current?.id == card.id) {
+                if (generation == request && it.current === card) {
                     it.copy(meanings = entries, meaningsLoading = false)
                 } else {
                     it
@@ -116,26 +121,30 @@ class ReviewViewModel @Inject constructor(
     }
 
     /** 复习结果只改本机熟练度，不写回 LingQ。 */
-    fun grade(known: Boolean) {
-        val card = _state.value.current ?: return
-        val base = card.status ?: 1
-        val target = if (known) (base + 1).coerceAtMost(4) else 1
-        localWords.put(language, card.term, target)
+    fun grade(card: VocabCard, status: Int) {
+        val current = _state.value
+        if (current.done || !current.revealed || current.current !== card || status !in 0..4) return
+        localWords.put(language, card.term, status)
         advance()
     }
 
     fun skip() {
-        advance()
+        if (!_state.value.done) advance()
     }
 
     private fun advance() {
+        generation++
         _state.update { state ->
             val next = state.index + 1
-            if (next >= state.cards.size) {
-                state.copy(done = true, revealed = false, meanings = emptyList())
-            } else {
-                state.copy(index = next, revealed = false, meanings = emptyList(), meaningsLoading = false)
-            }
+            state.copy(
+                index = next,
+                done = next >= state.cards.size,
+                revealed = false,
+                meanings = emptyList(),
+                meaningsLoading = false,
+                translation = null,
+                translationLoading = false,
+            )
         }
     }
 
