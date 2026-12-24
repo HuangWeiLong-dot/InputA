@@ -40,7 +40,12 @@ data class LessonSummary(
     val isCourse: Boolean = false,
     val lessonCount: Int? = null,
     val libraryId: Int? = null,
+    val localStats: LessonWordStats? = null,
 ) {
+    // 合集与其预览课可共用课时 ID，但它们是不同的列表和导航目标。
+    val displayKey: String
+        get() = if (isCourse) "course:${libraryId ?: id}" else "lesson:$id"
+
     fun levelLabel(): String = levelLabel(level)
 
     companion object {
@@ -150,6 +155,7 @@ private val lessonTitleOrder by lazy {
 fun List<LessonSummary>.sortedForDisplay(sort: LessonSort): List<LessonSummary> {
     val order = compareBy<LessonSummary, String>(lessonTitleOrder) { it.title.trim() }
         .thenBy { it.id }
+        .thenBy { it.displayKey }
     return sortedWith(if (sort == LessonSort.Ascending) order else order.reversed())
 }
 
@@ -426,8 +432,14 @@ internal fun JsonElement.collectObjects(
     return out
 }
 
+/** 视频条目外层 id 可能只标识资料库记录。 */
+internal fun JsonObject.contentId(): Int? =
+    int("contentId", "content_id", "lessonId", "lesson_id")
+        ?: obj("lesson", "content")?.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+        ?: int("lesson")
+
 internal fun JsonObject.looksLikeLesson(): Boolean {
-    val hasId = int("id", "lessonId", "lesson_id", "contentId", "content_id", "pk") != null
+    val hasId = contentId() != null || int("id", "pk") != null
     val hasTitle = string("title", "name") != null ||
         obj("lessonPreview", "lesson_preview")?.string("title", "name") != null
     val hasMarker = keys.any {
@@ -435,7 +447,7 @@ internal fun JsonObject.looksLikeLesson(): Boolean {
             "audioUrl", "audio_url", "imageUrl", "image_url", "newWordsCount", "new_words_count",
             "duration", "collectionTitle", "collection_title", "isCompleted", "is_completed",
             "isTaken", "is_taken", "originalImageUrl", "lessonPreview", "lesson_preview",
-            "lessonsCount", "lessons_count", "lessons", "type",
+            "lessonsCount", "lessons_count", "lessonCount", "lesson_count", "num_lessons", "child_count", "lessons", "type",
         )
     }
     return hasId && hasTitle && hasMarker
@@ -448,7 +460,7 @@ internal fun JsonObject.looksLikeLesson(): Boolean {
 internal fun JsonObject.toLessonSummary(): LessonSummary? {
     val previewElement = this["lessonPreview"] ?: this["lesson_preview"]
     val previewObject = previewElement as? JsonObject
-    val directId = int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+    val directId = contentId() ?: int("id", "pk")
         ?: return null
     val title = string("title", "name")?.trim().orEmpty()
         .ifBlank { previewObject?.string("title", "name")?.trim().orEmpty() }
@@ -474,16 +486,18 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
         is JsonPrimitive -> firstLessonElement.content.toIntOrNull()
         else -> null
     }
-    val lessonCount = int("lessonsCount", "lessons_count")
+    val lessonCount = int("lessonsCount", "lessons_count", "lessonCount", "lesson_count", "num_lessons", "child_count")
+        ?.takeIf { it >= 0 }
+        ?: obj("lessons")?.int("count")
         ?: lessonsArray?.size?.takeIf { it > 0 }
         ?: (this["lessons"] as? JsonObject)?.size?.takeIf { it > 0 }
     val hasPreview = previewElement != null && previewElement !is JsonNull
     // LibraryItemType 的取值来自 APK：content / collection / folder。
     val type = string("type")?.lowercase()
     val isCourse = when (type) {
-        "collection", "folder" -> true
-        "content" -> false
-        else -> hasPreview || lessonCount != null || lessonsArray != null
+        "collection", "course", "folder" -> true
+        "content", "lesson", "video" -> false
+        else -> hasPreview || (lessonCount ?: 0) > 0 || lessonsArray != null || obj("lessons") != null
     }
     val lessonId = if (isCourse) {
         previewId ?: firstLessonId ?: directId
@@ -528,7 +542,7 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
         isTaken = bool("isTaken", "is_taken") ?: stats.bool("isTaken", "is_taken") ?: false,
         isCourse = isCourse,
         lessonCount = lessonCount,
-        libraryId = int("id", "pk"),
+        libraryId = if (isCourse) int("collectionId", "collection_id", "id", "pk") else int("id", "pk"),
     )
 }
 
@@ -536,7 +550,7 @@ internal fun JsonElement.toLessons(level: Int? = null): List<LessonSummary> =
     collectObjects { it.looksLikeLesson() }
         .mapNotNull { it.toLessonSummary() }
         .filter { level == null || it.level == level }
-        .distinctBy { it.id }
+        .distinctBy { it.displayKey }
 
 internal fun JsonObject.toProfile(): Profile {
     val languageObject = obj("learnLanguage", "learningLanguage", "activeLanguage", "language")
@@ -582,4 +596,24 @@ internal fun String.absoluteUrl(): String? {
         value.startsWith("/") -> "https://www.lingq.com$value"
         else -> "https://www.lingq.com/$value"
     }
+}
+
+/** 优先使用完整的显式顺序，其次按合集给出的 ID 列表，最后保留接口分页顺序。 */
+internal fun List<JsonObject>.courseLessons(entries: List<JsonElement>): List<LessonSummary> {
+    val rows = mapNotNull { row ->
+        val lesson = row.toLessonSummary() ?: return@mapNotNull null
+        val position = row.int("position", "order", "sortOrder", "sort_order", "lessonOrder", "lesson_order")
+        lesson to position
+    }.distinctBy { it.first.id }
+    if (rows.all { it.second != null }) return rows.sortedBy { it.second }.map { it.first }
+    val byId = rows.associate { it.first.id to it.first }
+    val ids = entries.mapNotNull { entry ->
+        when (entry) {
+            is JsonPrimitive -> entry.content.toIntOrNull()
+            is JsonObject -> entry.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+            else -> null
+        }
+    }
+    val ordered = ids.mapNotNull(byId::get)
+    return (ordered + byId.values).distinctBy { it.id }
 }

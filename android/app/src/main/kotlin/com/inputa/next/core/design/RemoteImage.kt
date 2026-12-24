@@ -13,8 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -30,7 +29,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 课程封面加载。只用 OkHttp + BitmapFactory，避免为了几张封面再引入图片库。
- * 内存里保留最近 48 张；失败时按等级色渐变兜底。
+ * 内存里保留最近 48 张；加载时显示骨架，失败时显示书本图标。
  */
 @Composable
 fun RemoteImage(
@@ -43,18 +42,16 @@ fun RemoteImage(
     val resolved = remember(url) { url?.absoluteUrl() }
     // 卡片可能在同一个 composition slot 换绑到另一节课；按解析后的 URL 重置状态，
     // 避免沿用旧图，并在命中缓存时直接显示新图。
-    val bitmap by key(resolved) {
-        produceState<ImageBitmap?>(
-            initialValue = resolved?.let { ImageMemory.get(it) },
-            key1 = resolved,
-        ) {
-            value = resolved?.let { ImageMemory.get(it) }
-            if (resolved == null || value != null) return@produceState
-            value = withContext(Dispatchers.IO) { ImageMemory.load(resolved) }
+    val cover by key(resolved) {
+        val cached = resolved?.let { ImageMemory.get(it) }
+        produceState(initialValue = Cover(cached, resolved != null && cached == null), key1 = resolved) {
+            if (resolved != null && cached == null) {
+                value = Cover(withContext(Dispatchers.IO) { ImageMemory.load(resolved) }, false)
+            }
         }
     }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        val image = bitmap
+        val image = cover.image
         if (image != null) {
             Image(
                 bitmap = image,
@@ -62,29 +59,15 @@ fun RemoteImage(
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (cover.loading) {
+            LqShimmerBox(Modifier.fillMaxSize())
         } else {
-            val colors = when {
-                level == null -> listOf(LqColors.surfaceHigh, LqColors.surface)
-                level <= 2 -> listOf(Color(0xFF274A73), Color(0xFF16283F))
-                level <= 4 -> listOf(Color(0xFF5A4A20), Color(0xFF2E2717))
-                else -> listOf(Color(0xFF5A2A28), Color(0xFF2E1B1A))
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(colors)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = title.trim().take(1).uppercase(),
-                    color = Color.White.copy(alpha = 0.45f),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            Icon(LqIcons.BookOpen, contentDescription = title, tint = LqColors.faint)
         }
     }
 }
+
+private data class Cover(val image: ImageBitmap?, val loading: Boolean)
 
 private object ImageMemory {
     private val client by lazy {

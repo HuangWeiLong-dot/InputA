@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                     val index = stack.indexOf(target)
                     stack = if (index < 0) stack + target else stack.take(index + 1)
                 }
-                var lastOpenedLesson by remember { mutableStateOf<Pair<Int, Long>?>(null) }
+                var lastOpenedLesson by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
                 LaunchedEffect(loginState.loggedIn) {
                     if (loginState.loggedIn) loggedIn = true
@@ -177,8 +177,8 @@ class MainActivity : ComponentActivity() {
                                 // 同一课程 600ms 内的重复点击忽略；不同课程仍然立即打开。
                                 val now = System.currentTimeMillis()
                                 val last = lastOpenedLesson
-                                if (last == null || last.first != lesson.id || now - last.second > 600) {
-                                    lastOpenedLesson = lesson.id to now
+                                if (last == null || last.first != lesson.displayKey || now - last.second > 600) {
+                                    lastOpenedLesson = lesson.displayKey to now
                                     if (lesson.isCourse) {
                                         currentCourse.select(lesson)
                                         navigate(Screen.Course)
@@ -369,7 +369,6 @@ private fun Shell(
 
                             Screen.Reader -> ReaderScreen(
                                 onBack = back,
-                                onOpenVocabulary = { onTab(NextTab.Vocabulary) },
                                 onOpenChat = {
                                     chatOpenSetup = true
                                     onScreen(Screen.Chat)

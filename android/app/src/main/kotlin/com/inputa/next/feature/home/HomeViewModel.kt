@@ -129,8 +129,8 @@ class HomeViewModel @Inject constructor(
                     knownCount = words.values.count { it == 0 },
                     inputaCount = words.values.count { it in 1..4 },
                     ignoredCount = words.values.count { it == -1 },
-                    lastLesson = lastLessonStore.load(language),
-                    savedLessons = bookmarks.list(language),
+                    lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
+                    savedLessons = bookmarks.list(language).map { it.withLocalCounts(language, words) },
                 ) to words
             }
             _state.update { state ->
@@ -198,10 +198,10 @@ class HomeViewModel @Inject constructor(
                 if (language != session.language() || activeLevel != session.courseLevel(language)) {
                     return@coroutineScope
                 }
-                val continueIds = continueLessons.mapTo(mutableSetOf()) { it.id }
+                val continueIds = continueLessons.mapTo(mutableSetOf()) { it.displayKey }
                 val candidates = withContext(Dispatchers.Default) {
                     pickedResult.getOrDefault(emptyList())
-                        .filterNot { it.id in continueIds }
+                        .filterNot { it.displayKey in continueIds }
                         .map { it.withLocalCounts(language, records) }
                 }
                 val picked = candidates.sortedForDisplay(settings.lessonSort.value)
@@ -255,14 +255,18 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             bookmarks.revision.collect {
-                _state.update { it.copy(savedLessons = bookmarks.list(it.languageCode)) }
+                val lang = session.language()
+                val saved = withContext(Dispatchers.Default) {
+                    val records = localWords.load(lang)
+                    bookmarks.list(lang).map { it.withLocalCounts(lang, records) }
+                }
+                if (lang == session.language()) _state.update { it.copy(savedLessons = saved) }
             }
         }
     }
 
     fun removeBookmark(lesson: LessonSummary) {
-        bookmarks.remove(session.language(), lesson.id)
-        _state.update { it.copy(savedLessons = bookmarks.list(session.language())) }
+        bookmarks.remove(session.language(), lesson)
     }
 
     private suspend fun <T> request(block: suspend () -> T): Result<T> =
@@ -305,9 +309,10 @@ class HomeViewModel @Inject constructor(
         language: String,
         records: Map<String, Int>,
     ): LessonSummary {
+        if (isCourse) return this
         val text = textCache.get(language, id) ?: return this
         val stats = computeLessonWordStats(api, text, language, records)
-        return copy(newWordsCount = stats.newWords)
+        return copy(newWordsCount = stats.newWords, localStats = stats)
     }
 
     private companion object {

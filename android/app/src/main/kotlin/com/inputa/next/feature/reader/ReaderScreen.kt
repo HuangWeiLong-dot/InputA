@@ -132,7 +132,7 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLoading
+import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.FrostedBarRow
 import com.inputa.next.core.design.LqType
@@ -164,7 +164,6 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 @Composable
 fun ReaderScreen(
     onBack: () -> Unit,
-    onOpenVocabulary: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenReview: () -> Unit,
     modifier: Modifier = Modifier,
@@ -322,9 +321,10 @@ fun ReaderScreen(
         state.sentences.asSequence().flatMap { it.tokens.asSequence() }
             .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
     }
-    val lessonLingqCount = remember(lessonTerms, state.wordStates) {
-        lessonTerms.count { state.wordStates[it] is WordState.Lingq }
+    val linkedTerms = remember(lessonTerms, state.wordStates) {
+        lessonTerms.filterTo(mutableSetOf()) { state.wordStates[it] is WordState.Lingq }
     }
+    var reviewTerms by remember(state.lesson?.id, viewModel.language) { mutableStateOf<Set<String>?>(null) }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
@@ -398,10 +398,7 @@ fun ReaderScreen(
 
             Box(modifier = Modifier.weight(1f)) {
                 when {
-                    state.loading -> LqLoading(
-                        modifier = Modifier.align(Alignment.Center),
-                        label = "Loading lesson…",
-                    )
+                    state.loading -> ReaderSkeleton()
 
                     state.error != null -> LqErrorState(
                         message = state.error.orEmpty(),
@@ -503,13 +500,13 @@ fun ReaderScreen(
                     loading = audioActive && playerState.preparing,
                     audioAvailable = state.lesson?.audioUrl != null,
                     mode = state.mode,
-                    lingqCount = lessonLingqCount,
+                    lingqCount = linkedTerms.size,
                     onPlay = {
                         requestNotificationPermission()
                         viewModel.playPauseAudio()
                     },
                     onMode = viewModel::setMode,
-                    onCards = onOpenVocabulary,
+                    onCards = { reviewTerms = linkedTerms },
                     onExpand = { immersive = true },
                     onAi = onOpenChat,
                     backdrop = blurredLayer,
@@ -628,7 +625,41 @@ fun ReaderScreen(
                 onKeepReading = viewModel::dismissFinished,
             )
         }
+        reviewTerms?.let { terms ->
+            val close = {
+                viewModel.refreshWordStates()
+                reviewTerms = null
+            }
+            BackHandler(onBack = close)
+            com.inputa.next.feature.review.ReviewScreen(
+                onBack = close,
+                lessonTerms = terms,
+                modifier = Modifier.fillMaxSize().background(LqColors.bg),
+            )
+        }
     }
+    }
+}
+
+@Composable
+private fun ReaderSkeleton() {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
+        visible = true
+    }
+    if (!visible) return
+    val label = localized("Loading lesson…")
+    Column(
+        modifier = Modifier.fillMaxSize().padding(LqSpace.xl)
+            .semantics { contentDescription = label },
+        verticalArrangement = Arrangement.spacedBy(LqSpace.md),
+    ) {
+        LqShimmerBox(Modifier.fillMaxWidth(0.64f).height(30.dp))
+        Spacer(Modifier.height(LqSpace.sm))
+        repeat(12) { line ->
+            LqShimmerBox(Modifier.fillMaxWidth(if (line % 4 == 3) 0.58f else 1f).height(16.dp))
+        }
     }
 }
 
@@ -1683,7 +1714,7 @@ private fun ReaderMediaBar(
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             MediaBarButton(
                 icon = LqIcons.Cards,
-                description = "Vocabulary",
+                description = "Review",
                 learningCount = lingqCount,
                 onClick = onCards,
             )
@@ -2030,25 +2061,19 @@ private fun WordPopup(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
             ) {
-                Button(
+                IconButton(
                     onClick = onExplain,
-                    cornerRadius = LqRadius.pill,
-                    minWidth = 0.dp,
+                    backgroundColor = Color.Transparent,
+                    cornerRadius = 24.dp,
+                    minWidth = 48.dp,
                     minHeight = 48.dp,
-                    colors = ButtonDefaults.buttonColors(
-                        color = LqColors.blueSoft,
-                        contentColor = LqColors.blue,
-                    ),
-                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 ) {
                     Icon(
                         LqIcons.Bot,
-                        contentDescription = null,
+                        contentDescription = localized("AI"),
                         tint = LqColors.blue,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(17.dp),
                     )
-                    Spacer(Modifier.width(3.dp))
-                    Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(
                     onClick = onPronounce,
@@ -2071,22 +2096,10 @@ private fun WordPopup(
             RawText(it, color = LqColors.muted, fontSize = 12.sp)
             Spacer(Modifier.height(LqSpace.sm))
         }
-        MeaningList(
-            meanings = meanings,
-            loading = meaningsLoading || machineLoading,
-            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
-        )
-        if (meaningsCachedAt != null && meanings.isNotEmpty()) {
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(
-                text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
-                color = LqColors.faint,
-                fontSize = 10.sp,
-            )
+        val lookup = remember(sentence, language, tokenIndex) {
+            runCatching { sentence.phraseAt(language, tokenIndex) }
         }
-        val phrase = remember(sentence, language, tokenIndex) { sentence.phraseAt(language, tokenIndex) }
+        val phrase = lookup.getOrNull()
         if (phrase != null) {
             Spacer(Modifier.height(LqSpace.md))
             Text("Phrases in this sentence", color = LqColors.muted, fontSize = LqType.caption)
@@ -2104,6 +2117,27 @@ private fun WordPopup(
                     }
                 }
             }
+        } else {
+            Text(
+                if (lookup.isFailure) "Phrase lookup failed" else "No matching phrases",
+                color = LqColors.muted,
+                fontSize = LqType.caption,
+            )
+        }
+        MeaningList(
+            meanings = meanings,
+            loading = meaningsLoading || machineLoading,
+            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
+            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
+            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+        )
+        if (meaningsCachedAt != null && meanings.isNotEmpty()) {
+            Spacer(Modifier.height(LqSpace.xs))
+            Text(
+                text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
+                color = LqColors.faint,
+                fontSize = 10.sp,
+            )
         }
         Spacer(Modifier.height(LqSpace.lg))
         Button(
@@ -2128,20 +2162,12 @@ private fun WordPopup(
             Text("Play from here", color = LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(LqSpace.lg))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onState(WordState.Ignored) }
-            Spacer(Modifier.weight(1f))
-            (1..4).forEachIndexed { index, level ->
-                if (index > 0) Spacer(Modifier.width(LqSpace.xs))
-                StatusCircle(level, selected = currentLevel == level) {
-                    onState(WordState.Lingq(level))
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            StatusIcon(LqIcons.Check, LqColors.green, "Known") { onState(WordState.Known) }
+        ProficiencyControls(currentLevel) { status ->
+            onState(when (status) {
+                -1 -> WordState.Ignored
+                0 -> WordState.Known
+                else -> WordState.Lingq(status)
+            })
         }
     }
 }
@@ -2343,6 +2369,29 @@ private fun MeaningBox(text: String) {
  * LingQ 7 的等级圆钮：1/2/3 档的圆底就是正文色块的黄阶，
  * 4 档没有圆底（正文里它本来就不填色），选中用金色圆框标出。
  */
+@Composable
+internal fun ProficiencyControls(
+    currentLevel: Int?,
+    allowIgnore: Boolean = true,
+    onStatus: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (allowIgnore) StatusIcon(LqIcons.EyeOff, LqColors.muted, "Ignore") { onStatus(-1) }
+        Spacer(Modifier.weight(1f))
+        (1..4).forEachIndexed { index, level ->
+            if (index > 0) Spacer(Modifier.width(LqSpace.xs))
+            StatusCircle(level, selected = currentLevel == level) {
+                onStatus(level)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        StatusIcon(LqIcons.Check, LqColors.green, "Done") { onStatus(0) }
+    }
+}
+
 @Composable
 private fun StatusCircle(level: Int, selected: Boolean, onClick: () -> Unit) {
     val fill = WordChipYellows.getOrNull(level - 1) ?: Color.Transparent

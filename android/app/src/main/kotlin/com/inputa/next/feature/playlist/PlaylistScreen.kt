@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
+import com.inputa.next.core.data.LessonWordStats
 import com.inputa.next.core.data.PlaylistEntry
 import com.inputa.next.core.data.local.ImportedLesson
 import com.inputa.next.core.data.local.LocalLesson
@@ -46,6 +47,8 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonCounts
+import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqQuietSectionHeader
@@ -84,6 +87,7 @@ fun PlaylistScreen(
     val custom by viewModel.customLessons.collectAsStateWithLifecycle()
     val imported by viewModel.importedLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
+    val counts by viewModel.counts.collectAsStateWithLifecycle()
     val customSorted = remember(custom) { custom.sortedByDescending { it.updatedAt } }
     val importedSorted = remember(imported) { imported.sortedByDescending { it.importedAt } }
     val nowPlaying = player.entry
@@ -91,6 +95,9 @@ fun PlaylistScreen(
 
     // 切回 Lessons 或从课程预览返回时重拉书签（BookmarkStore 无 Flow）。
     LaunchedEffect(Unit) { viewModel.refreshBookmarks() }
+    LaunchedEffect(bookmarks, items, custom) {
+        viewModel.refreshCounts(bookmarks, items, custom)
+    }
 
     PageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -130,8 +137,9 @@ fun PlaylistScreen(
                     )
                 }
             }
-            items(bookmarks, key = { "bookmark-${it.id}" }) { lesson ->
+            items(bookmarks, key = { "bookmark-${it.displayKey}" }) { lesson ->
                 BookmarkLessonRow(
+                    stats = counts[lesson.id].takeUnless { lesson.isCourse },
                     lesson = lesson,
                     onOpen = { onOpenLesson(lesson) },
                     onRemove = { viewModel.removeBookmark(lesson) },
@@ -171,6 +179,7 @@ fun PlaylistScreen(
             }
             items(items, key = { it.lessonId }) { entry ->
                 PlaylistRow(
+                    stats = counts[entry.lessonId],
                     entry = entry,
                     current = nowPlaying?.lessonId == entry.lessonId,
                     playing = player.playing && nowPlaying?.lessonId == entry.lessonId,
@@ -213,6 +222,7 @@ fun PlaylistScreen(
             }
             items(customSorted, key = { "custom-${it.id}" }) { lesson ->
                 CustomLessonRow(
+                    stats = counts[lesson.id],
                     lesson = lesson,
                     onOpen = { onOpenCustom(lesson.toLessonSummary()) },
                     onEdit = { onEditCustom(lesson.id) },
@@ -496,6 +506,7 @@ private fun QuietLessonCard(
 /** 书签行：点行打开课程预览，右侧书签图标取消收藏。 */
 @Composable
 private fun BookmarkLessonRow(
+    stats: LessonWordStats?,
     lesson: LessonSummary,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
@@ -510,6 +521,7 @@ private fun BookmarkLessonRow(
         }
         Spacer(Modifier.width(LqSpace.md))
         Column(modifier = Modifier.weight(1f)) {
+            LessonKind(lesson)
             RawText(
                 text = lesson.title,
                 color = LqColors.text,
@@ -528,14 +540,7 @@ private fun BookmarkLessonRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(LqSpace.xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LqLevelBadge(lesson.level, compact = true)
-                if (lesson.durationSec != null) {
-                    Spacer(Modifier.width(LqSpace.sm))
-                    DurationLabel(lesson.durationSec)
-                }
-            }
+            LessonMetadata(lesson.level, lesson.durationSec, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -553,6 +558,7 @@ private fun BookmarkLessonRow(
 /** 自定义课程行：点行打开阅读，右侧铅笔进编辑器；删除在编辑器里带确认地做。 */
 @Composable
 private fun CustomLessonRow(
+    stats: LessonWordStats?,
     lesson: LocalLesson,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
@@ -571,6 +577,7 @@ private fun CustomLessonRow(
             )
             Spacer(Modifier.height(LqSpace.xs))
             Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
+            LessonMetadata(null, null, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -651,6 +658,7 @@ private fun formatDay(millis: Long): String =
 
 @Composable
 private fun PlaylistRow(
+    stats: LessonWordStats?,
     entry: PlaylistEntry,
     current: Boolean,
     playing: Boolean,
@@ -683,12 +691,7 @@ private fun PlaylistRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(LqSpace.xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LqLevelBadge(entry.level, compact = true)
-                Spacer(Modifier.width(LqSpace.sm))
-                DurationLabel(entry.durationSec)
-            }
+            LessonMetadata(entry.level, entry.durationSec, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。
@@ -740,4 +743,24 @@ private fun formatMs(milliseconds: Int): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+@Composable
+private fun LessonMetadata(level: Int?, duration: Int?, stats: LessonWordStats?) {
+    val hasLevel = level != null && level in 1..6
+    val hasDuration = duration != null && duration > 0
+    if (hasLevel || hasDuration || stats != null) {
+        Spacer(Modifier.height(LqSpace.xs))
+        if (hasLevel) LqLevelBadge(level, compact = true)
+        if (hasDuration) DurationLabel(duration)
+        if (stats != null) {
+            RawText(
+                text = "${localized("Total Words")} ${stats.total} · ${localized("Unique Words")} ${stats.unique}",
+                color = LqColors.muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            LessonCounts(stats)
+        }
+    }
 }

@@ -159,8 +159,8 @@ class ExploreViewModel @Inject constructor(
                         .getOrNull()
                         .orEmpty()
                         .map { it.withLocalCounts(language, words) }
-                    val seen = mapped.flatMap { it.lessons }.mapTo(HashSet()) { it.id }
-                    val add = extra.filter { seen.add(it.id) }
+                    val seen = mapped.flatMap { it.lessons }.mapTo(HashSet()) { it.displayKey }
+                    val add = extra.filter { seen.add(it.displayKey) }
                     shelves = if (add.isEmpty()) mapped else mapped + ShelfSection("All resources", add)
                 } else {
                     shelves = mapped
@@ -246,8 +246,10 @@ class ExploreViewModel @Inject constructor(
         language: String,
         records: Map<String, Int>,
     ): LessonSummary {
+        if (isCourse) return this
         val text = textCache.get(language, id) ?: return this
-        return copy(newWordsCount = computeLessonWordStats(api, text, language, records).newWords)
+        val stats = computeLessonWordStats(api, text, language, records)
+        return copy(newWordsCount = stats.newWords, localStats = stats)
     }
 
     /** runCatching 会吞掉协程取消；这里把取消继续抛出去，避免旧请求写回状态。 */

@@ -7,7 +7,8 @@ import { LessonImage, formatDuration } from '../../components/LessonCard'
 import { CountUp } from '../../components/CountUp'
 import { EmptyState, ErrorState, LoadingState } from '../../components/Feedback'
 import { lessonStats } from '../../domain/words'
-import { cacheLesson, deleteBookmark, getCachedLesson, listBookmarks, putBookmark } from '../../storage/db'
+import { localLessonToDetail } from '../../domain/localLessons'
+import { cacheLesson, deleteBookmark, getCachedLesson, getLocalLesson, getPlaylistItems, listBookmarks, putBookmark, queuePlaylistItem, removePlaylistItem } from '../../storage/db'
 import { useI18n } from '../../i18n/useI18n'
 
 export function LessonPage() {
@@ -19,7 +20,13 @@ export function LessonPage() {
   const lessonId = Number(id)
   const query = useQuery({
     queryKey: ['lesson', language, lessonId],
+    networkMode: lessonId < 0 ? 'always' : 'online',
     queryFn: async () => {
+      if (lessonId < 0) {
+        const local = await getLocalLesson(language ?? '', lessonId)
+        if (!local) throw new Error(t('emptyLesson'))
+        return { lesson: localLessonToDetail(local), cached: true }
+      }
       const cached = await getCachedLesson(language ?? '', lessonId).catch(() => null)
       try {
         const lesson = await api.getLesson(language ?? '', lessonId)
@@ -37,13 +44,27 @@ export function LessonPage() {
     queryFn: () => listBookmarks(language ?? ''),
     enabled: Boolean(language && token),
   })
+  const playlist = useQuery({
+    queryKey: ['playlist', language],
+    queryFn: () => getPlaylistItems(language ?? ''),
+    enabled: Boolean(language && token),
+  })
   if (query.isLoading) return <LoadingState />
   if (query.isError || !query.data) return <ErrorState message={query.error?.message} onRetry={() => query.refetch()} />
   const { lesson, cached } = query.data
   if (lesson.isCourse) return <Navigate to={`/course/${lesson.libraryId}`} replace state={{ lesson }} />
   const stats = lesson.text ? lessonStats(lesson.text, language ?? 'en', wordMap) : null
   const saved = bookmarks.data?.some((record) => record.lessonId === lesson.id) ?? false
+  const playlistKey = `${language ?? ''}:${lesson.id}`
+  const inPlaylist = playlist.data?.some((item) => item.key === playlistKey) ?? false
   const duration = formatDuration(lesson.durationSec)
+
+  async function togglePlaylist() {
+    if (!language) return
+    if (inPlaylist) await removePlaylistItem(language, playlistKey)
+    else await queuePlaylistItem(language, lesson)
+    await queryClient.invalidateQueries({ queryKey: ['playlist', language] })
+  }
 
   async function toggleBookmark() {
     if (!lesson || !language) return
@@ -57,8 +78,8 @@ export function LessonPage() {
 
   return (
     <div className="page-stack lesson-detail-page">
-      <Link className="back-link" to="/explore"><ArrowLeft size={16} />{t('back')}</Link>
-      {cached && <p className="offline-banner">{t('serverUnavailable')}</p>}
+      <Link className="back-link" to={lesson.id < 0 ? '/lessons' : '/explore'}><ArrowLeft size={16} />{t('back')}</Link>
+      {cached && lesson.id > 0 && <p className="offline-banner">{t('serverUnavailable')}</p>}
       <section className="detail-hero">
         <LessonImage src={lesson.imageUrl} />
         <div className="detail-hero-content">
@@ -71,9 +92,12 @@ export function LessonPage() {
           <p>{lesson.description}</p>
           <div className="button-row">
             <Link className="button primary" to={`/reader/${lesson.id}`}><Play size={17} />{t('startReading')}</Link>
-            <button className={saved ? 'button secondary saved' : 'button secondary'} onClick={toggleBookmark}>
+            {lesson.id > 0 && <button className={saved ? 'button secondary saved' : 'button secondary'} onClick={toggleBookmark}>
               {saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}{saved ? t('saved') : t('save')}
-            </button>
+            </button>}
+            {lesson.audioUrl && <button className={inPlaylist ? 'button secondary saved' : 'button secondary'} onClick={() => void togglePlaylist()}>
+              {inPlaylist ? t('inPlaylist') : t('addToPlaylist')}
+            </button>}
           </div>
         </div>
       </section>

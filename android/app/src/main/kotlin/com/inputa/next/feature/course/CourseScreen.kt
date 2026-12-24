@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.design.DurationLabel
+import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqEmptyState
@@ -55,7 +58,6 @@ import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
@@ -73,7 +75,7 @@ fun CourseScreen(
     val course = state.course
     val lessons = detail?.lessons.orEmpty()
     val startLesson = lessons.firstOrNull { !it.isCompleted } ?: lessons.firstOrNull()
-    val totalMinutes = lessons.sumOf { it.durationSec ?: 0 } / 60
+    val totalSeconds = lessons.sumOf { it.durationSec ?: 0 }
     val context = LocalContext.current
     val appLanguage = LocalAppLanguage.current
 
@@ -121,8 +123,7 @@ fun CourseScreen(
                         title = detail?.title ?: course?.title ?: "Course",
                         imageUrl = detail?.imageUrl ?: course?.imageUrl,
                         level = detail?.level ?: course?.level,
-                        lessonCount = lessons.size,
-                        totalMinutes = totalMinutes,
+                        totalSeconds = totalSeconds,
                     )
                 }
                 item {
@@ -143,14 +144,14 @@ fun CourseScreen(
                         horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
                     ) {
                         CourseAction(
-                            icon = LqIcons.Bookmark,
+                            icon = if (state.bookmarked) LqIcons.Bookmarked else LqIcons.Bookmark,
                             label = if (state.bookmarked) "Saved" else "Bookmark",
                             active = state.bookmarked,
                             modifier = Modifier.weight(1f),
                             onClick = viewModel::toggleBookmark,
                         )
                         CourseAction(
-                            icon = LqIcons.Plus,
+                            icon = LqIcons.Headphones,
                             label = if (state.inPlaylist) "In Playlist" else "Playlist",
                             active = state.inPlaylist,
                             modifier = Modifier.weight(1f),
@@ -164,18 +165,17 @@ fun CourseScreen(
                             modifier = Modifier.padding(horizontal = LqSpace.xl, vertical = LqSpace.md),
                         )
                     }
-                    Text(
-                        text = "Lessons (${lessons.size})",
-                        color = LqColors.textStrong,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(
-                            start = LqSpace.xl,
-                            end = LqSpace.xl,
-                            top = LqSpace.lg,
-                            bottom = LqSpace.sm,
-                        ),
-                    )
+                }
+                item(key = "lesson-header") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = LqSpace.xl, vertical = LqSpace.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+                    ) {
+                        Icon(LqIcons.List, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(20.dp))
+                        Text("Lessons", fontSize = 18.sp, color = LqColors.textStrong, fontWeight = FontWeight.SemiBold)
+                        Text(lessons.size.toString(), fontSize = 14.sp, color = LqColors.muted)
+                    }
                 }
                 if (lessons.isEmpty()) {
                     item {
@@ -188,26 +188,12 @@ fun CourseScreen(
                         )
                     }
                 } else {
-                    item {
+                    itemsIndexed(lessons, key = { _, lesson -> lesson.id }) { index, lesson ->
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LqSpace.lg),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = LqSpace.lg, vertical = LqSpace.xxs),
                             insideMargin = PaddingValues(0.dp),
                         ) {
-                            lessons.forEachIndexed { index, lesson ->
-                                if (index > 0) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 108.dp),
-                                        color = LqColors.border,
-                                    )
-                                }
-                                CourseLessonRow(
-                                    index = index,
-                                    lesson = lesson,
-                                    onClick = { onOpenLesson(lesson) },
-                                )
-                            }
+                            CourseLessonRow(index, lesson, onClick = { onOpenLesson(lesson) })
                         }
                     }
                 }
@@ -221,35 +207,42 @@ private fun CourseHero(
     title: String,
     imageUrl: String?,
     level: Int?,
-    lessonCount: Int,
-    totalMinutes: Int,
+    totalSeconds: Int,
 ) {
-    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
-        RemoteImage(
-            url = imageUrl,
-            title = title,
-            level = level,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.35f),
-                            Color.Transparent,
-                            LqColors.bg.copy(alpha = 0.95f),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().height(176.dp)) {
+            RemoteImage(
+                url = imageUrl,
+                title = title,
+                level = level,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.35f),
+                                Color.Transparent,
+                                LqColors.bg.copy(alpha = 0.95f),
+                            ),
                         ),
                     ),
-                ),
-        )
+            )
+        }
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = LqSpace.xl)
-                .padding(bottom = LqSpace.md),
+                .padding(horizontal = LqSpace.xl, vertical = LqSpace.md),
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            ) {
+                Icon(LqIcons.Layers, contentDescription = null, tint = LqColors.blue, modifier = Modifier.size(18.dp))
+                Text("Course", color = LqColors.blue, fontSize = 13.sp)
+                DurationLabel(totalSeconds)
+            }
             LqLevelBadge(level = level)
             Spacer(Modifier.height(LqSpace.sm))
             RawText(
@@ -260,18 +253,6 @@ private fun CourseHero(
                 fontWeight = FontWeight.Bold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(
-                text = buildString {
-                    append("$lessonCount lessons")
-                    if (totalMinutes > 0) {
-                        append(" · ")
-                        append("$totalMinutes min")
-                    }
-                },
-                color = LqColors.muted,
-                fontSize = 12.sp,
             )
         }
     }
@@ -290,7 +271,8 @@ private fun CourseLessonRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .widthIn(min = 26.dp)
+                        .padding(3.dp)
                         .clip(RoundedCornerShape(LqRadius.pill))
                         .background(LqColors.surfaceHigh),
                     contentAlignment = Alignment.Center,
@@ -328,10 +310,10 @@ private fun CourseLessonRow(
                 Spacer(Modifier.width(LqSpace.xs))
             }
             Icon(
-                MiuixIcons.Basic.ArrowRight,
+                LqIcons.ChevronRight,
                 contentDescription = null,
                 tint = LqColors.faint,
-                modifier = Modifier.size(10.dp, 16.dp),
+                modifier = Modifier.size(18.dp),
             )
         },
     ) {
@@ -344,20 +326,9 @@ private fun CourseLessonRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (lesson.durationSec != null) {
-                    DurationLabel(lesson.durationSec)
-                }
-                lesson.newWordsCount?.let {
-                    Spacer(Modifier.width(LqSpace.sm))
-                    Text("$it new", color = LqColors.blue, fontSize = 11.sp)
-                }
-                if (lesson.isCourse) {
-                    Spacer(Modifier.width(LqSpace.sm))
-                    Text("${lesson.lessonCount ?: 0} lessons", color = LqColors.faint, fontSize = 11.sp)
-                }
-            }
+            LqLevelBadge(lesson.level, compact = true)
+            DurationLabel(lesson.durationSec)
+            LessonCounts(lesson.localStats)
         }
     }
 }

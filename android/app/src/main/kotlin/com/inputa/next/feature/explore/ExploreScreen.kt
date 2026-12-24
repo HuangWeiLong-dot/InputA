@@ -98,8 +98,10 @@ import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonKind
+import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
-import com.inputa.next.core.design.LqLoading
+import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
@@ -141,7 +143,6 @@ fun ExploreScreen(
 
     val shelvesMode = state.showingShelves
     val hasContent = if (shelvesMode) state.shelves.isNotEmpty() else state.lessons.isNotEmpty()
-    val loadingLabel = if (shelvesMode) "Loading library…" else "Searching…"
 
     PageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -218,9 +219,7 @@ fun ExploreScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         // 筛选刚改过：旧结果一律不显示，等新结果回来。
-                        swappingFilter -> LqLoading(label = loadingLabel)
-
-                        state.loading && !hasContent -> LqLoading(label = loadingLabel)
+                        swappingFilter || (state.loading && !hasContent) -> ExploreSkeleton(shelvesMode)
 
                         state.error != null && !hasContent -> LqErrorState(
                             message = state.error.orEmpty(),
@@ -1047,7 +1046,7 @@ private fun ResultsContent(
                 modifier = Modifier.padding(vertical = LqSpace.xs),
             )
         }
-        gridItems(lessons, key = { it.id }) { lesson ->
+        gridItems(lessons, key = { it.displayKey }) { lesson ->
             ExploreLessonCard(
                 lesson = lesson,
                 onClick = { onOpenLesson(lesson) },
@@ -1128,6 +1127,7 @@ private fun ExploreLessonCard(
             }
         }
         Spacer(Modifier.height(LqSpace.sm))
+        LessonKind(lesson)
         RawText(
             text = lesson.title,
             color = LqColors.text,
@@ -1136,7 +1136,7 @@ private fun ExploreLessonCard(
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.heightIn(min = 36.dp),
+            minLines = 2,
         )
         if (!lesson.collectionTitle.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
@@ -1148,29 +1148,13 @@ private fun ExploreLessonCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // 等级只在封面右上角保留唯一一枚徽章，底部元信息只展示 new 数量与时长；
-        // 两者都缺失时整行（连同上方间距）不渲染，避免留下空行或多余间距。
-        val newWordsCount = lesson.newWordsCount
-        val durationSec = lesson.durationSec
-        if (newWordsCount != null || durationSec != null) {
-            Spacer(Modifier.height(LqSpace.xs))
+        Spacer(Modifier.height(LqSpace.xs))
+        LessonCounts(lesson.localStats)
+        lesson.durationSec?.takeIf { it > 0 }?.let { duration ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (newWordsCount != null) {
-                    LqDot(LqColors.blue, 5.dp)
-                    Spacer(Modifier.width(3.dp))
-                    Text("$newWordsCount new", color = LqColors.muted, fontSize = LqType.micro, maxLines = 1)
-                }
-                if (durationSec != null) {
-                    if (newWordsCount != null) Spacer(Modifier.width(LqSpace.xs))
-                    Icon(
-                        LqIcons.Clock,
-                        contentDescription = null,
-                        tint = LqColors.faint,
-                        modifier = Modifier.size(10.dp),
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    DurationLabel(durationSec, Modifier)
-                }
+                Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                DurationLabel(duration, Modifier)
             }
         }
     }
@@ -1184,3 +1168,22 @@ private data class ExploreFilter(
 )
 
 private const val SECTION_PREVIEW = 4
+
+@Composable
+private fun ExploreSkeleton(shelvesMode: Boolean) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LqSpace.lg), verticalArrangement = Arrangement.spacedBy(LqSpace.md)) {
+        if (shelvesMode) LqShimmerBox(Modifier.width(132.dp).height(20.dp))
+        repeat(2) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+                repeat(2) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+                        LqShimmerBox(Modifier.fillMaxWidth().height(148.dp), cornerRadius = LqRadius.card)
+                        LqShimmerBox(Modifier.fillMaxWidth().height(16.dp))
+                        LqShimmerBox(Modifier.fillMaxWidth(0.75f).height(16.dp))
+                        LqShimmerBox(Modifier.fillMaxWidth(0.55f).height(12.dp))
+                    }
+                }
+            }
+        }
+    }
+}

@@ -234,7 +234,7 @@ class CourseViewModel @Inject constructor(
             imageUrl = detail?.imageUrl ?: course.imageUrl,
             level = detail?.level ?: course.level,
             isCourse = true,
-            lessonCount = detail?.lessons?.size ?: course.lessonCount,
+            lessonCount = detail?.lessons?.size?.takeIf { it > 0 } ?: course.lessonCount,
             libraryId = collectionId,
             collectionTitle = null,
             collectionId = null,
@@ -248,7 +248,7 @@ class CourseViewModel @Inject constructor(
                 lessons = detail.lessons.map { lesson ->
                     val text = textCache.get(language, lesson.id) ?: return@map lesson
                     val stats = computeLessonWordStats(api, text, language, records)
-                    lesson.copy(newWordsCount = stats.newWords)
+                    lesson.copy(newWordsCount = stats.newWords, localStats = stats)
                 },
             )
         }

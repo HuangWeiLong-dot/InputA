@@ -174,23 +174,21 @@ class ReaderViewModel @Inject constructor(
             loadLocalLesson(lesson)
             return
         }
-        val result = runCatching { api.sentences(language, lesson.id) }
+        val language = session.language()
+        val result = try {
+            Result.success(api.sentences(language, lesson.id))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+        if (session.language() != language || current.lesson != lesson) return
         // 服务端 sentence.index 不保证等于列表位置，统一改成 0..n-1，
         // 否则点词时按 index 取句子会取到下一句，弹窗词和点击词就对不上。
         val sentences = result.getOrDefault(emptyList())
             .mapIndexed { position, sentence ->
                 if (sentence.index == position) sentence else sentence.copy(index = position)
             }
-        if (sentences.isEmpty()) {
-            // 如果当前 id 其实是课程/合集，解析出第一门真实单课后重新进入。
-            val resolved = runCatching {
-                api.resolveCourseLesson(language, lesson.libraryId ?: lesson.id)
-            }.getOrNull()
-            if (resolved != null && resolved.id != lesson.id && !resolved.isCourse) {
-                current.select(resolved)
-                return
-            }
-        }
         // 正文到手就记下来：首页/详情的 new words 要用本机词库本地算。
         // 只有 0/1 个 token 的是占位残片，缓存进去会让首页/详情长期把它当成「1 个生词」。
         if (sentences.sumOf { it.tokens.size } >= MIN_PLAUSIBLE_LESSON_TOKENS) {
@@ -239,6 +237,11 @@ class ReaderViewModel @Inject constructor(
     }
 
     /** -1 忽略、0 已知、1–4 LingQ 等级。 */
+    fun refreshWordStates() {
+        val latest = storedWordStates()
+        _state.update { it.copy(wordStates = latest) }
+    }
+
     private fun storedWordStates(): Map<String, WordState> =
         localWords.load(language).mapValues { (_, status) ->
             when {

@@ -365,9 +365,9 @@ class LingqApi @Inject constructor(
         }.distinctBy { it.title }
         if (grouped.isNotEmpty()) {
             // 同一课可能出现在多个书架里，按 id 全局去重，避免列表里重复出现。
-            val seen = HashSet<Int>()
+            val seen = HashSet<String>()
             return grouped.sortedBy { it.title.lowercase() }.map { section ->
-                section.copy(lessons = section.lessons.filter { seen.add(it.id) })
+                section.copy(lessons = section.lessons.filter { seen.add(it.displayKey) })
             }.filter { it.lessons.isNotEmpty() }.take(10)
         }
         val flat = root.toLessons(level)
@@ -456,31 +456,16 @@ class LingqApi @Inject constructor(
         lessonId: Int,
         fallback: LessonSummary,
     ): LessonDetail {
-        fetchLessonDetail(language, lessonId, fallback)?.let { return it }
-        // 资料库 item 可能是课程/合集：把 id 当 collection 再解析一次真实 lesson id。
-        val collectionId = fallback.libraryId ?: lessonId
-        val resolved = resolveCourseLesson(language, collectionId)
-        if (resolved != null && resolved.id != lessonId) {
-            fetchLessonDetail(language, resolved.id, resolved)?.let { return it }
-            return LessonDetail(resolved, null, null, null, null, null)
+        val path = "api/v3/$language/lessons/$lessonId/"
+        val lessonObject = optionalLessonObject(path)
+        val info = optionalLessonObject("${path}info/")
+        val resolvedId = lessonObject?.contentId() ?: info?.contentId() ?: lessonId
+        val summary = (lessonObject?.toLessonSummary() ?: fallback).copy(id = resolvedId, isCourse = false)
+        val text = inlineLessonText(lessonObject) ?: inlineLessonText(info) ?: try {
+            lessonText(language, resolvedId)
+        } catch (_: ApiException) {
+            null
         }
-        return LessonDetail(fallback, null, null, null, null, null)
-    }
-
-    private suspend fun fetchLessonDetail(
-        language: String,
-        lessonId: Int,
-        fallback: LessonSummary,
-    ): LessonDetail? {
-        val lessonRoot = runCatching { getJson("api/v3/$language/lessons/$lessonId/") }.getOrNull()
-        val lessonObject = lessonRoot?.let { unwrapSingle(it) }
-        val infoRoot = runCatching {
-            getJson("api/v3/$language/lessons/$lessonId/info/")
-        }.getOrNull()
-        val info = infoRoot?.let { unwrapSingle(it) }
-        val text = runCatching { lessonText(language, lessonId) }.getOrNull()
-        if (lessonObject == null && info == null && text.isNullOrBlank()) return null
-        val summary = lessonObject?.toLessonSummary() ?: fallback
         return LessonDetail(
             lesson = summary,
             description = lessonObject?.string("description") ?: info?.string("description"),
@@ -493,56 +478,45 @@ class LingqApi @Inject constructor(
         )
     }
 
-    /** 把课程/合集 id 解析成第一门真实单课。 */
-    suspend fun resolveCourseLesson(language: String, collectionId: Int): LessonSummary? {
-        val root = runCatching {
-            getJson("api/v3/$language/collections/$collectionId/")
-        }.getOrNull() ?: return null
-        val obj = unwrapSingle(root) ?: return null
-        val lessonsElement = obj["lessons"]
-        val lessons = when (lessonsElement) {
-            is JsonArray -> lessonsElement.toLessons()
-            is JsonObject -> JsonArray(lessonsElement.values.toList()).toLessons()
-            else -> emptyList()
-        }
-        if (lessons.isNotEmpty()) return lessons.first()
-        val primitiveId = (lessonsElement as? JsonArray)
-            ?.firstOrNull()
-            ?.let { it as? JsonPrimitive }
-            ?.content
-            ?.toIntOrNull()
-        if (primitiveId != null) {
-            return LessonSummary(
-                id = primitiveId,
-                title = obj.string("title", "name") ?: "Lesson",
-                imageUrl = obj.string("imageUrl", "image_url"),
-                audioUrl = null,
-                durationSec = null,
-                level = obj.int("level"),
-                newWordsCount = null,
-                collectionTitle = obj.string("title", "name"),
-                collectionId = collectionId,
-                isCompleted = false,
-                isTaken = false,
-                libraryId = collectionId,
-            )
-        }
-        return obj.obj("lessonPreview", "lesson_preview")?.toLessonSummary()
+    private suspend fun optionalLessonObject(path: String): JsonObject? = try {
+        unwrapSingle(getJson(path))
+    } catch (_: ApiException) {
+        null
     }
 
-    /** 课程/合集详情 + 全部单集。 */
+    private fun inlineLessonText(obj: JsonObject?): String? {
+        if (obj == null) return null
+        for (key in listOf("text", "transcript", "paragraphs", "sentences")) {
+            val value = obj[key] ?: continue
+            extractText(value)?.let { return it }
+        }
+        return null
+    }
+
     suspend fun courseDetail(language: String, course: LessonSummary): CourseDetail {
         val collectionId = course.libraryId ?: course.id
-        val root = runCatching {
-            getJson("api/v3/$language/collections/$collectionId/")
-        }.getOrNull()
-        val obj = root?.let { unwrapSingle(it) }
-        var lessons = obj.lessonsFromCollection()
-        if (lessons.isEmpty()) {
-            lessons = runCatching {
-                searchCollectionLessons(language, collectionId)
-            }.getOrDefault(emptyList())
+        val obj = try {
+            unwrapSingle(getJson("api/v3/$language/collections/$collectionId/"))
+        } catch (_: ApiException) {
+            null
         }
+        val source = obj?.get("lessons")
+        val entries = when (source) {
+            is JsonArray -> source.toList()
+            is JsonObject -> source.array("results", "items")?.toList() ?: source.values.toList()
+            else -> emptyList()
+        }
+        val expected = obj?.int("lessonsCount", "lessons_count", "num_lessons")
+            ?: (source as? JsonObject)?.int("count") ?: course.lessonCount
+        val embedded = entries.filterIsInstance<JsonObject>()
+        val ordered = embedded.toMutableList()
+        val needsSearch = embedded.size != entries.size || embedded.isEmpty() ||
+            embedded.size < (expected ?: 0) || (source as? JsonObject)?.string("next") != null ||
+            embedded.any { it.toLessonSummary() == null }
+        if (needsSearch) {
+            ordered += searchCollectionLessons(language, collectionId)
+        }
+        var lessons = ordered.courseLessons(entries)
         if (lessons.isEmpty()) {
             obj?.obj("lessonPreview", "lesson_preview")
                 ?.toLessonSummary()
@@ -565,26 +539,33 @@ class LingqApi @Inject constructor(
         )
     }
 
-    private fun JsonObject?.lessonsFromCollection(): List<LessonSummary> {
-        val element = this?.get("lessons") ?: return emptyList()
-        return when (element) {
-            is JsonArray -> element.toLessons()
-            is JsonObject -> JsonArray(element.values.toList()).toLessons()
-            else -> emptyList()
+    private suspend fun searchCollectionLessons(language: String, collectionId: Int): List<JsonObject> {
+        val lessons = mutableListOf<JsonObject>()
+        val seen = mutableSetOf<Int>()
+        var page = 1
+        while (true) {
+            val params = mapOf(
+                "collection" to collectionId.toString(),
+                "page" to page.toString(),
+                "page_size" to "100",
+                "suppress" to "true",
+            )
+            val root = getJson("api/v3/$language/search/", params)
+            val rows = root.collectObjects { it.looksLikeLesson() }
+            val added = rows.filter { row -> row.toLessonSummary()?.let { seen.add(it.id) } == true }
+            if (added.isEmpty()) break
+            lessons += added
+            val wrapper = root as? JsonObject
+            val total = wrapper?.int("count", "total")
+            val more = when {
+                wrapper?.containsKey("next") == true -> wrapper.string("next") != null
+                total != null -> seen.size < total
+                else -> rows.size == 100
+            }
+            if (!more) break
+            page++
         }
-    }
-
-    private suspend fun searchCollectionLessons(
-        language: String,
-        collectionId: Int,
-    ): List<LessonSummary> {
-        val params = linkedMapOf(
-            "collection" to collectionId.toString(),
-            "page" to "1",
-            "page_size" to "100",
-            "suppress" to "true",
-        )
-        return getJson("api/v3/$language/search/", params).toLessons()
+        return lessons
     }
 
     private suspend fun lessonText(language: String, lessonId: Int): String? {
@@ -602,16 +583,26 @@ class LingqApi @Inject constructor(
     }
 
     suspend fun sentences(language: String, lessonId: Int): List<ReaderSentence> {
-        val sentencesResult = runCatching {
-            getJson("api/v3/$language/lessons/$lessonId/sentences/")
+        val path = "api/v3/$language/lessons/$lessonId/"
+        var failure: ApiException? = null
+        for (suffix in listOf("sentences/", "text/", "", "info/")) {
+            val root = try {
+                getJson(path + suffix)
+            } catch (error: ApiException) {
+                if (error.code == 401 || error.code == 403) throw error
+                if (failure == null || failure.code == 404) failure = error
+                continue
+            }
+            if (suffix == "sentences/") {
+                val parsed = parseSentences(root, language)
+                if (parsed.isNotEmpty()) return parsed
+                continue
+            }
+            val text = if (suffix == "text/") extractText(root) else inlineLessonText(unwrapSingle(root))
+            val split = splitIntoSentences(text.orEmpty(), language)
+            if (split.isNotEmpty()) return split
         }
-        val parsed = parseSentences(sentencesResult.getOrNull(), language)
-        if (parsed.isNotEmpty()) return parsed
-        val textResult = runCatching { lessonText(language, lessonId) }
-        val split = splitIntoSentences(textResult.getOrNull().orEmpty(), language)
-        if (split.isNotEmpty()) return split
-        // 两种来源都拿不到正文时，优先把真实 HTTP 错误抛给 UI，而不是伪装成“空课程”。
-        (sentencesResult.exceptionOrNull() ?: textResult.exceptionOrNull())?.let { throw it }
+        failure?.let { throw it }
         return emptyList()
     }
 

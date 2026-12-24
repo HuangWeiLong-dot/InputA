@@ -111,3 +111,6 @@ export function createLingqProxy() {
     }
   }
 }
+
+// Translation providers live in their own fixed-origin module; re-exported here with the LingQ proxy.
+export { createTranslationProxy } from './translate.mjs'

@@ -2,10 +2,11 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createLingqProxy } from './proxy.mjs'
+import { createLingqProxy, createTranslationProxy } from './proxy.mjs'
 
 const root = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
 const proxy = createLingqProxy()
+const translateProxy = createTranslationProxy()
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -20,7 +21,7 @@ const mime = {
 
 function securityHeaders() {
   return {
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -44,6 +45,10 @@ async function sendFile(res, path, status = 200) {
 const server = createServer(async (req, res) => {
   if (req.url?.startsWith('/api/lingq/')) {
     await proxy(req, res)
+    return
+  }
+  if (req.url === '/api/translate' || req.url === '/api/translate/' || req.url?.startsWith('/api/translate?')) {
+    await translateProxy(req, res)
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {

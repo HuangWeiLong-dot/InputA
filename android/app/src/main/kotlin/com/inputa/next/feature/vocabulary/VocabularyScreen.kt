@@ -2,6 +2,7 @@ package com.inputa.next.feature.vocabulary
 
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
+import com.inputa.next.feature.reader.ProficiencyControls
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -366,7 +367,7 @@ private fun VocabRow(card: VocabCard, onSpeak: () -> Unit, onClick: () -> Unit) 
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RoundedCornerShape(LqRadius.chip))
+                    .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -482,30 +483,8 @@ private fun VocabDetailSheet(
             letterSpacing = 0.6.sp,
         )
         Spacer(Modifier.height(LqSpace.sm))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-        ) {
-            (1..4).forEach { level ->
-                LevelButton(level, selected = card.status == level) { onStatus(level) }
-            }
-        }
-        Spacer(Modifier.height(LqSpace.sm))
-        Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
-            StatusPillButton(
-                label = "Known",
-                icon = LqIcons.Check,
-                selected = card.status == 0,
-                tint = LqColors.green,
-                onClick = { onStatus(5) },
-            )
-            StatusPillButton(
-                label = "Ignore",
-                icon = LqIcons.EyeOff,
-                selected = card.status == -1,
-                tint = LqColors.muted,
-                onClick = { onStatus(-1) },
-            )
+        ProficiencyControls(card.status) { status ->
+            onStatus(if (status == 0) 5 else status)
         }
         Spacer(Modifier.height(LqSpace.lg))
         Button(
@@ -526,36 +505,6 @@ private fun VocabDetailSheet(
         ) {
             Text("Delete word", color = LqColors.red, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
-    }
-}
-
-/** Known / Ignore：Miuix Button 承载的 48dp 药丸，选中 = blueSoft 软底 + 蓝字。 */
-@Composable
-private fun StatusPillButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    val background = if (selected) LqColors.blueSoft else LqColors.surfaceHigh
-    Button(
-        onClick = onClick,
-        modifier = Modifier.height(48.dp),
-        cornerRadius = LqRadius.pill,
-        minWidth = 48.dp,
-        minHeight = 48.dp,
-        colors = ButtonDefaults.buttonColors(
-            color = background,
-            disabledColor = background,
-            contentColor = if (selected) LqColors.blue else LqColors.text,
-            disabledContentColor = LqColors.faint,
-        ),
-        insideMargin = PaddingValues(horizontal = LqSpace.lg, vertical = 0.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(LqSpace.xs))
-        Text(label, color = if (selected) LqColors.blue else LqColors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -613,40 +562,6 @@ private fun SheetNotice(label: String, loading: Boolean = false) {
             Text(label, color = LqColors.muted, fontSize = 13.sp)
         }
     }
-}
-
-/** 1–4 级熟练度按钮：Miuix 圆形 IconButton，48dp 命中，选中时底色更实。 */
-@Composable
-private fun LevelButton(level: Int, selected: Boolean, onClick: () -> Unit) {
-    val tint = statusColor(level)
-    val uiLanguage = LocalAppLanguage.current
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(48.dp)
-            .semantics {
-                contentDescription = uiLanguage.translate("Level $level")
-                this.selected = selected
-            },
-        backgroundColor = tint.copy(alpha = if (selected) 0.28f else 0.14f),
-        cornerRadius = 24.dp,
-        minWidth = 48.dp,
-        minHeight = 48.dp,
-    ) {
-        Text(
-            level.toString(),
-            color = tint,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-    }
-}
-
-private fun statusColor(level: Int): Color = when (level) {
-    1, 2 -> LqColors.blue
-    3 -> LqColors.yellow
-    else -> LqColors.green
 }
 
 private fun levelColor(level: Int?): Color = when {

@@ -1,17 +1,50 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookmarkRecord, LastLessonRecord, LessonDetail, Meaning, WordRecord, WordStatus } from '../api/types'
+import type { BookmarkRecord, LastLessonRecord, LessonDetail, LessonSummary, Meaning, WordRecord, WordStatus } from '../api/types'
 
 interface CachedLesson extends LessonDetail {
   language: string
 }
 
-/** 持久化的词典释义。`target` 现在恒为空串，留给 #51 的译文行扩展，届时无需迁移数据。 */
+/** 持久化的词典释义。`target` 为空串时存词典；非空时按该目标语言存译文行。 */
 export interface CachedMeanings {
   language: string
   term: string
   target: string
   meanings: Meaning[]
+  /** 仅译文条目使用（target 非空时）；词典条目没有此字段。 */
+  translation?: string | null
   updatedAt: string
+}
+
+/** 本地自定义课程。id 恒为负数，永不与 LingQ 的正整数 lesson id 冲突。 */
+export interface LocalLessonRecord {
+  id: number
+  language: string
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** 播放队列按学习语言隔离。 */
+export interface PlaylistItem {
+  key: string
+  language: string
+  lesson: LessonSummary
+  addedAt: string
+}
+
+interface PlaylistQueueRecord {
+  id: string
+  items: PlaylistItem[]
+}
+
+export interface ImportHistoryRecord {
+  id: string
+  language: string
+  lessonId: number
+  title: string
+  importedAt: string
 }
 
 interface InputADatabase extends DBSchema {
@@ -39,6 +72,19 @@ interface InputADatabase extends DBSchema {
     value: CachedMeanings
     indexes: { language: string }
   }
+  localLessons: {
+    key: number
+    value: LocalLessonRecord
+    indexes: { language: string }
+  }
+  playlist: {
+    key: string
+    value: PlaylistQueueRecord
+  }
+  importHistory: {
+    key: string
+    value: ImportHistoryRecord
+  }
 }
 
 /** 命中缓存后超过这个时长就在后台重新校验（stale-while-revalidate）。 */
@@ -50,7 +96,7 @@ export const MAX_MEANINGS_PER_LANGUAGE = 400
 let database: Promise<IDBPDatabase<InputADatabase>> | null = null
 
 function db() {
-  database ??= openDB<InputADatabase>('inputa-web', 2, {
+  database ??= openDB<InputADatabase>('inputa-web', 3, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         const words = database.createObjectStore('words', { keyPath: ['language', 'term'] })
@@ -67,7 +113,21 @@ function db() {
         })
         meanings.createIndex('language', 'language')
       }
+      if (oldVersion < 3) {
+        database.createObjectStore('importHistory', { keyPath: 'id' })
+        const localLessons = database.createObjectStore('localLessons', { keyPath: 'id' })
+        localLessons.createIndex('language', 'language')
+        database.createObjectStore('playlist', { keyPath: 'id' })
+      }
     },
+  }).catch((error: unknown) => {
+    // A newer schema (for example the #44 branch during local testing) already exists.
+    // Open that database as-is instead of failing every read/write with VersionError.
+    const name = error && typeof error === 'object' && 'name' in error
+      ? (error as { name?: string }).name
+      : undefined
+    if (name === 'VersionError') return openDB<InputADatabase>('inputa-web')
+    throw error
   })
   return database
 }
@@ -136,8 +196,8 @@ export async function putLastLesson(language: string, lesson: BookmarkRecord['le
 }
 
 /**
- * 释义缓存：键为 `[language, term, target]`。`target` 现在恒为 `''`，等 #51
- * 加入译文行后填目标语言，键结构不用迁移。
+ * 释义缓存：键为 `[language, term, target]`。`target == ''` 是词典释义（#50）；
+ * `target` 非空时是同一条 store 里的译文条目（#51）。
  */
 export async function getCachedMeanings(
   language: string,
@@ -165,6 +225,44 @@ export async function putCachedMeanings(
   await evictMeanings(language)
 }
 
+export interface CachedTranslation {
+  translation: string
+  updatedAt: string
+}
+
+/** 读取某个目标语言的译文缓存；没有缓存或 target 为空时返回 null。 */
+export async function getCachedTranslation(
+  language: string,
+  term: string,
+  target: string,
+): Promise<CachedTranslation | null> {
+  if (!target) return null
+  const record = await (await db()).get('meanings', [language, term, target])
+  if (!record) return null
+  const translation = record.translation
+  if (typeof translation !== 'string' || !translation.trim()) return null
+  return { translation, updatedAt: record.updatedAt }
+}
+
+export async function putCachedTranslation(
+  language: string,
+  term: string,
+  target: string,
+  translation: string,
+) {
+  if (!target || !translation.trim()) return
+  const database = await db()
+  await database.put('meanings', {
+    language,
+    term,
+    target,
+    meanings: [],
+    translation,
+    updatedAt: new Date().toISOString(),
+  })
+  await evictMeanings(language)
+}
+
 /**
  * 淘汰规则：每种学习语言最多保留 {@link MAX_MEANINGS_PER_LANGUAGE} 条，
  * 超出部分按 `updatedAt` 从旧到新删除。跨语言互不影响。
@@ -182,4 +280,112 @@ async function evictMeanings(language: string) {
     excess.map((record) => transaction.store.delete([record.language, record.term, record.target])),
   )
   await transaction.done
+}
+
+export async function listLocalLessons(language: string): Promise<LocalLessonRecord[]> {
+  const records = await (await db()).getAllFromIndex('localLessons', 'language', language)
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+/** 只读取属于当前学习语言的本地课程；负 id 之外一律返回 null。 */
+export async function getLocalLesson(language: string, id: number): Promise<LocalLessonRecord | null> {
+  if (!(id < 0)) return null
+  const record = await (await db()).get('localLessons', id) ?? null
+  return record && record.language === language ? record : null
+}
+
+/** 新建时传入 id 为空，自动取现有最小负 id - 1；不允许正数 id。 */
+export async function saveLocalLesson(
+  language: string,
+  input: { id?: number; title: string; body: string; imported?: boolean },
+): Promise<LocalLessonRecord> {
+  const title = input.title.trim()
+  const body = input.body.trim()
+  if (!title || !body) throw new Error('Local lesson title and body are required')
+  const database = await db()
+  const now = new Date().toISOString()
+  const tx = database.transaction(['localLessons', 'lastLesson', 'importHistory'], 'readwrite')
+  const store = tx.objectStore('localLessons')
+  const existing = input.id === undefined ? undefined : await store.get(input.id)
+  if (input.id !== undefined && (!(input.id < 0) || existing?.language !== language)) {
+    throw new Error('Invalid local lesson')
+  }
+  const id = input.id ?? ((await store.openKeyCursor())?.key ?? 0) - 1
+  const record: LocalLessonRecord = {
+    id,
+    language,
+    title,
+    body,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  }
+  await store.put(record)
+  const history = tx.objectStore('importHistory')
+  const previous = await history.get(language + ':' + id)
+  if (input.imported) {
+    await history.put({ id: language + ':' + id, language, lessonId: id, title, importedAt: now })
+  } else if (previous) {
+    await history.put({ ...previous, title })
+  }
+  const last = await tx.objectStore('lastLesson').get(language)
+  if (last?.lesson.id === id) {
+    await tx.objectStore('lastLesson').put({ ...last, lesson: { ...last.lesson, title }, sentenceIndex: 0 })
+  }
+  await tx.done
+  return record
+}
+
+export async function deleteLocalLesson(language: string, id: number) {
+  if (!(id < 0)) return
+  const record = await getLocalLesson(language, id)
+  if (!record) return
+  const tx = (await db()).transaction(['localLessons', 'lastLesson', 'importHistory'], 'readwrite')
+  await tx.objectStore('importHistory').delete(language + ':' + id)
+  await tx.objectStore('localLessons').delete(id)
+  const last = await tx.objectStore('lastLesson').get(language)
+  if (last?.lesson.id === id) await tx.objectStore('lastLesson').delete(language)
+  await tx.done
+}
+
+export async function getPlaylistItems(language: string): Promise<PlaylistItem[]> {
+  return (await (await db()).get('playlist', language))?.items ?? []
+}
+
+async function editPlaylist(language: string, update: (items: PlaylistItem[]) => PlaylistItem[]) {
+  const tx = (await db()).transaction('playlist', 'readwrite')
+  const items = update((await tx.store.get(language))?.items ?? [])
+  await tx.store.put({ id: language, items })
+  await tx.done
+}
+
+export function queuePlaylistItem(language: string, lesson: LessonSummary) {
+  const key = language + ':' + lesson.id
+  return editPlaylist(language, items => items.some(item => item.key === key)
+    ? items
+    : [...items, { key, language, lesson, addedAt: new Date().toISOString() }])
+}
+
+export function removePlaylistItem(language: string, key: string) {
+  return editPlaylist(language, items => items.filter(item => item.key !== key))
+}
+
+export function movePlaylistItem(language: string, key: string, offset: -1 | 1) {
+  return editPlaylist(language, items => {
+    const index = items.findIndex(item => item.key === key)
+    const target = index + offset
+    if (index >= 0 && target >= 0 && target < items.length) {
+      const [item] = items.splice(index, 1)
+      items.splice(target, 0, item)
+    }
+    return items
+  })
+}
+
+export async function listImportHistory(language: string): Promise<ImportHistoryRecord[]> {
+  const records = await (await db()).getAll('importHistory')
+  return records.filter(record => record.language === language).sort((a, b) => b.importedAt.localeCompare(a.importedAt))
+}
+
+export async function removeImportHistory(id: string) {
+  await (await db()).delete('importHistory', id)
 }
