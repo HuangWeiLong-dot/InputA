@@ -2114,25 +2114,19 @@ private fun WordPopup(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
             ) {
-                Button(
+                IconButton(
                     onClick = onExplain,
-                    cornerRadius = LqRadius.pill,
-                    minWidth = 0.dp,
+                    backgroundColor = Color.Transparent,
+                    cornerRadius = 24.dp,
+                    minWidth = 48.dp,
                     minHeight = 48.dp,
-                    colors = ButtonDefaults.buttonColors(
-                        color = LqColors.blueSoft,
-                        contentColor = LqColors.blue,
-                    ),
-                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 ) {
                     Icon(
                         LqIcons.Bot,
-                        contentDescription = null,
+                        contentDescription = localized("AI"),
                         tint = LqColors.blue,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(17.dp),
                     )
-                    Spacer(Modifier.width(3.dp))
-                    Text("AI", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(
                     onClick = onPronounce,
