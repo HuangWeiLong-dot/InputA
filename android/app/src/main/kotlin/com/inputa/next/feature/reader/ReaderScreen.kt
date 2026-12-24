@@ -2149,22 +2149,10 @@ private fun WordPopup(
             RawText(it, color = LqColors.muted, fontSize = 12.sp)
             Spacer(Modifier.height(LqSpace.sm))
         }
-        MeaningList(
-            meanings = meanings,
-            loading = meaningsLoading || machineLoading,
-            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
-        )
-        if (meaningsCachedAt != null && meanings.isNotEmpty()) {
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(
-                text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
-                color = LqColors.faint,
-                fontSize = 10.sp,
-            )
+        val lookup = remember(sentence, language, tokenIndex) {
+            runCatching { sentence.phraseAt(language, tokenIndex) }
         }
-        val phrase = remember(sentence, language, tokenIndex) { sentence.phraseAt(language, tokenIndex) }
+        val phrase = lookup.getOrNull()
         if (phrase != null) {
             Spacer(Modifier.height(LqSpace.md))
             Text("Phrases in this sentence", color = LqColors.muted, fontSize = LqType.caption)
@@ -2182,6 +2170,27 @@ private fun WordPopup(
                     }
                 }
             }
+        } else {
+            Text(
+                if (lookup.isFailure) "Phrase lookup failed" else "No matching phrases",
+                color = LqColors.muted,
+                fontSize = LqType.caption,
+            )
+        }
+        MeaningList(
+            meanings = meanings,
+            loading = meaningsLoading || machineLoading,
+            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
+            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
+            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+        )
+        if (meaningsCachedAt != null && meanings.isNotEmpty()) {
+            Spacer(Modifier.height(LqSpace.xs))
+            Text(
+                text = WordMeaningCacheStore.ageLabel(meaningsCachedAt),
+                color = LqColors.faint,
+                fontSize = 10.sp,
+            )
         }
         Spacer(Modifier.height(LqSpace.lg))
         Button(

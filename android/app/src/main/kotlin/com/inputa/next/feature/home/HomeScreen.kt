@@ -60,6 +60,7 @@ import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
+import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
@@ -205,7 +206,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
                             contentPadding = PaddingValues(end = LqSpace.xl),
                         ) {
-                            items(state.continueLessons, key = { it.id }) { lesson ->
+                            items(state.continueLessons, key = { it.displayKey }) { lesson ->
                                 ContinueCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
                             }
                         }
@@ -225,7 +226,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
                             contentPadding = PaddingValues(end = LqSpace.xl),
                         ) {
-                            items(state.savedLessons, key = { "saved-${it.id}" }) { lesson ->
+                            items(state.savedLessons, key = { "saved-${it.displayKey}" }) { lesson ->
                                 SavedCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
                             }
                         }
@@ -353,6 +354,7 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(3.dp))
+                LessonKind(lesson)
                 RawText(
                     text = lesson.title,
                     color = LqColors.textStrong,
@@ -398,7 +400,7 @@ private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
 private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.width(190.dp),
+        modifier = Modifier.width(210.dp),
         cornerRadius = LqRadius.card,
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(
@@ -416,20 +418,24 @@ private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
             )
             LqLevelBadge(
                 level = lesson.level,
-                modifier = Modifier.align(Alignment.TopStart).padding(LqSpace.sm),
+                modifier = Modifier.align(Alignment.BottomStart).padding(LqSpace.sm),
+                compact = true,
             )
         }
         Column(modifier = Modifier.padding(LqSpace.md)) {
+            LessonKind(lesson)
             RawText(
                 text = lesson.title,
                 color = LqColors.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            LessonCounts(lesson.localStats)
+            LessonCounts(lesson.localStats, reserveSpace = true)
         }
     }
 }
@@ -625,13 +631,21 @@ private fun HomeSkeleton() {
         Spacer(Modifier.height(LqSpace.md))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(LqSpace.md)) {
             items(2) {
-                Column {
+                Column(Modifier.width(272.dp)) {
                     LqShimmerBox(
                         modifier = Modifier.width(272.dp).height(150.dp),
                         cornerRadius = LqRadius.card,
                     )
                     Spacer(Modifier.height(LqSpace.sm))
-                    LqShimmerBox(modifier = Modifier.width(180.dp).height(14.dp), cornerRadius = 4.dp)
+                    repeat(2) {
+                        LqShimmerBox(Modifier.fillMaxWidth(0.85f).height(16.dp))
+                        Spacer(Modifier.height(LqSpace.sm))
+                    }
+                    LqShimmerBox(Modifier.width(144.dp).height(12.dp))
+                    Spacer(Modifier.height(LqSpace.md))
+                    LqShimmerBox(Modifier.fillMaxWidth().height(4.dp))
+                    Spacer(Modifier.height(LqSpace.sm))
+                    LqShimmerBox(Modifier.width(200.dp).height(14.dp))
                 }
             }
         }
@@ -645,7 +659,7 @@ private fun HomeSkeleton() {
                     .padding(vertical = LqSpace.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LqShimmerBox(modifier = Modifier.size(56.dp), cornerRadius = LqRadius.control)
+                LqShimmerBox(modifier = Modifier.size(74.dp), cornerRadius = LqRadius.control)
                 Spacer(Modifier.width(LqSpace.md))
                 Column(modifier = Modifier.weight(1f)) {
                     LqShimmerBox(
@@ -696,7 +710,8 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
             )
             LqLevelBadge(
                 level = lesson.level,
-                modifier = Modifier.align(Alignment.TopStart).padding(LqSpace.md),
+                modifier = Modifier.align(Alignment.BottomStart).padding(LqSpace.md),
+                compact = true,
             )
             if (lesson.durationSec != null) {
                 Row(
@@ -732,6 +747,7 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
             }
         }
         Column(modifier = Modifier.padding(LqSpace.md)) {
+            LessonKind(lesson)
             RawText(
                 text = lesson.title,
                 color = LqColors.textStrong,
@@ -891,6 +907,7 @@ private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
         insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
         onClick = onClick,
     ) {
+        LessonKind(lesson)
         RawText(
             text = lesson.title,
             color = LqColors.text,
