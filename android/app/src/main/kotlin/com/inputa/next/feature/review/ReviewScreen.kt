@@ -1,5 +1,12 @@
 package com.inputa.next.feature.review
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import com.inputa.next.feature.reader.ProficiencyControls
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -130,116 +137,101 @@ fun ReviewScreen(
 
                 state.current != null -> {
                     val card = state.current!!
-                    Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${state.index + 1} / ${state.cards.size}",
-                                color = LqColors.muted,
-                                fontSize = 12.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            LqLevelBadge(level = card.level)
-                        }
-                        Spacer(Modifier.height(LqSpace.sm))
-                        LqProgressBar(
-                            progress = (state.index + 1).toFloat() / state.cards.size,
-                            height = 4.dp,
+                    key(card.term, state.index) {
+                        val angle by animateFloatAsState(
+                            targetValue = if (state.revealed) 180f else 0f,
+                            animationSpec = tween(320),
+                            label = "Review flip",
                         )
-                        Spacer(Modifier.height(LqSpace.lg))
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Card(
-                                onClick = { if (!state.revealed) viewModel.reveal() },
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 28.dp,
-                                insideMargin = PaddingValues(
-                                    horizontal = LqSpace.xl,
-                                    vertical = LqSpace.xxxl,
-                                ),
-                                colors = CardDefaults.defaultColors(color = LqColors.surface),
-                            ) {
-                                RawText(
-                                    text = card.term,
-                                    color = LqColors.textStrong,
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
+                        Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${state.index + 1} / ${state.cards.size}",
+                                    color = LqColors.muted,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                if (card.tags.isNotEmpty()) {
-                                    Spacer(Modifier.height(LqSpace.sm))
-                                    Text(
-                                        text = card.tags.take(3).joinToString(" · "),
-                                        color = LqColors.faint,
-                                        fontSize = 11.sp,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
-                                Spacer(Modifier.height(LqSpace.lg))
-                                HorizontalDivider(color = LqColors.border)
-                                Spacer(Modifier.height(LqSpace.lg))
-                                if (!state.revealed) {
-                                    Text(
-                                        text = "Tap to reveal",
-                                        color = LqColors.muted,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        textAlign = TextAlign.Center,
-                                    )
-                                } else {
-                                    RevealedMeanings(
-                                        meanings = state.meanings,
-                                        translation = state.translation,
-                                        loading = state.meaningsLoading || state.translationLoading,
-                                    )
-                                }
+                                LqLevelBadge(level = card.level)
                             }
-                        }
+                            Spacer(Modifier.height(LqSpace.sm))
+                            LqProgressBar(
+                                progress = (state.index + 1).toFloat() / state.cards.size,
+                                height = 4.dp,
+                            )
+                            Spacer(Modifier.height(LqSpace.lg))
 
-                        Spacer(Modifier.height(LqSpace.lg))
-                        if (!state.revealed) {
-                            PrimaryButton(label = "Show answer", onClick = viewModel::reveal)
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.md)) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    SecondaryButton(
-                                        label = "Don't know",
-                                        onClick = { viewModel.grade(known = false) },
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Card(
+                                    onClick = { if (!state.revealed) viewModel.reveal() },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .graphicsLayer {
+                                            rotationY = if (angle < 90f) angle else angle - 180f
+                                            cameraDistance = 14f * density
+                                        }
+                                        .verticalScroll(rememberScrollState()),
+                                    cornerRadius = 28.dp,
+                                    insideMargin = PaddingValues(
+                                        horizontal = LqSpace.xl,
+                                        vertical = LqSpace.xxxl,
+                                    ),
+                                    colors = CardDefaults.defaultColors(color = LqColors.surface),
+                                ) {
+                                    RawText(
+                                        text = card.term,
+                                        color = LqColors.textStrong,
+                                        fontSize = 32.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                }
-                                Button(
-                                    onClick = { viewModel.grade(known = true) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp),
-                                    cornerRadius = LqRadius.pill,
-                                    minWidth = 0.dp,
-                                    minHeight = 46.dp,
-                                    colors = ButtonDefaults.buttonColors(
-                                        color = LqColors.greenStrong,
-                                        disabledColor = LqColors.surfaceHigh,
-                                        contentColor = Color(0xFF07130B),
-                                        disabledContentColor = LqColors.muted,
-                                    ),
-                                    insideMargin = PaddingValues(0.dp),
-                                ) {
-                                    Text(
-                                        text = "Know",
-                                        color = Color(0xFF07130B),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+                                    if (card.tags.isNotEmpty()) {
+                                        Spacer(Modifier.height(LqSpace.sm))
+                                        Text(
+                                            text = card.tags.take(3).joinToString(" · "),
+                                            color = LqColors.faint,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(LqSpace.lg))
+                                    HorizontalDivider(color = LqColors.border)
+                                    Spacer(Modifier.height(LqSpace.lg))
+                                    if (angle < 90f) {
+                                        Text(
+                                            text = "Tap to reveal",
+                                            color = LqColors.muted,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    } else {
+                                        RevealedMeanings(
+                                            meanings = state.meanings,
+                                            translation = state.translation,
+                                            loading = state.meaningsLoading || state.translationLoading,
+                                        )
+                                    }
                                 }
                             }
+
+                            Spacer(Modifier.height(LqSpace.lg))
+                            if (!state.revealed) {
+                                PrimaryButton(label = "Show answer", onClick = viewModel::reveal)
+                            } else if (angle >= 180f) {
+                                ProficiencyControls(card.level, allowIgnore = false) { status ->
+                                    viewModel.grade(card, status)
+                                }
+                            } else {
+                                Spacer(Modifier.height(48.dp))
+                            }
+                            Spacer(Modifier.height(LqSpace.xl))
                         }
-                        Spacer(Modifier.height(LqSpace.xl))
                     }
                 }
             }
