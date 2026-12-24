@@ -47,6 +47,7 @@ import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LessonCounts
+import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqQuietSectionHeader
@@ -137,7 +138,7 @@ fun PlaylistScreen(
                     )
                 }
             }
-            items(bookmarks, key = { "bookmark-${it.id}" }) { lesson ->
+            items(bookmarks, key = { "bookmark-${it.displayKey}" }) { lesson ->
                 BookmarkLessonRow(
                     stats = counts[lesson.id].takeUnless { lesson.isCourse },
                     lesson = lesson,
@@ -521,6 +522,7 @@ private fun BookmarkLessonRow(
         }
         Spacer(Modifier.width(LqSpace.md))
         Column(modifier = Modifier.weight(1f)) {
+            LessonKind(lesson)
             RawText(
                 text = lesson.title,
                 color = LqColors.text,
@@ -539,15 +541,7 @@ private fun BookmarkLessonRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(LqSpace.xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LqLevelBadge(lesson.level, compact = true)
-                if (lesson.durationSec != null) {
-                    Spacer(Modifier.width(LqSpace.sm))
-                    DurationLabel(lesson.durationSec)
-                }
-            }
-            LessonCounts(stats)
+            LessonMetadata(lesson.level, lesson.durationSec, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -584,7 +578,7 @@ private fun CustomLessonRow(
             )
             Spacer(Modifier.height(LqSpace.xs))
             Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
-            LessonCounts(stats)
+            LessonMetadata(null, null, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -698,13 +692,7 @@ private fun PlaylistRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(LqSpace.xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LqLevelBadge(entry.level, compact = true)
-                Spacer(Modifier.width(LqSpace.sm))
-                DurationLabel(entry.durationSec)
-            }
-            LessonCounts(stats)
+            LessonMetadata(entry.level, entry.durationSec, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。
@@ -756,4 +744,24 @@ private fun formatMs(milliseconds: Int): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+@Composable
+private fun LessonMetadata(level: Int?, duration: Int?, stats: LessonWordStats?) {
+    val hasLevel = level != null && level in 1..6
+    val hasDuration = duration != null && duration > 0
+    if (hasLevel || hasDuration || stats != null) {
+        Spacer(Modifier.height(LqSpace.xs))
+        if (hasLevel) LqLevelBadge(level, compact = true)
+        if (hasDuration) DurationLabel(duration)
+        if (stats != null) {
+            RawText(
+                text = "${localized("Total Words")} ${stats.total} · ${localized("Unique Words")} ${stats.unique}",
+                color = LqColors.muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            LessonCounts(stats)
+        }
+    }
 }

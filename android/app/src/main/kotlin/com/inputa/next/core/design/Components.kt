@@ -393,7 +393,7 @@ fun LqSectionHeader(
  */
 @Composable
 fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = false) {
-    if (level == null) return
+    if (level == null || level !in 1..6) return
     val onCover = compact
     val (tint, background) = if (onCover) {
         val coverTint = when {
@@ -420,27 +420,12 @@ fun LqLevelBadge(level: Int?, modifier: Modifier = Modifier, compact: Boolean = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = level.toString(),
+            text = com.inputa.next.core.data.lessonLevelLabel(level),
             color = tint,
             fontSize = if (compact) 10.sp else 11.sp,
             fontWeight = FontWeight.Bold,
         )
-        if (!compact) {
-            Spacer(Modifier.width(3.dp))
-            Text(
-                text = LessonLevelLabel(level),
-                color = tint,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
     }
-}
-
-private fun LessonLevelLabel(level: Int): String = when {
-    level <= 2 -> "Beg."
-    level <= 4 -> "Int."
-    else -> "Adv."
 }
 
 @Composable
@@ -855,7 +840,7 @@ fun LqShimmerBox(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = LqRadius.control,
     color: Color = LqColors.surfaceHigh,
-    highlight: Color = LqColors.surfaceHigh.copy(alpha = 0.45f),
+    highlight: Color = LqColors.text.copy(alpha = 0.09f),
 ) {
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress by transition.animateFloat(
