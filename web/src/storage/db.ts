@@ -5,12 +5,14 @@ interface CachedLesson extends LessonDetail {
   language: string
 }
 
-/** 持久化的词典释义。`target` 现在恒为空串，留给 #51 的译文行扩展，届时无需迁移数据。 */
+/** 持久化的词典释义。`target` 为空串时存词典；非空时按该目标语言存译文行。 */
 export interface CachedMeanings {
   language: string
   term: string
   target: string
   meanings: Meaning[]
+  /** 仅译文条目使用（target 非空时）；词典条目没有此字段。 */
+  translation?: string | null
   updatedAt: string
 }
 
@@ -118,6 +120,14 @@ function db() {
         database.createObjectStore('playlist', { keyPath: 'id' })
       }
     },
+  }).catch((error: unknown) => {
+    // A newer schema (for example the #44 branch during local testing) already exists.
+    // Open that database as-is instead of failing every read/write with VersionError.
+    const name = error && typeof error === 'object' && 'name' in error
+      ? (error as { name?: string }).name
+      : undefined
+    if (name === 'VersionError') return openDB<InputADatabase>('inputa-web')
+    throw error
   })
   return database
 }
@@ -186,8 +196,8 @@ export async function putLastLesson(language: string, lesson: BookmarkRecord['le
 }
 
 /**
- * 释义缓存：键为 `[language, term, target]`。`target` 现在恒为 `''`，等 #51
- * 加入译文行后填目标语言，键结构不用迁移。
+ * 释义缓存：键为 `[language, term, target]`。`target == ''` 是词典释义（#50）；
+ * `target` 非空时是同一条 store 里的译文条目（#51）。
  */
 export async function getCachedMeanings(
   language: string,
@@ -210,6 +220,44 @@ export async function putCachedMeanings(
     term,
     target,
     meanings,
+    updatedAt: new Date().toISOString(),
+  })
+  await evictMeanings(language)
+}
+
+export interface CachedTranslation {
+  translation: string
+  updatedAt: string
+}
+
+/** 读取某个目标语言的译文缓存；没有缓存或 target 为空时返回 null。 */
+export async function getCachedTranslation(
+  language: string,
+  term: string,
+  target: string,
+): Promise<CachedTranslation | null> {
+  if (!target) return null
+  const record = await (await db()).get('meanings', [language, term, target])
+  if (!record) return null
+  const translation = record.translation
+  if (typeof translation !== 'string' || !translation.trim()) return null
+  return { translation, updatedAt: record.updatedAt }
+}
+
+export async function putCachedTranslation(
+  language: string,
+  term: string,
+  target: string,
+  translation: string,
+) {
+  if (!target || !translation.trim()) return
+  const database = await db()
+  await database.put('meanings', {
+    language,
+    term,
+    target,
+    meanings: [],
+    translation,
     updatedAt: new Date().toISOString(),
   })
   await evictMeanings(language)

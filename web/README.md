@@ -66,11 +66,20 @@ React Query owns remote/server cache state. Word records, bookmarks, cached less
 
 ### Dictionary meaning cache
 
-Tapping a word renders its dictionary meaning from IndexedDB before any network request, so a word seen earlier opens instantly, including after a reload. The store is the `meanings` object store keyed by `language + term + target`; the `target` segment is currently empty and reserved for the translation line tracked in #51, so adding it needs no data migration.
+Tapping a word renders its dictionary meaning from IndexedDB before any network request, so a word seen earlier opens instantly, including after a reload. The store is the `meanings` object store keyed by `language + term + target`; `target == ''` holds dictionary meanings, and a non-empty `target` holds the translation line for that output language.
 
 - **Freshness**: an entry older than 7 days (`MEANINGS_TTL_MS`) is still shown immediately and revalidated in the background. A failed revalidation keeps the stored meaning and labels it with its age instead of showing an error.
 - **Eviction**: each learning language keeps at most 400 entries (`MAX_MEANINGS_PER_LANGUAGE`); beyond that the oldest `updatedAt` entries are dropped first. Languages never evict each other.
-- **Boundary**: the cache stores dictionary text only. Word status stays in its own store and is never read or written by this cache.
+- **Boundary**: the cache stores dictionary text and the translation line only. Word status stays in its own store and is never read or written by this cache.
+
+### Word popup translation line
+
+Settings → Word Popup chooses a translation language (Auto follows the interface language: Chinese for 中文, English otherwise) and toggles the line (on by default). The same screen states that the word is sent to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`); turning the switch off keeps text on the device.
+
+- Requests go to the same-origin `/api/translate` endpoint. It accepts a word (up to 200 characters), a source language and one of `zh` / `en` / `ja` / `ko`; it never accepts a provider URL.
+- The server uses Youdao dictionaries (`dict.youdao.com/jsonapi`) only when the target is Chinese, and Bing's translator session (`cn.bing.com` / `www.bing.com`, cookies kept per host) as the fallback. When both return text they are merged the same way Android does.
+- A failed or empty translation hides the line silently. Translation entries live in the same `meanings` store with the target language in the key and follow the same 7-day TTL and per-language cap.
+- Sentence translation is out of scope for this issue.
 
 ## Lessons page
 
@@ -94,6 +103,7 @@ URLs are fetched directly by the browser without credentials or referrer. The st
 - The Token is held only in memory. Reloading the page requires signing in again.
 - Passwords and Tokens are never written to localStorage, sessionStorage, IndexedDB, URLs, or logs.
 - Browser requests use the same-origin proxy. Images and media load directly from their remote hosts without the Token.
+- With the word popup translation line enabled (default on), the tapped word is sent through the same-origin proxy to Youdao (`dict.youdao.com`, Chinese targets only) or Bing (`cn.bing.com`). The Word Popup setting can turn this off.
 - Word status is local-first (`-1` ignored, `0` known, `1..4` proficiency) and is never written back to LingQ.
 - Clearing browser site data removes local vocabulary, bookmarks, cached lessons, and preferences.
 
@@ -110,6 +120,7 @@ Included:
 - Page, sentence, and scroll reading modes
 - Dictionary meanings, pronunciation, word status, and lesson audio
 - Lessons page: language-specific playlist queue, local custom lessons (readable offline), and import history
+- Word popup translation line with a selectable target language (Youdao for Chinese targets, Bing fallback; can be turned off)
 - Local vocabulary and self-graded flashcard review
 - Stats page with a daily goal and streak computed from the local word store
 - English/Chinese interface and basic reader preferences
