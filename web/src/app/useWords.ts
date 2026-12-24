@@ -51,6 +51,8 @@ export function useWords() {
     words: query.data ?? [],
     wordMap,
     loading: query.isLoading,
+    error: query.error,
+    refetch: query.refetch,
     setStatus,
     removeWord,
     saving: mutation.isPending,
