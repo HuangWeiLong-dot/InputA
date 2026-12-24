@@ -48,6 +48,8 @@ private val ZH: Map<String, String> = mapOf(
     "More" to "更多",
     "Create" to "新建",
     "Phrase" to "词组",
+    "Phrase lookup failed" to "\u8bcd\u7ec4\u67e5\u627e\u5931\u8d25",
+    "No matching phrases" to "\u672a\u627e\u5230\u5339\u914d\u7684\u8bcd\u7ec4",
     "Phrases in this sentence" to "本句词组候选",
     "Reading progress" to "阅读进度",
     "Audio progress" to "音频进度",
