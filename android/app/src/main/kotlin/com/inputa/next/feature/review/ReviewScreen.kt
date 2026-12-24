@@ -68,13 +68,14 @@ import top.yukonga.miuix.kmp.basic.TextButton
 fun ReviewScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    lessonTerms: Set<String>? = null,
     viewModel: ReviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appLanguage = com.inputa.next.core.design.LocalAppLanguage.current
 
-    LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(lessonTerms) { viewModel.load(lessonTerms) }
 
     LaunchedEffect(state.notice) {
         val message = state.notice
@@ -130,9 +131,10 @@ fun ReviewScreen(
                 state.loading -> LqLoading(label = "Preparing review…")
 
                 state.done -> DoneState(
+                    lesson = lessonTerms != null,
                     reviewed = state.cards.size,
                     onBack = onBack,
-                    onAgain = viewModel::load,
+                    onAgain = { viewModel.load(lessonTerms) },
                 )
 
                 state.current != null -> {
@@ -293,7 +295,7 @@ private fun RevealedMeanings(
 }
 
 @Composable
-private fun DoneState(reviewed: Int, onBack: () -> Unit, onAgain: () -> Unit) {
+private fun DoneState(lesson: Boolean, reviewed: Int, onBack: () -> Unit, onAgain: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -321,13 +323,13 @@ private fun DoneState(reviewed: Int, onBack: () -> Unit, onAgain: () -> Unit) {
         )
         Spacer(Modifier.height(LqSpace.xs))
         Text(
-            text = if (reviewed > 0) "You reviewed $reviewed Inputa words." else "No Inputa words are due right now.",
+            text = if (reviewed > 0) "You reviewed $reviewed Inputa words." else if (lesson) "No linked words in this lesson" else "No Inputa words are due right now.",
             color = LqColors.muted,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(LqSpace.xl))
-        PrimaryButton(label = "Back to vocabulary", onClick = onBack)
+        PrimaryButton(label = if (lesson) "Back" else "Back to vocabulary", onClick = onBack)
         Spacer(Modifier.height(LqSpace.sm))
         TextButton(
             text = localized("Review again"),

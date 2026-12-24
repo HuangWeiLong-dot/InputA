@@ -42,6 +42,8 @@ private val ZH: Map<String, String> = mapOf(
     "Continue lesson" to "继续学习课程",
     "Switch language" to "切换语言",
     "new" to "生词",
+    "No linked words in this lesson" to "\u672c\u8bfe\u6ca1\u6709\u5b66\u4e60\u4e2d\u7684\u5355\u8bcd",
+    "Back to vocabulary" to "\u8fd4\u56de\u8bcd\u5e93",
     "Back" to "返回",
     "Close" to "关闭",
     "Search" to "搜索",
