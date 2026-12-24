@@ -70,7 +70,6 @@ import com.inputa.next.feature.settings.SheetToggle
  */
 @Composable
 fun ImportScreen(
-    onBack: () -> Unit,
     onImported: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
     onImportRecorded: (LessonSummary) -> Unit = {},
@@ -93,13 +92,14 @@ fun ImportScreen(
         onDispose { viewModel.stopTtsPlayback() }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrolled = scrollState.canScrollBackward,
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
             PageHeader(
                 title = localized("Import Lesson"),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -107,7 +107,7 @@ fun ImportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = LqSpace.xl)
                 .padding(bottom = LqSpace.xxxl),
         ) {

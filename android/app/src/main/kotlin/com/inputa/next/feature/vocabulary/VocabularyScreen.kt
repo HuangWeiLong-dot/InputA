@@ -1,16 +1,17 @@
 package com.inputa.next.feature.vocabulary
 
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.inputa.next.core.design.LocalHeaderProfile
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.feature.reader.ProficiencyControls
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -34,8 +35,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,16 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,7 +80,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import com.inputa.next.core.design.LqBottomSheet
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -121,18 +113,18 @@ fun VocabularyScreen(
         }
     }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrolled = listState.canScrollBackward,
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
             PageHeader(
                 title = localized("Vocabulary"),
                 subtitle = localized("All ${state.total ?: state.cards.size} terms"),
-                actions = {
-                    if (state.cards.isNotEmpty()) {
-                        ReviewButton(onClick = onOpenReview)
-                    }
-                },
+                actions = if (state.cards.isNotEmpty()) {
+                    { VocabularyMenu(onOpenReview) }
+                } else null,
             )
         },
     ) { padding ->
@@ -184,6 +176,7 @@ fun VocabularyScreen(
                         )
 
                         else -> LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 start = LqSpace.xl,
@@ -222,49 +215,34 @@ fun VocabularyScreen(
     }
 }
 
-/**
- * 复习入口：与 Explore 顶栏工具同一套透明 48dp 触感，但保留可见的 Cards 图标 + Review 文字，
- * 不改成纯图标按钮；按下才有 surfaceHigh 圆底与 0.94 缩放。
- */
 @Composable
-private fun ReviewButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val haptics = LocalHapticFeedback.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = tween(100),
-        label = "reviewScale",
-    )
-    val background by animateColorAsState(
-        targetValue = if (pressed) LqColors.surfaceHigh else Color.Transparent,
-        animationSpec = tween(100),
-        label = "reviewBackground",
-    )
-    Row(
-        modifier = modifier
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+private fun VocabularyMenu(onOpenReview: () -> Unit) {
+    val settings = LocalHeaderProfile.current.settings
+    var open by remember { mutableStateOf(false) }
+    Box {
+        LqIconButton(
+            LqIcons.MoreHorizontal, localized("More"), { open = true },
+            size = 48.dp, background = Color.Transparent,
+        )
+        OverlayListPopup(
+            show = open,
+            alignment = PopupPositionProvider.Align.End,
+            enableWindowDim = false,
+            onDismissRequest = { open = false },
+        ) {
+            ListPopupColumn {
+                BasicComponent(title = localized("Review"), onClick = {
+                    open = false
+                    onOpenReview()
+                })
+                if (settings != null) {
+                    BasicComponent(title = localized("Settings"), onClick = {
+                        open = false
+                        settings()
+                    })
+                }
             }
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(background)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    onClick()
-                },
-            )
-            .padding(horizontal = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(LqIcons.Cards, contentDescription = localized("Review"), tint = LqColors.blue, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

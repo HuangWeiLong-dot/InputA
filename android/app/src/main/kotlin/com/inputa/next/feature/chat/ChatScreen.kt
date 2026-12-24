@@ -61,7 +61,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 狐狸聊天：使用用户自己配置的 OpenAI 兼容接口，不再走 LingQ Lynx。 */
 @Composable
 fun ChatScreen(
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     openSetup: Boolean = false,
     viewModel: ChatViewModel = hiltViewModel(),
@@ -82,6 +81,7 @@ fun ChatScreen(
     }
 
     PageScaffold(
+        scrolled = listState.canScrollBackward,
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 内容自己处理导航栏与输入法留白，这里只吃顶栏高度。
@@ -90,7 +90,6 @@ fun ChatScreen(
             PageHeader(
                 title = localized("AI Tutor"),
                 subtitle = if (state.configured) state.model else localized("Connect your own AI endpoint"),
-                onBack = onBack,
                 actions = {
                     TopBarIcon(
                         icon = LqIcons.Bot,

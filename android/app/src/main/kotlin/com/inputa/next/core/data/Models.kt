@@ -128,9 +128,6 @@ data class ExploreProvider(
     val imageDarkUrl: String?,
 )
 
-/** 课程序号排序方向。 */
-enum class LessonSort { Ascending, Descending }
-
 /** LingQ 1–6 级的展示文案。 */
 fun lessonLevelLabel(level: Int?): String = when (level) {
     null -> "All levels"
@@ -152,14 +149,12 @@ private val lessonTitleOrder by lazy {
     }
 }
 
-fun List<LessonSummary>.sortedForDisplay(sort: LessonSort): List<LessonSummary> {
+fun List<LessonSummary>.sortedForDisplay(): List<LessonSummary> {
     val order = compareBy<LessonSummary, String>(lessonTitleOrder) { it.title.trim() }
         .thenBy { it.id }
         .thenBy { it.displayKey }
-    return sortedWith(if (sort == LessonSort.Ascending) order else order.reversed())
+    return sortedWith(order)
 }
-
-fun List<LessonSummary>.sortWouldChange(): Boolean = size > 1
 
 /** 课程/合集详情：标题、封面、简介和全部单集。 */
 data class CourseDetail(

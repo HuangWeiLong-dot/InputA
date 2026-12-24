@@ -13,7 +13,6 @@ import com.inputa.next.core.data.computeLessonWordStats
 import com.inputa.next.core.data.local.BookmarkStore
 import com.inputa.next.core.data.local.LastLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
-import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.sortedForDisplay
 import com.inputa.next.core.media.LessonPlayer
@@ -41,7 +40,6 @@ class HomeViewModel @Inject constructor(
     private val session: SessionStore,
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
-    private val settings: SettingsStore,
     private val lastLessonStore: LastLessonStore,
     private val bookmarks: BookmarkStore,
     private val currentLesson: CurrentLesson,
@@ -80,17 +78,6 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
     private var loadJob: Job? = null
-
-    val lessonSort = settings.lessonSort
-
-    fun toggleLessonSort() {
-        settings.toggleLessonSort()
-        val sort = settings.lessonSort.value
-        _state.update { state ->
-            val sorted = state.picked.sortedForDisplay(sort)
-            state.copy(picked = sorted, pickedSections = sorted.groupByLevel(state.languageLevel))
-        }
-    }
 
     /** 语言选择页的等级滑块：null = 全部等级。 */
     fun setLanguageLevel(level: Int?) {
@@ -204,7 +191,7 @@ class HomeViewModel @Inject constructor(
                         .filterNot { it.displayKey in continueIds }
                         .map { it.withLocalCounts(language, records) }
                 }
-                val picked = candidates.sortedForDisplay(settings.lessonSort.value)
+                val picked = candidates.sortedForDisplay()
                 val error = pickedResult.exceptionOrNull()?.message
                     ?: continueResult.exceptionOrNull()?.message?.takeIf { picked.isEmpty() }
 

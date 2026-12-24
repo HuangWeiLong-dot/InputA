@@ -10,7 +10,6 @@ import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.ShelfSection
 import com.inputa.next.core.data.computeLessonWordStats
 import com.inputa.next.core.data.local.LocalWordStore
-import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.sortedForDisplay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -27,7 +26,6 @@ import kotlinx.coroutines.launch
 class ExploreViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
-    private val settings: SettingsStore,
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
 ) : ViewModel() {
@@ -52,8 +50,6 @@ class ExploreViewModel @Inject constructor(
     )
     val state: StateFlow<State> = _state.asStateFlow()
 
-    val lessonSort = settings.lessonSort
-
     private var searchJob: Job? = null
     private var providersJob: Job? = null
     /** 当前 providers 对应的学习语言；切语言后必须重新加载。 */
@@ -62,19 +58,6 @@ class ExploreViewModel @Inject constructor(
 
     /** 上一次加载用的学习语言；换语言后旧筛选条件全部作废。 */
     private var loadedLanguage: String? = null
-
-    fun toggleLessonSort() {
-        settings.toggleLessonSort()
-        val sort = settings.lessonSort.value
-        _state.update { state ->
-            state.copy(
-                shelves = state.shelves.map { shelf ->
-                    shelf.copy(lessons = shelf.lessons.sortedForDisplay(sort))
-                },
-                lessons = state.lessons.sortedForDisplay(sort),
-            )
-        }
-    }
 
     /** 输入时防抖，避免每敲一个字都打一次搜索接口。 */
     fun setQuery(value: String) {
@@ -200,8 +183,6 @@ class ExploreViewModel @Inject constructor(
             refresh()
             return
         }
-        val sort = settings.lessonSort.value
-
         _state.update { state ->
             // 用户已经改了条件，旧请求的结果直接丢弃。
             if (state.query != snapshot.query ||
@@ -214,8 +195,8 @@ class ExploreViewModel @Inject constructor(
                     loading = false,
                     hasLoaded = true,
                     level = snapshot.level,
-                    shelves = shelves.map { it.copy(lessons = it.lessons.sortedForDisplay(sort)) },
-                    lessons = lessons.sortedForDisplay(sort),
+                    shelves = shelves.map { it.copy(lessons = it.lessons.sortedForDisplay()) },
+                    lessons = lessons.sortedForDisplay(),
                     error = error,
                 )
             }

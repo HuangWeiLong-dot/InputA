@@ -68,7 +68,6 @@ import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 /** 课程预览：封面、标题、词数统计、Start Lesson。 */
 @Composable
 fun LessonPreviewScreen(
-    onBack: () -> Unit,
     onStart: () -> Unit,
     onOpenReview: () -> Unit,
     onOpenChat: () -> Unit,
@@ -95,16 +94,18 @@ fun LessonPreviewScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrolled = scrollState.canScrollBackward,
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
-        topBar = { PageHeader(title = localized("Lesson preview"), onBack = onBack) },
+        topBar = { PageHeader(title = localized("Lesson preview")) },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().background(LqColors.bg)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(top = padding.calculateTopPadding(), bottom = 120.dp),
             ) {
                 Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {

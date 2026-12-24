@@ -259,7 +259,10 @@ private fun Shell(
     val avatar by profile.avatarPath.collectAsStateWithLifecycle()
     var editingProfile by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { profile.refreshProfile() }
-    BackHandler(enabled = screen != Screen.Tab, onBack = back)
+    BackHandler(enabled = screen != Screen.Tab) {
+        if (screen == Screen.Chat) chatOpenSetup = false
+        back()
+    }
 
     val contentLayer = rememberGraphicsLayer()
     val blurredLayer = rememberGraphicsLayer()
@@ -353,7 +356,6 @@ private fun Shell(
                             }
 
                             Screen.Lesson -> LessonPreviewScreen(
-                                onBack = back,
                                 onStart = { onScreen(Screen.Reader) },
                                 onOpenReview = ::openReview,
                                 onOpenChat = {
@@ -363,7 +365,6 @@ private fun Shell(
                             )
 
                             Screen.Course -> CourseScreen(
-                                onBack = back,
                                 onOpenLesson = onOpenLesson,
                             )
 
@@ -377,7 +378,6 @@ private fun Shell(
                             )
 
                             Screen.Stats -> StatsScreen(
-                                onBack = back,
                                 // 概览数字下钻：带着筛选条件直接进词库明细。
                                 onOpenWordLibrary = { filter ->
                                     vocabularyFilter = filter
@@ -387,10 +387,9 @@ private fun Shell(
 
                             Screen.Review -> ReviewScreen(onBack = back, viewModel = review)
 
-                            Screen.Languages -> LanguagePickerScreen(onBack = back, onChanged = { onTab(NextTab.Home) })
+                            Screen.Languages -> LanguagePickerScreen(onChanged = { onTab(NextTab.Home) })
 
                             Screen.Import -> ImportScreen(
-                                onBack = back,
                                 onImported = { lesson -> onOpenLesson(lesson) },
                                 // 导入成功即记入导入历史（页面负责调用一次），课程页的 Imported 区才有入口。
                                 onImportRecorded = onImportRecorded,
@@ -406,20 +405,14 @@ private fun Shell(
 
                             Screen.LessonEditor -> LessonEditorScreen(
                                 viewModel = editor,
-                                onBack = back,
                                 onDone = back,
                             )
 
                             Screen.Chat -> ChatScreen(
-                                onBack = {
-                                    chatOpenSetup = false
-                                    back()
-                                },
                                 openSetup = chatOpenSetup,
                             )
 
                             Screen.Settings -> SettingsScreen(
-                                onBack = back,
                                 onSignedOut = onSignedOut,
                                 onOpenChat = {
                                     chatOpenSetup = true
@@ -432,9 +425,9 @@ private fun Shell(
                                 onOpenHelp = { onScreen(Screen.Help) },
                             )
 
-                            Screen.Method -> InfoScreen(kind = InfoKind.Method, onBack = back)
+                            Screen.Method -> InfoScreen(kind = InfoKind.Method)
 
-                            Screen.Help -> InfoScreen(kind = InfoKind.Help, onBack = back)
+                            Screen.Help -> InfoScreen(kind = InfoKind.Help)
                         }
                     }
                     if (!active) {
