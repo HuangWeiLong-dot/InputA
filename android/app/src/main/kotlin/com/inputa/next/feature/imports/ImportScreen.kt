@@ -1,5 +1,8 @@
 package com.inputa.next.feature.imports
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
+import com.inputa.next.core.design.localized
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -34,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,9 +61,6 @@ import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.translate
 import com.inputa.next.feature.settings.SheetToggle
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 
 /**
  * 导入课程：URL、纯文本或本地文件，走 LingQ 自己的 lessons/import/。
@@ -94,30 +93,13 @@ fun ImportScreen(
         onDispose { viewModel.stopTtsPlayback() }
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
-            SmallTopAppBar(
-                title = "Import Lesson",
-                color = LqColors.bg,
-                titleColor = LqColors.textStrong,
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        backgroundColor = Color.Transparent,
-                        cornerRadius = 20.dp,
-                        minWidth = 40.dp,
-                        minHeight = 40.dp,
-                    ) {
-                        Icon(
-                            LqIcons.ArrowLeft,
-                            contentDescription = "Back",
-                            tint = LqColors.text,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                },
+            PageHeader(
+                title = localized("Import Lesson"),
+                onBack = onBack,
             )
         },
     ) { padding ->

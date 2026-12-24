@@ -1,5 +1,7 @@
 package com.inputa.next.feature.review
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
@@ -58,9 +60,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TextButton
 
 /** 闪卡复习：真实 cards + 状态升降 + review 回写。 */
@@ -75,7 +74,6 @@ fun ReviewScreen(
     val context = LocalContext.current
     val appLanguage = com.inputa.next.core.design.LocalAppLanguage.current
 
-    LaunchedEffect(lessonTerms) { viewModel.load(lessonTerms) }
 
     LaunchedEffect(state.notice) {
         val message = state.notice
@@ -85,31 +83,14 @@ fun ReviewScreen(
         }
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            SmallTopAppBar(
+            PageHeader(
                 title = localized("Review"),
-                color = LqColors.bg,
-                titleColor = LqColors.textStrong,
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        backgroundColor = Color.Transparent,
-                        cornerRadius = 20.dp,
-                        minWidth = 40.dp,
-                        minHeight = 40.dp,
-                    ) {
-                        Icon(
-                            LqIcons.ArrowLeft,
-                            contentDescription = localized("Back"),
-                            tint = LqColors.text,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                },
+                onBack = onBack,
                 actions = {
                     if (!state.done && state.cards.isNotEmpty()) {
                         TextButton(

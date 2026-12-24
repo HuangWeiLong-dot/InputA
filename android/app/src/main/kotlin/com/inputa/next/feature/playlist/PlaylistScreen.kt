@@ -1,5 +1,7 @@
 package com.inputa.next.feature.playlist
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +52,6 @@ import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqQuietSectionHeader
-import com.inputa.next.core.design.LqQuietTopBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
@@ -100,26 +99,26 @@ fun PlaylistScreen(
         viewModel.refreshCounts(bookmarks, items, custom)
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
-            LqQuietTopBar(
-                title = "Lessons",
-                subtitle = lessonsSummary(
+            PageHeader(
+                title = localized("Lessons"),
+                subtitle = localized(lessonsSummary(
                     saved = bookmarks.size,
                     queued = items.size,
                     custom = customSorted.size,
                     imported = importedSorted.size,
-                ),
+                )),
             )
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+                .fillMaxSize(),
             contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
                 start = LqSpace.xl,
                 end = LqSpace.xl,
                 bottom = 120.dp,

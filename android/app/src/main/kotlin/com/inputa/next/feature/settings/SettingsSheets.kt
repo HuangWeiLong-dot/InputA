@@ -1,7 +1,6 @@
 package com.inputa.next.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -13,9 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,7 +30,6 @@ import com.inputa.next.core.data.SpeechEngine
 import com.inputa.next.core.design.AppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
-import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
@@ -44,7 +39,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import com.inputa.next.core.design.LqBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal fun formatGoal(value: Int): String = String.format("%,d", value)
@@ -72,39 +67,12 @@ fun SettingsSheetScaffold(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    OverlayBottomSheet(
-        show = true,
-        title = title,
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onDismiss,
-        endAction = {
-            IconButton(
-                onClick = onDismiss,
-                backgroundColor = Color.Transparent,
-                cornerRadius = 16.dp,
-                minWidth = 32.dp,
-                minHeight = 32.dp,
-            ) {
-                Icon(
-                    LqIcons.X,
-                    contentDescription = "Close",
-                    tint = LqColors.muted,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            if (subtitle != null) {
-                Text(text = subtitle, color = LqColors.muted, fontSize = 12.sp)
-                Spacer(Modifier.height(LqSpace.lg))
-            }
-            content()
+    LqBottomSheet(title = title, onDismiss = onDismiss) {
+        if (subtitle != null) {
+            Text(text = subtitle, color = LqColors.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(LqSpace.lg))
         }
+        content()
     }
 }
 

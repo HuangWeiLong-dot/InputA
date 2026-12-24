@@ -1,5 +1,7 @@
 package com.inputa.next.feature.stats
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,11 +56,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -81,33 +80,15 @@ fun StatsScreen(
 
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            SmallTopAppBar(
+            PageHeader(
                 title = localized("Stats"),
                 subtitle = localized("Your local learning progress"),
-                color = LqColors.bg,
-                titleColor = LqColors.textStrong,
-                subtitleColor = LqColors.muted,
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        backgroundColor = Color.Transparent,
-                        cornerRadius = 20.dp,
-                        minWidth = 40.dp,
-                        minHeight = 40.dp,
-                    ) {
-                        Icon(
-                            LqIcons.ArrowLeft,
-                            contentDescription = localized("Back"),
-                            tint = LqColors.text,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                },
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -140,12 +121,11 @@ fun StatsScreen(
 
             else -> LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = LqSpace.xl,
                     end = LqSpace.xl,
-                    top = LqSpace.md,
+                    top = padding.calculateTopPadding() + LqSpace.md,
                     bottom = LqSpace.xxxl,
                 ),
                 verticalArrangement = Arrangement.spacedBy(LqSpace.md),

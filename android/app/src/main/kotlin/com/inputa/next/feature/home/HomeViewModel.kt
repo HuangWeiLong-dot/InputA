@@ -1,6 +1,5 @@
 package com.inputa.next.feature.home
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.CurrentCourse
@@ -54,8 +53,6 @@ class HomeViewModel @Inject constructor(
         val loading: Boolean = true,
         val refreshing: Boolean = false,
         val error: String? = null,
-        val username: String = "Inputa",
-        val avatarPath: String? = null,
         val languageCode: String = "en",
         val languageName: String = "EN",
         val languageLevel: Int? = null,
@@ -80,7 +77,7 @@ class HomeViewModel @Inject constructor(
         val lessons: List<LessonSummary>,
     )
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
     private var loadJob: Job? = null
 
@@ -127,8 +124,6 @@ class HomeViewModel @Inject constructor(
             val (local, records) = withContext(Dispatchers.IO) {
                 val words = localWords.load(language)
                 State(
-                    username = session.displayUsername() ?: "Inputa",
-                    avatarPath = session.avatarPath(),
                     languageCode = language,
                     languageName = LanguageNames[language] ?: language.uppercase(),
                     knownCount = words.values.count { it == 0 },
@@ -140,8 +135,6 @@ class HomeViewModel @Inject constructor(
             }
             _state.update { state ->
                 state.copy(
-                    username = local.username,
-                    avatarPath = local.avatarPath,
                     languageCode = language,
                     languageName = local.languageName,
                     knownCount = local.knownCount,
@@ -256,20 +249,6 @@ class HomeViewModel @Inject constructor(
             player.stop()
         }
         load(refresh = true)
-    }
-
-    /** 保存本机自定义显示名；空串表示恢复登录用户名。 */
-    fun saveDisplayName(name: String) {
-        session.saveDisplayUsername(name)
-        _state.update { it.copy(username = session.displayUsername() ?: "Inputa") }
-    }
-
-    /** 选完头像后复制到应用私有目录，成功后立即刷新首页头像。 */
-    fun saveAvatar(uri: Uri) {
-        viewModelScope.launch {
-            val path = withContext(Dispatchers.IO) { session.saveAvatar(uri) } ?: return@launch
-            _state.update { it.copy(avatarPath = path) }
-        }
     }
 
     /** 从首页取消书签后立刻刷新 Saved Lessons。 */

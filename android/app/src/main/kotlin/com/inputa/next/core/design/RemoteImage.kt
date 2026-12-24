@@ -111,6 +111,7 @@ fun AvatarImage(
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 18.sp,
 ) {
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
     val bitmap by produceState<ImageBitmap?>(
         initialValue = path?.let { AvatarMemory.get(it) },
         key1 = path,
@@ -123,7 +124,7 @@ fun AvatarImage(
             value = it
             return@produceState
         }
-        val decoded = withContext(Dispatchers.IO) { decodeAvatar(path) }
+        val decoded = withContext(Dispatchers.IO) { decodeAvatar(path, resolver) }
         decoded?.let { AvatarMemory.put(path, it) }
         value = decoded
     }
@@ -157,9 +158,14 @@ private object AvatarMemory {
     }
 }
 
-private fun decodeAvatar(path: String): ImageBitmap? = runCatching {
+private fun decodeAvatar(path: String, resolver: android.content.ContentResolver): ImageBitmap? = runCatching {
+    fun decode(options: BitmapFactory.Options) = if (path.startsWith("content://")) {
+        resolver.openInputStream(android.net.Uri.parse(path))?.use { BitmapFactory.decodeStream(it, null, options) }
+    } else {
+        BitmapFactory.decodeFile(path, options)
+    }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(path, bounds)
+    decode(bounds)
     var sample = 1
     if (bounds.outWidth > 0 && bounds.outHeight > 0) {
         while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) {
@@ -167,5 +173,5 @@ private fun decodeAvatar(path: String): ImageBitmap? = runCatching {
         }
     }
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    BitmapFactory.decodeFile(path, options)?.asImageBitmap()
+    decode(options)?.asImageBitmap()
 }.getOrNull()

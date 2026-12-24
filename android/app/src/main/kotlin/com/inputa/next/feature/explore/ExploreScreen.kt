@@ -1,5 +1,7 @@
 package com.inputa.next.feature.explore
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -31,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,7 +73,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -114,7 +114,6 @@ import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
 
@@ -145,7 +144,7 @@ fun ExploreScreen(
     val shelvesMode = state.showingShelves
     val hasContent = if (shelvesMode) state.shelves.isNotEmpty() else state.lessons.isNotEmpty()
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
@@ -266,12 +265,6 @@ fun ExploreScreen(
     }
 }
 
-/**
- * Quiet Library 标题栏：左对齐大标题 + 右上角排序、刷新两个透明 48dp 工具。
- *
- * 根节点自己吃一次状态栏 inset（Miuix Scaffold 会把 topBar 的实测高度计入内容 padding）；
- * 大字体或窄屏时标题从 hero 30sp 降到 headline 24sp，行高随内容增长而不裁字。
- */
 @Composable
 private fun ExploreTopBar(
     uiLanguage: AppLanguage,
@@ -279,52 +272,18 @@ private fun ExploreTopBar(
     sortable: Boolean,
     onRefresh: () -> Unit,
     onToggleSort: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .statusBarsPadding(),
-    ) {
-        val fontScale = LocalDensity.current.fontScale
-        val compactTitle = maxWidth < 340.dp || fontScale >= 1.4f
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = LqSpace.xl,
-                    end = LqSpace.sm,
-                    top = LqSpace.xs,
-                    bottom = LqSpace.sm,
-                )
-                .heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Explore",
-                color = LqColors.textStrong,
-                fontSize = if (compactTitle) LqType.headline else LqType.hero,
-                lineHeight = if (compactTitle) 30.sp else 36.sp,
-                letterSpacing = if (compactTitle) (-0.4).sp else (-0.6).sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = LqSpace.sm)
-                    .semantics { heading() },
-            )
-            SortAction(
-                ascending = ascending,
-                sortable = sortable,
-                onClick = onToggleSort,
-                uiLanguage = uiLanguage,
-            )
-            RefreshAction(
-                uiLanguage = uiLanguage,
-                onClick = onRefresh,
-            )
-        }
+    PageHeader(title = uiLanguage.translate("Explore")) {
+        SortAction(
+            ascending = ascending,
+            sortable = sortable,
+            onClick = onToggleSort,
+            uiLanguage = uiLanguage,
+        )
+        RefreshAction(
+            uiLanguage = uiLanguage,
+            onClick = onRefresh,
+        )
     }
 }
 

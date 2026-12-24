@@ -1,8 +1,9 @@
 package com.inputa.next.feature.home
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,23 +13,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +45,6 @@ import com.inputa.next.core.data.nativeNameForLanguage
 import com.inputa.next.core.data.scriptForLanguage
 import com.inputa.next.core.design.LqFlagBadge
 import com.inputa.next.core.data.LessonSummary
-import com.inputa.next.core.data.flagForLanguage
-import com.inputa.next.core.design.AvatarImage
 import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqAnimatedCount
@@ -58,12 +52,10 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
-import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LqLevelBadge
-import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqQuietSectionHeader
 import com.inputa.next.core.design.LqShimmerBox
@@ -77,7 +69,6 @@ import com.inputa.next.core.design.formatCompactNumber
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
-import com.inputa.next.feature.common.ProfileSheet
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -88,7 +79,6 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.VerticalDivider
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
@@ -101,17 +91,14 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 fun HomeScreen(
     onOpenLesson: (LessonSummary) -> Unit,
     onOpenStats: () -> Unit,
-    onOpenSettings: () -> Unit,
     onExplore: () -> Unit,
     onOpenVocabulary: () -> Unit,
-    onOpenLanguages: () -> Unit,
     onOpenSaved: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lessonSort by viewModel.lessonSort.collectAsStateWithLifecycle()
-    var showProfile by rememberSaveable { mutableStateOf(false) }
     val uiLanguage = LocalAppLanguage.current
 
     // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
@@ -120,21 +107,11 @@ fun HomeScreen(
         viewModel.load(refresh = hasData)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LqColors.bg),
-    ) {
-        HomeHeader(
-            username = state.username,
-            avatarPath = state.avatarPath,
-            languageName = state.languageName,
-            languageCode = state.languageCode,
-            languageLevel = state.languageLevel,
-            onOpenProfile = { showProfile = true },
-            onOpenSettings = onOpenSettings,
-            onOpenLanguages = onOpenLanguages,
-        )
+    PageScaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = LqColors.bg,
+        topBar = { PageHeader(title = localized("Home")) },
+    ) { padding ->
         PullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { viewModel.load(refresh = true) },
@@ -160,7 +137,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(
                     start = LqSpace.xl,
                     end = LqSpace.xl,
-                    top = LqSpace.md,
+                    top = padding.calculateTopPadding() + LqSpace.md,
                     bottom = 120.dp,
                 ),
             ) {
@@ -298,18 +275,6 @@ fun HomeScreen(
             }
         }
 
-        if (showProfile) {
-            ProfileSheet(
-                username = state.username,
-                avatarPath = state.avatarPath,
-                onPickAvatar = viewModel::saveAvatar,
-                onSave = { name ->
-                    viewModel.saveDisplayName(name)
-                    showProfile = false
-                },
-                onDismiss = { showProfile = false },
-            )
-        }
     }
 }
 
@@ -437,83 +402,6 @@ private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
             Spacer(Modifier.height(3.dp))
             LessonCounts(lesson.localStats, reserveSpace = true)
         }
-    }
-}
-
-@Composable
-private fun HomeHeader(
-    username: String,
-    avatarPath: String?,
-    languageName: String,
-    languageCode: String,
-    languageLevel: Int?,
-    onOpenProfile: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenLanguages: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = LqSpace.xl, end = LqSpace.sm, top = LqSpace.md, bottom = LqSpace.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clickable(onClickLabel = localized("Edit Profile"), onClick = onOpenProfile),
-        ) {
-            AvatarImage(
-                path = avatarPath,
-                fallback = username,
-                modifier = Modifier.fillMaxSize().clip(CircleShape).background(LqColors.surfaceHigh),
-            )
-            LqFlagBadge(
-                code = languageCode,
-                size = 20.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .border(1.dp, LqColors.bg, RoundedCornerShape(7.dp)),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clickable(onClickLabel = localized("Switch language"), onClick = onOpenLanguages)
-                .padding(horizontal = LqSpace.md, vertical = LqSpace.xs),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            RawText(
-                text = username.ifBlank { "Inputa" },
-                color = LqColors.textStrong,
-                fontSize = LqType.section,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val language = localized(languageName)
-                RawText(
-                    text = listOfNotNull(language, languageCode.uppercase(), languageLevel?.let { "Lv.$it" })
-                        .joinToString(" · "),
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = LqColors.muted,
-                    fontSize = LqType.caption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(LqSpace.xs))
-                Icon(LqIcons.ChevronDown, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(14.dp))
-            }
-        }
-        LqIconButton(
-            icon = LqIcons.Settings,
-            contentDescription = localized("Settings"),
-            onClick = onOpenSettings,
-            size = 48.dp,
-            background = Color.Transparent,
-        )
     }
 }
 
@@ -941,68 +829,6 @@ private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
                     DurationLabel(durationSec, Modifier)
                 }
             }
-        }
-    }
-}
-
-/** 语言切换面板：Miuix OverlayBottomSheet，不再手写遮罩和圆角外壳。 */
-@Composable
-private fun LanguageSheet(
-    languages: List<LearningLanguage>,
-    currentCode: String,
-    loading: Boolean,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    OverlayBottomSheet(
-        show = true,
-        title = LocalAppLanguage.current.translate("Learning Languages"),
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onDismiss,
-        endAction = {
-            IconButton(
-                onClick = onDismiss,
-                backgroundColor = Color.Transparent,
-                cornerRadius = 16.dp,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
-            ) {
-                Icon(
-                    LqIcons.X,
-                    contentDescription = localized("Close"),
-                    tint = LqColors.muted,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Switch what you're studying",
-                color = LqColors.muted,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.height(LqSpace.md))
-            when {
-                loading && languages.isEmpty() -> LqLoading(label = "Loading languages…")
-                languages.isEmpty() -> Text(
-                    text = "No languages were returned for this account.",
-                    color = LqColors.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(vertical = LqSpace.xl),
-                )
-
-                else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    items(languages, key = { it.code }) { language ->
-                        LanguageRow(
-                            language = language,
-                            selected = language.code == currentCode,
-                            onClick = { onSelect(language.code) },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(LqSpace.sm))
         }
     }
 }

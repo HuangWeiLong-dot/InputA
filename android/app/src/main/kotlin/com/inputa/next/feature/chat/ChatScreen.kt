@@ -1,5 +1,7 @@
 package com.inputa.next.feature.chat
 
+import com.inputa.next.core.design.PageHeader
+import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +22,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,12 +52,10 @@ import com.inputa.next.core.design.localized
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import com.inputa.next.core.design.LqBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 狐狸聊天：使用用户自己配置的 OpenAI 兼容接口，不再走 LingQ Lynx。 */
@@ -85,28 +81,19 @@ fun ChatScreen(
         }
     }
 
-    Scaffold(
+    PageScaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 内容自己处理导航栏与输入法留白，这里只吃顶栏高度。
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            SmallTopAppBar(
+            PageHeader(
                 title = localized("AI Tutor"),
                 subtitle = if (state.configured) state.model else localized("Connect your own AI endpoint"),
-                color = LqColors.bg,
-                titleColor = LqColors.textStrong,
-                subtitleColor = LqColors.muted,
-                navigationIcon = {
-                    TopBarIcon(
-                        icon = LqIcons.ArrowLeft,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                    )
-                },
+                onBack = onBack,
                 actions = {
                     TopBarIcon(
-                        icon = LqIcons.Settings,
+                        icon = LqIcons.Bot,
                         contentDescription = "AI settings",
                         onClick = viewModel::openSetup,
                     )
@@ -212,73 +199,46 @@ private fun AiSetupSheet(
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    OverlayBottomSheet(
-        show = true,
-        title = localized("Connect your AI"),
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onCancel,
-        endAction = {
-            IconButton(
-                onClick = onCancel,
-                backgroundColor = Color.Transparent,
-                cornerRadius = 16.dp,
-                minWidth = 32.dp,
-                minHeight = 32.dp,
-            ) {
-                Icon(
-                    LqIcons.X,
-                    contentDescription = localized("Close"),
-                    tint = LqColors.muted,
-                    modifier = Modifier.size(15.dp),
+    LqBottomSheet(title = localized("Connect your AI"), onDismiss = onCancel) {
+        Text(
+            text = "Works with any OpenAI-compatible /chat/completions endpoint: OpenAI, DeepSeek, Ollama and one-api are all supported.",
+            color = LqColors.muted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(LqSpace.lg))
+        AiField(
+            label = "Base URL",
+            value = state.baseUrl,
+            onValueChange = onBaseUrl,
+            keyboardType = KeyboardType.Uri,
+        )
+        Spacer(Modifier.height(LqSpace.md))
+        AiField(
+            label = "API Key",
+            value = state.apiKey,
+            onValueChange = onApiKey,
+            password = true,
+        )
+        Spacer(Modifier.height(LqSpace.md))
+        AiField(
+            label = "Model",
+            value = state.model,
+            onValueChange = onModel,
+        )
+        state.error?.let {
+            Spacer(Modifier.height(LqSpace.md))
+            Text(it, color = LqColors.red, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(LqSpace.xl))
+        PrimaryButton(label = "Save AI settings", onClick = onSave)
+        if (state.configured) {
+            Spacer(Modifier.height(LqSpace.sm))
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TextButton(
+                    text = localized("Cancel"),
+                    onClick = onCancel,
                 )
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text(
-                text = "Works with any OpenAI-compatible /chat/completions endpoint: OpenAI, DeepSeek, Ollama and one-api are all supported.",
-                color = LqColors.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
-            Spacer(Modifier.height(LqSpace.lg))
-            AiField(
-                label = "Base URL",
-                value = state.baseUrl,
-                onValueChange = onBaseUrl,
-                keyboardType = KeyboardType.Uri,
-            )
-            Spacer(Modifier.height(LqSpace.md))
-            AiField(
-                label = "API Key",
-                value = state.apiKey,
-                onValueChange = onApiKey,
-                password = true,
-            )
-            Spacer(Modifier.height(LqSpace.md))
-            AiField(
-                label = "Model",
-                value = state.model,
-                onValueChange = onModel,
-            )
-            state.error?.let {
-                Spacer(Modifier.height(LqSpace.md))
-                Text(it, color = LqColors.red, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(LqSpace.xl))
-            PrimaryButton(label = "Save AI settings", onClick = onSave)
-            if (state.configured) {
-                Spacer(Modifier.height(LqSpace.sm))
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    TextButton(
-                        text = localized("Cancel"),
-                        onClick = onCancel,
-                    )
-                }
             }
         }
     }
