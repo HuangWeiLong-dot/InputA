@@ -546,26 +546,68 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
     )
 }
 
-/** 在探索页的书架去重和数量限制之前识别官方引导书架。 */
-private val guidedShelfNames = setOf(
-    "guided_courses", "guided_course", "guidedcourses", "guidedcourse", "引导课程", "指导课程",
+/** 首页使用书架的原始顺序，保留引导课程的分级。 */
+data class HomeShelves(
+    val stories: List<LessonSummary> = emptyList(),
+    val guided: List<LessonSummary> = emptyList(),
 )
 
-internal fun JsonElement.guidedCourses(): List<LessonSummary> =
-    collectObjects { shelf ->
-        val identifiers = listOf(
-            shelf.string("slug", "key", "code", "shelf"),
-            shelf.string("title", "name"),
-            shelf.string("type"),
-        )
-        identifiers.any { value ->
-            value?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_') in
-                guidedShelfNames
+private fun String.shelfKey(): String = lowercase().filter { it.isLetterOrDigit() }
+
+internal fun JsonElement.homeShelves(): HomeShelves {
+    val stories = mutableListOf<LessonSummary>()
+    val guided = mutableListOf<LessonSummary>()
+
+    fun visit(node: JsonElement, section: String? = null, level: Int? = null) {
+        when (node) {
+            is JsonArray -> node.forEach { visit(it, section, level) }
+            is JsonObject -> {
+                val label = listOfNotNull(
+                    node.string("slug", "code", "key", "shelf", "shelfName", "shelf_name", "shelfType", "shelf_type"),
+                    node.string("title", "name"),
+                    node.string("type"),
+                ).map { it.shelfKey() }
+                val current = when {
+                    label.any { it in guidedKeys } -> "guided"
+                    label.any { it in storyKeys } -> "stories"
+                    else -> section
+                }
+                val labelLevel = node.string("title", "name")
+                    ?.takeIf { it.shelfKey() in guidedLevelNames }
+                    ?.let(::levelFromLabel)
+                val currentLevel = node.levelValue() ?: labelLevel ?: level
+                val hasChildren = node.array("items", "contents", "collections", "courses", "shelves", "levels") != null
+                if (current != null && !hasChildren && node.looksLikeLesson()) {
+                    val lesson = node.toLessonSummary() ?: return
+                    if (current == "guided" && lesson.isCourse) {
+                        guided += lesson.copy(level = lesson.level ?: currentLevel)
+                    }
+                    if (current == "stories") stories += lesson
+                    return
+                }
+                node.forEach { (key, value) ->
+                    val childSection = when (key.shelfKey()) {
+                        in storyKeys -> "stories"
+                        in guidedKeys -> "guided"
+                        else -> current
+                    }
+                    val childLevel = if (childSection == "guided") {
+                        key.toIntOrNull()?.takeIf { it in 1..6 }
+                            ?: key.takeIf { it.shelfKey() in guidedLevelNames }?.let(::levelFromLabel)
+                    } else null
+                    visit(value, childSection, childLevel ?: currentLevel)
+                }
+            }
+            else -> Unit
         }
-    }.flatMap { shelf ->
-        val entries = shelf.array("lessons", "items", "contents", "collections")
-        entries?.toLessons().orEmpty()
-    }.filter { it.isCourse }.distinctBy { it.displayKey }
+    }
+    visit(this)
+    return HomeShelves(stories.distinctBy { it.displayKey }, guided.distinctBy { it.displayKey })
+}
+
+private val guidedLevelNames = (1..6).map { lessonLevelLabel(it).shelfKey() }.toSet()
+private val guidedKeys = setOf("guidedcourses", "guidedcourse", "引导课程", "指导课程")
+private val storyKeys = setOf("ministories", "lingqministories", "迷你故事", "微型故事")
 
 internal fun JsonElement.toLessons(level: Int? = null): List<LessonSummary> =
     collectObjects { it.looksLikeLesson() }

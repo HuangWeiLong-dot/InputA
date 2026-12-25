@@ -58,6 +58,7 @@ class HomeViewModel @Inject constructor(
         val languages: List<LearningLanguage> = emptyList(),
         val languagesLoading: Boolean = false,
         val continueLessons: List<LessonSummary> = emptyList(),
+        val miniStories: List<LessonSummary> = emptyList(),
         val guidedCourses: List<LessonSummary> = emptyList(),
         val courses: List<LessonSummary> = emptyList(),
         val lastLesson: LessonSummary? = null,
@@ -116,6 +117,7 @@ class HomeViewModel @Inject constructor(
                     continueLessons = if (languageChanged) emptyList() else it.continueLessons,
                     lastLesson = if (languageChanged) null else it.lastLesson,
                     audioError = null,
+                    miniStories = if (languageChanged) emptyList() else it.miniStories,
                     guidedCourses = if (languageChanged) emptyList() else it.guidedCourses,
                     courses = if (languageChanged || levelChanged) emptyList() else it.courses,
                 )
@@ -168,7 +170,14 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 }
-                val guidedDeferred = async { request { api.guidedCourses(language) } }
+                val shelvesDeferred = async {
+                    request {
+                        val shelves = api.homeShelves(language)
+                        withContext(Dispatchers.Default) {
+                            shelves.copy(stories = shelves.stories.map { it.withLocalCounts(language, records) })
+                        }
+                    }
+                }
                 val coursesDeferred = async {
                     if (storedLevel == null) {
                         val suggested = languagesDeferred.await().firstOrNull { it.code == language }?.level
@@ -196,19 +205,20 @@ class HomeViewModel @Inject constructor(
                 }
 
                 val (activeLevel, coursesResult) = coursesDeferred.await()
-                val guidedResult = guidedDeferred.await()
+                val shelvesResult = shelvesDeferred.await()
                 if (language != session.language() || activeLevel != session.courseLevel(language)) {
                     return@coroutineScope
                 }
-                val guided = guidedResult.getOrDefault(emptyList())
+                val guided = shelvesResult.getOrNull()?.guided.orEmpty()
                 val guidedIds = guided.mapTo(mutableSetOf()) { it.displayKey }
                 val courses = coursesResult.getOrDefault(emptyList()).filterNot { it.displayKey in guidedIds }
                 _state.update { state ->
                     state.copy(
                         loading = false,
                         refreshing = false,
-                        error = coursesResult.exceptionOrNull()?.message ?: guidedResult.exceptionOrNull()?.message,
+                        error = coursesResult.exceptionOrNull()?.message ?: shelvesResult.exceptionOrNull()?.message,
                         languageLevel = activeLevel,
+                        miniStories = shelvesResult.getOrNull()?.stories.orEmpty(),
                         guidedCourses = guided,
                         courses = courses,
                     )

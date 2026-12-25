@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inputa.next.core.data.LessonSummary
@@ -34,6 +35,7 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 fun LessonCard(
     lesson: LessonSummary,
     modifier: Modifier = Modifier,
+    coverHeight: Dp = 148.dp,
     onClick: () -> Unit,
 ) {
     Card(
@@ -48,7 +50,7 @@ fun LessonCard(
             url = lesson.imageUrl,
             title = lesson.title,
             level = lesson.level,
-            modifier = Modifier.fillMaxWidth().height(148.dp).clip(RoundedCornerShape(LqRadius.cover)).background(LqColors.surface),
+            modifier = Modifier.fillMaxWidth().height(coverHeight).clip(RoundedCornerShape(LqRadius.cover)).background(LqColors.surface),
         )
         Spacer(Modifier.height(LqSpace.sm))
         RawText(

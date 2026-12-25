@@ -20,12 +20,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.inputa.next.core.data.lessonLevelLabel
+import com.inputa.next.core.design.LqBottomSheet
+import com.inputa.next.feature.common.LessonListRow
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +93,12 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playback by viewModel.playerState.collectAsStateWithLifecycle()
     val uiLanguage = LocalAppLanguage.current
+    var openShelf by remember(state.languageCode) { mutableStateOf<String?>(null) }
+    val levels = state.guidedCourses.mapNotNull { it.level }.filter { it in 1..6 }.distinct().sorted()
+    var guidedLevel by remember(state.languageCode, state.languageLevel, levels) {
+        mutableStateOf(state.languageLevel?.takeIf { it in levels } ?: levels.firstOrNull())
+    }
+    val guided = state.guidedCourses.filter { guidedLevel == null || it.level == guidedLevel }
 
     // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
     LaunchedEffect(Unit) {
@@ -154,7 +169,58 @@ fun HomeScreen(
                 }
 
                 courseShelf("Continue Studying", state.continueLessons, onOpenLesson, onExplore)
-                courseShelf("Guided Course", state.guidedCourses, onOpenLesson)
+                if (state.miniStories.isNotEmpty()) {
+                    item(key = "mini-stories") {
+                        LqQuietSectionHeader(
+                            title = "Mini Stories",
+                            actionLabel = "See all",
+                            onAction = { openShelf = "Mini Stories" },
+                        )
+                        FeaturedRow(state.miniStories, onOpenLesson)
+                    }
+                }
+                if (guided.isNotEmpty()) {
+                    item(key = "guided-courses") {
+                        LqQuietSectionHeader(title = "Guided Courses")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val rail = rememberLazyListState(
+                                initialFirstVisibleItemIndex = levels.indexOf(guidedLevel).coerceAtLeast(0),
+                            )
+                            LazyRow(Modifier.weight(1f), state = rail) {
+                                items(levels, key = { it }) { level ->
+                                    val selected = level == guidedLevel
+                                    val tint = if (selected) LqColors.textStrong else LqColors.muted
+                                    TextButton(
+                                        text = localized(lessonLevelLabel(level)),
+                                        onClick = { guidedLevel = level },
+                                        insideMargin = PaddingValues(horizontal = LqSpace.sm),
+                                        textStyle = TextStyle(
+                                            fontSize = LqType.body,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        ),
+                                        colors = ButtonDefaults.textButtonColors(
+                                            color = Color.Transparent,
+                                            textColor = tint,
+                                            disabledColor = Color.Transparent,
+                                            disabledTextColor = tint,
+                                        ),
+                                    )
+                                }
+                            }
+                            TextButton(
+                                text = localized("See all"),
+                                onClick = { openShelf = "Guided Courses" },
+                                colors = ButtonDefaults.textButtonColors(
+                                    color = Color.Transparent,
+                                    textColor = LqColors.blue,
+                                    disabledColor = Color.Transparent,
+                                    disabledTextColor = LqColors.blue,
+                                ),
+                            )
+                        }
+                        androidx.compose.runtime.key(guidedLevel) { FeaturedRow(guided, onOpenLesson) }
+                    }
+                }
                 courseShelf("Courses", state.courses, onOpenLesson)
 
                 if (state.loading && state.courses.isEmpty() && state.guidedCourses.isEmpty()) {
@@ -180,7 +246,34 @@ fun HomeScreen(
                 }
             }
         }
+        openShelf?.let { title ->
+            val lessons = if (title == "Mini Stories") state.miniStories else guided
+            LqBottomSheet(title = localized(title), onDismiss = { openShelf = null }) {
+                lessons.forEach { lesson ->
+                    LessonListRow(lesson, modifier = Modifier.padding(horizontal = LqSpace.xl), onClick = {
+                        openShelf = null
+                        onOpenLesson(lesson)
+                    })
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun FeaturedRow(lessons: List<LessonSummary>, onOpenLesson: (LessonSummary) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cardWidth = maxWidth * 0.72f
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(LqSpace.lg)) {
+            items(lessons, key = { it.displayKey }) { lesson ->
+                LessonCard(
+                    lesson = lesson,
+                    modifier = Modifier.width(cardWidth),
+                    coverHeight = cardWidth * 0.62f,
+                    onClick = { onOpenLesson(lesson) },
+                )
+            }
+        }
     }
 }
 

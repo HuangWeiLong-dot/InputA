@@ -222,9 +222,18 @@ class LingqApi @Inject constructor(
     // 课程列表
     // -----------------------------------------------------------------------
 
-    /** 只读当前语言的官方引导书架，保留服务端顺序和跨等级的课程。 */
-    suspend fun guidedCourses(language: String): List<LessonSummary> =
-        loadShelves(language, null).guidedCourses()
+    /** 小故事书架可能直接列出单课，也可能只给出官方合集。 */
+    suspend fun homeShelves(language: String): HomeShelves {
+        val shelves = loadShelves(language, null).homeShelves()
+        val stories = shelves.stories.filterNot { it.isCourse }
+        if (stories.isNotEmpty()) return shelves.copy(stories = stories)
+
+        val collection = shelves.stories.firstOrNull { it.isCourse }
+            ?: searchLessons(language, query = "LingQ Mini Stories", type = "collection")
+                .firstOrNull { it.isCourse && it.title.startsWith("LingQ Mini Stories", ignoreCase = true) }
+        val lessons = collection?.let { courseDetail(language, it).lessons }.orEmpty()
+        return shelves.copy(stories = lessons)
+    }
 
     suspend fun searchLessons(
         language: String,
