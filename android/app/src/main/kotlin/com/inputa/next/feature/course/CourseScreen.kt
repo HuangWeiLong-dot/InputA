@@ -59,8 +59,6 @@ import com.inputa.next.core.design.translate
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 /** 课程/合集详情：封面 + 简介 + 每集列表。 */
 @Composable
@@ -326,7 +324,6 @@ private fun CourseLessonRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            LqLevelBadge(lesson.level, compact = true)
             DurationLabel(lesson.durationSec)
             LessonCounts(lesson.localStats)
         }

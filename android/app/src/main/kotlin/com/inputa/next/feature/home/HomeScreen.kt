@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,14 +26,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -40,25 +40,22 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LearningLanguage
-import com.inputa.next.core.data.LessonSort
+import com.inputa.next.feature.common.LessonCard
+import com.inputa.next.feature.common.LessonCardData
+import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.data.nativeNameForLanguage
 import com.inputa.next.core.data.scriptForLanguage
 import com.inputa.next.core.design.LqFlagBadge
 import com.inputa.next.core.data.LessonSummary
-import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqAnimatedCount
 import com.inputa.next.core.design.LqColors
-import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LessonKind
-import com.inputa.next.core.design.LessonCounts
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqQuietSectionHeader
-import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqSourceTag
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -69,41 +66,28 @@ import com.inputa.next.core.design.formatCompactNumber
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-/**
- * LingQ 7 首页：头像/语言 → 本地词汇统计 → Continue Studying → Picked For You。
- *
- * #58：层级按「统计 → 继续学习 → 推荐」重排，区块标题用 LqQuietSectionHeader / SmallTitle，
- * 列表行改用 Miuix Card / BasicComponent 提供按下反馈，加载/空/错误状态统一走共享占位组件。
- */
 @Composable
 fun HomeScreen(
     onOpenLesson: (LessonSummary) -> Unit,
     onOpenStats: () -> Unit,
     onExplore: () -> Unit,
-    onOpenVocabulary: () -> Unit,
-    onOpenSaved: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val lessonSort by viewModel.lessonSort.collectAsStateWithLifecycle()
+    val playback by viewModel.playerState.collectAsStateWithLifecycle()
     val uiLanguage = LocalAppLanguage.current
 
     // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
     LaunchedEffect(Unit) {
-        val hasData = state.continueLessons.isNotEmpty() || state.picked.isNotEmpty()
+        val hasData = state.continueLessons.isNotEmpty() || state.courses.isNotEmpty() || state.guidedCourses.isNotEmpty()
         viewModel.load(refresh = hasData)
     }
 
@@ -154,116 +138,38 @@ fun HomeScreen(
                 state.lastLesson?.let { lesson ->
                     item(key = "last-lesson-${lesson.id}") {
                         Spacer(Modifier.height(LqSpace.md))
-                        LastLessonCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
+                        val current = playback.entry?.lessonId == lesson.id
+                        LastLessonCard(
+                            lesson = lesson,
+                            playing = current && playback.playing,
+                            preparing = current && playback.preparing,
+                            onPlay = { viewModel.playPause(lesson) },
+                            onClick = { onOpenLesson(lesson) },
+                        )
+                        val audioError = state.audioError ?: playback.error?.takeIf { current }
+                        if (audioError != null) {
+                            Text(audioError, color = LqColors.muted, fontSize = LqType.caption)
+                        }
                     }
                 }
 
-                if (state.loading && state.continueLessons.isEmpty() && state.picked.isEmpty()) {
-                    item(key = "loading") {
-                        HomeSkeleton()
-                    }
-                }
+                courseShelf("Continue Studying", state.continueLessons, onOpenLesson, onExplore)
+                courseShelf("Guided Course", state.guidedCourses, onOpenLesson)
+                courseShelf("Courses", state.courses, onOpenLesson)
 
-                if (state.error != null && state.picked.isEmpty()) {
+                if (state.loading && state.courses.isEmpty() && state.guidedCourses.isEmpty()) {
+                    item(key = "loading") { LqLoading() }
+                } else if (state.error != null) {
                     item(key = "error") {
                         LqErrorState(message = state.error.orEmpty(), onRetry = { viewModel.load() })
                     }
-                }
-
-                if (state.continueLessons.isNotEmpty()) {
-                    item(key = "continue-header") {
-                        LqQuietSectionHeader(
-                            title = "Continue Studying",
-                            actionLabel = "View All",
-                            onAction = onExplore,
-                        )
-                    }
-                    item(key = "continue-row") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
-                            contentPadding = PaddingValues(end = LqSpace.xl),
-                        ) {
-                            items(state.continueLessons, key = { it.displayKey }) { lesson ->
-                                ContinueCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
-                            }
-                        }
-                    }
-                }
-
-                if (state.savedLessons.isNotEmpty()) {
-                    item(key = "saved-header") {
-                        LqQuietSectionHeader(
-                            title = "Saved Lessons",
-                            actionLabel = "View All",
-                            onAction = onOpenSaved,
-                        )
-                    }
-                    item(key = "saved-row") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
-                            contentPadding = PaddingValues(end = LqSpace.xl),
-                        ) {
-                            items(state.savedLessons, key = { "saved-${it.displayKey}" }) { lesson ->
-                                SavedCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
-                            }
-                        }
-                    }
-                }
-
-                if (state.pickedSections.isNotEmpty()) {
-                    item(key = "picked-header") {
-                        Spacer(Modifier.height(LqSpace.xxl))
-                        PickedHeader(
-                            lessonSort = lessonSort,
-                            onToggleSort = viewModel::toggleLessonSort,
-                            onSearch = onExplore,
-                        )
-                    }
-                    state.pickedSections.forEach { section ->
-                        item(key = "picked-${section.title}-title") {
-                            LevelSubheader(section)
-                        }
-                        item(key = "picked-${section.title}-list") {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = LqRadius.card,
-                                insideMargin = PaddingValues(0.dp),
-                                colors = CardDefaults.defaultColors(
-                                    color = LqColors.bgSoft,
-                                    contentColor = LqColors.text,
-                                ),
-                            ) {
-                                section.lessons.forEachIndexed { index, lesson ->
-                                    if (index > 0) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(
-                                                start = LqSpace.md + 74.dp + 8.dp,
-                                                end = LqSpace.md,
-                                            ),
-                                            color = LqColors.border,
-                                        )
-                                    }
-                                    PickedRow(lesson = lesson, onClick = { onOpenLesson(lesson) })
-                                }
-                            }
-                            Spacer(Modifier.height(LqSpace.xl))
-                        }
-                    }
-                }
-
-                if (!state.loading && !state.refreshing && state.picked.isEmpty() && state.error == null) {
+                } else if (!state.refreshing && state.courses.isEmpty() && state.guidedCourses.isEmpty()) {
                     item(key = "empty") {
-                        LqQuietSectionHeader(title = "Picked For You")
+                        LqQuietSectionHeader(title = "Courses")
                         LqEmptyState(
-                            title = if (state.languageLevel == null) "No lessons yet" else "No matching lessons",
-                            message = if (state.languageLevel == null) {
-                                "Find something you want to read or listen to in Explore."
-                            } else {
-                                "Try another level or keyword."
-                            },
-                            icon = LqIcons.BookOpen,
+                            title = "No matching courses",
+                            message = "Try another level or keyword.",
                             actionLabel = "Explore lessons",
-                            actionHeight = 48.dp,
                             onAction = onExplore,
                         )
                     }
@@ -278,129 +184,108 @@ fun HomeScreen(
     }
 }
 
-/** 继续上一课程：封面 + 标题 + 圆形播放键，整卡可点。 */
-@Composable
-private fun LastLessonCard(lesson: LessonSummary, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = LqRadius.card,
-        insideMargin = PaddingValues(LqSpace.md),
-        colors = CardDefaults.defaultColors(
-            color = LqColors.bgSoft,
-            contentColor = LqColors.text,
-        ),
-        pressFeedbackType = PressFeedbackType.Sink,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(LqRadius.cover)),
-            ) {
-                RemoteImage(
-                    url = lesson.imageUrl,
-                    title = lesson.title,
-                    level = lesson.level,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LqDot(LqColors.blue, 5.dp)
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "CONTINUE WHERE YOU LEFT OFF",
-                        color = LqColors.blue,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                LessonKind(lesson)
-                RawText(
-                    text = lesson.title,
-                    color = LqColors.textStrong,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                LessonCounts(lesson.localStats)
-                if (!lesson.collectionTitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    RawText(
-                        text = lesson.collectionTitle,
-                        color = LqColors.muted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.width(LqSpace.sm))
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier.padding(LqSpace.xs),
-                backgroundColor = LqColors.blueStrong,
-                cornerRadius = 20.dp,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
-            ) {
-                Icon(
-                    LqIcons.Play,
-                    contentDescription = localized("Continue lesson"),
-                    tint = Color.White,
-                    modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                )
+private fun LazyListScope.courseShelf(
+    title: String,
+    lessons: List<LessonSummary>,
+    onOpenLesson: (LessonSummary) -> Unit,
+    onExplore: (() -> Unit)? = null,
+) {
+    if (lessons.isEmpty()) return
+    item(key = title) {
+        LqQuietSectionHeader(
+            title = title,
+            actionLabel = if (onExplore != null) "View All" else null,
+            onAction = onExplore,
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(LqSpace.md)) {
+            items(lessons, key = { it.displayKey }) { lesson ->
+                LessonCard(lesson, Modifier.width(180.dp)) { onOpenLesson(lesson) }
             }
         }
     }
 }
 
-/** 本机收藏的课程卡，横向滚动。 */
 @Composable
-private fun SavedCard(lesson: LessonSummary, onClick: () -> Unit) {
+private fun LastLessonCard(
+    lesson: LessonSummary,
+    playing: Boolean,
+    preparing: Boolean,
+    onPlay: () -> Unit,
+    onClick: () -> Unit,
+) {
     Card(
         onClick = onClick,
-        modifier = Modifier.width(210.dp),
+        modifier = Modifier.fillMaxWidth(),
         cornerRadius = LqRadius.card,
-        insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(
-            color = LqColors.bgSoft,
-            contentColor = LqColors.text,
-        ),
+        insideMargin = PaddingValues(LqSpace.md),
+        colors = CardDefaults.defaultColors(color = LqColors.bgSoft, contentColor = LqColors.text),
         pressFeedbackType = PressFeedbackType.Sink,
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(104.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
+        ) {
             RemoteImage(
                 url = lesson.imageUrl,
                 title = lesson.title,
                 level = lesson.level,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.size(84.dp).clip(RoundedCornerShape(LqRadius.cover)).background(LqColors.surface),
             )
-            LqLevelBadge(
-                level = lesson.level,
-                modifier = Modifier.align(Alignment.BottomStart).padding(LqSpace.sm),
-                compact = true,
-            )
-        }
-        Column(modifier = Modifier.padding(LqSpace.md)) {
-            LessonKind(lesson)
-            RawText(
-                text = lesson.title,
-                color = LqColors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 18.sp,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            LessonCounts(lesson.localStats, reserveSpace = true)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "CONTINUE WHERE YOU LEFT OFF",
+                    color = LqColors.blue,
+                    fontSize = LqType.micro,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                )
+                Spacer(Modifier.height(LqSpace.xs))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        RawText(
+                            text = lesson.title,
+                            color = LqColors.textStrong,
+                            fontSize = LqType.title,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!lesson.collectionTitle.isNullOrBlank()) {
+                            Spacer(Modifier.height(LqSpace.xs))
+                            RawText(
+                                text = lesson.collectionTitle,
+                                color = LqColors.muted,
+                                fontSize = LqType.caption,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(LqSpace.sm))
+                    IconButton(
+                        onClick = onPlay,
+                        enabled = !preparing,
+                        backgroundColor = LqColors.blueStrong,
+                        cornerRadius = LqRadius.control,
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ) {
+                        Icon(
+                            imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                            contentDescription = localized(if (playing) "Pause" else "Play"),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(LqSpace.sm))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.weight(1f)) { LessonCardData(lesson) }
+                    Spacer(Modifier.width(LqSpace.xs))
+                    LessonKind(lesson, showCount = false)
+                }
+            }
         }
     }
 }
@@ -504,332 +389,6 @@ private fun BandDivider() {
             .height(24.dp),
     ) {
         VerticalDivider(color = LqColors.border)
-    }
-}
-
-/**
- * 首页首次加载时的骨架：区块标题、横向课程卡、列表行都用同一套占位块，
- * 数据到达后原地替换，不会出现空白或高度跳动。
- */
-@Composable
-private fun HomeSkeleton() {
-    Column {
-        Spacer(Modifier.height(LqSpace.xxl))
-        LqShimmerBox(modifier = Modifier.width(150.dp).height(18.dp), cornerRadius = 6.dp)
-        Spacer(Modifier.height(LqSpace.md))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(LqSpace.md)) {
-            items(2) {
-                Column(Modifier.width(272.dp)) {
-                    LqShimmerBox(
-                        modifier = Modifier.width(272.dp).height(150.dp),
-                        cornerRadius = LqRadius.card,
-                    )
-                    Spacer(Modifier.height(LqSpace.sm))
-                    repeat(2) {
-                        LqShimmerBox(Modifier.fillMaxWidth(0.85f).height(16.dp))
-                        Spacer(Modifier.height(LqSpace.sm))
-                    }
-                    LqShimmerBox(Modifier.width(144.dp).height(12.dp))
-                    Spacer(Modifier.height(LqSpace.md))
-                    LqShimmerBox(Modifier.fillMaxWidth().height(4.dp))
-                    Spacer(Modifier.height(LqSpace.sm))
-                    LqShimmerBox(Modifier.width(200.dp).height(14.dp))
-                }
-            }
-        }
-        Spacer(Modifier.height(LqSpace.xxl))
-        LqShimmerBox(modifier = Modifier.width(120.dp).height(18.dp), cornerRadius = 6.dp)
-        Spacer(Modifier.height(LqSpace.md))
-        repeat(3) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = LqSpace.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LqShimmerBox(modifier = Modifier.size(74.dp), cornerRadius = LqRadius.control)
-                Spacer(Modifier.width(LqSpace.md))
-                Column(modifier = Modifier.weight(1f)) {
-                    LqShimmerBox(
-                        modifier = Modifier.fillMaxWidth(0.75f).height(14.dp),
-                        cornerRadius = 4.dp,
-                    )
-                    Spacer(Modifier.height(LqSpace.xs))
-                    LqShimmerBox(
-                        modifier = Modifier.fillMaxWidth(0.45f).height(12.dp),
-                        cornerRadius = 4.dp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 继续学习卡片：封面 + 标题 + 完成状态，整卡可点。 */
-@Composable
-private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.width(272.dp),
-        cornerRadius = LqRadius.card,
-        insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(
-            color = LqColors.bgSoft,
-            contentColor = LqColors.text,
-        ),
-        pressFeedbackType = PressFeedbackType.Sink,
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().height(150.dp)) {
-            RemoteImage(
-                url = lesson.imageUrl,
-                title = lesson.title,
-                level = lesson.level,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                            startY = 120f,
-                        ),
-                    ),
-            )
-            LqLevelBadge(
-                level = lesson.level,
-                modifier = Modifier.align(Alignment.BottomStart).padding(LqSpace.md),
-                compact = true,
-            )
-            if (lesson.durationSec != null) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(LqSpace.md)
-                        .clip(RoundedCornerShape(LqRadius.pill))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = LqSpace.sm, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LqIcons.Clock, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
-                    Spacer(Modifier.width(3.dp))
-                    DurationLabel(lesson.durationSec, color = Color.White)
-                }
-            }
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(LqSpace.md),
-                backgroundColor = Color.White,
-                cornerRadius = 18.dp,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
-            ) {
-                Icon(
-                    LqIcons.Play,
-                    contentDescription = localized("Open lesson"),
-                    tint = Color(0xFF111113),
-                    modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                )
-            }
-        }
-        Column(modifier = Modifier.padding(LqSpace.md)) {
-            LessonKind(lesson)
-            RawText(
-                text = lesson.title,
-                color = LqColors.textStrong,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!lesson.collectionTitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                RawText(
-                    text = lesson.collectionTitle,
-                    color = LqColors.muted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(LqSpace.md))
-            LqProgressBar(progress = if (lesson.isCompleted) 1f else 0f, height = 4.dp)
-            Spacer(Modifier.height(LqSpace.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { LessonCounts(lesson.localStats) }
-                if (lesson.isCompleted) {
-                    Icon(LqIcons.Check, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("Completed", color = LqColors.green, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                } else {
-                    Text("Continue", color = LqColors.blue, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-    }
-}
-
-/** Picked For You 的区块标题 + 排序/搜索入口。 */
-@Composable
-private fun PickedHeader(
-    lessonSort: LessonSort,
-    onToggleSort: () -> Unit,
-    onSearch: () -> Unit,
-) {
-    val uiLanguage = LocalAppLanguage.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "Picked For You",
-            color = LqColors.textStrong,
-            fontSize = LqType.section,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(
-            text = if (lessonSort == LessonSort.Ascending) "A→Z" else "Z→A",
-            onClick = onToggleSort,
-            cornerRadius = LqRadius.pill,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
-            insideMargin = PaddingValues(horizontal = LqSpace.sm, vertical = 0.dp),
-            textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            colors = ButtonDefaults.textButtonColors(
-                color = Color.Transparent,
-                disabledColor = Color.Transparent,
-                textColor = LqColors.blue,
-                disabledTextColor = LqColors.blue,
-            ),
-        )
-        TextButton(
-            text = uiLanguage.translate("Search"),
-            onClick = onSearch,
-            cornerRadius = LqRadius.pill,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
-            insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = 0.dp),
-            textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-            colors = ButtonDefaults.textButtonColors(
-                color = Color.Transparent,
-                disabledColor = Color.Transparent,
-                textColor = LqColors.blue,
-                disabledTextColor = LqColors.blue,
-            ),
-        )
-    }
-}
-
-/** Picked For You 里的等级小标题：Beginner / Intermediate / Advanced。 */
-@Composable
-private fun LevelSubheader(section: HomeViewModel.LevelSection) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = LqSpace.lg, bottom = LqSpace.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (section.level != null) {
-            LqLevelBadge(level = section.level, compact = true)
-            Spacer(Modifier.width(LqSpace.sm))
-        }
-        SmallTitle(
-            text = LocalAppLanguage.current.translate(section.title),
-            modifier = Modifier.weight(1f),
-            textColor = LqColors.textStrong,
-            insideMargin = PaddingValues(0.dp),
-        )
-        Text(
-            text = "${section.lessons.size} lessons",
-            color = LqColors.faint,
-            fontSize = 11.sp,
-        )
-    }
-}
-
-@Composable
-private fun PickedRow(lesson: LessonSummary, onClick: () -> Unit) {
-    BasicComponent(
-        modifier = Modifier.fillMaxWidth(),
-        startAction = {
-            Box(
-                modifier = Modifier
-                    .size(74.dp)
-                    .clip(RoundedCornerShape(LqRadius.cover)),
-            ) {
-                RemoteImage(
-                    url = lesson.imageUrl,
-                    title = lesson.title,
-                    level = lesson.level,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (lesson.durationSec != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.6f))
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            text = "${(lesson.durationSec / 60).coerceAtLeast(1)}m",
-                            color = Color.White,
-                            fontSize = 9.sp,
-                        )
-                    }
-                }
-            }
-        },
-        endActions = {
-            Icon(
-                LqIcons.ChevronRight,
-                contentDescription = null,
-                tint = LqColors.faint,
-                modifier = Modifier.size(18.dp),
-            )
-        },
-        insideMargin = PaddingValues(horizontal = LqSpace.md, vertical = LqSpace.md),
-        onClick = onClick,
-    ) {
-        LessonKind(lesson)
-        RawText(
-            text = lesson.title,
-            color = LqColors.text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!lesson.collectionTitle.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            RawText(
-                text = lesson.collectionTitle,
-                color = LqColors.muted,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        LessonCounts(lesson.localStats)
-        val durationSec = lesson.durationSec
-        if (lesson.level != null || durationSec != null) {
-            Spacer(Modifier.height(LqSpace.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LqLevelBadge(level = lesson.level, compact = true)
-                if (durationSec != null) {
-                    if (lesson.level != null) {
-                        Spacer(Modifier.width(LqSpace.sm))
-                    }
-                    Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(11.dp))
-                    Spacer(Modifier.width(3.dp))
-                    DurationLabel(durationSec, Modifier)
-                }
-            }
-        }
     }
 }
 

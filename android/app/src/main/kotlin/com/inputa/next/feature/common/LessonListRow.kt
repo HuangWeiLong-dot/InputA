@@ -34,7 +34,7 @@ import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLevelBadge
+import com.inputa.next.core.design.LessonKind
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.RawText
@@ -109,7 +109,7 @@ fun LessonListRow(
             }
             Spacer(Modifier.height(LqSpace.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LqLevelBadge(level = lesson.level, compact = true)
+                LessonKind(lesson)
                 lesson.newWordsCount?.let {
                     Spacer(Modifier.width(LqSpace.sm))
                     LqDot(LqColors.blue, 5.dp)

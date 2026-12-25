@@ -87,27 +87,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.ExploreProvider
 import com.inputa.next.core.data.LessonSort
 import com.inputa.next.core.data.LessonSummary
+import com.inputa.next.feature.common.LessonCard
 import com.inputa.next.core.data.ShelfSection
 import com.inputa.next.core.data.lessonLevelLabel
 import com.inputa.next.core.data.sortWouldChange
 import com.inputa.next.core.design.AppLanguage
-import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqColors
-import com.inputa.next.core.design.LqDot
 import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LessonKind
-import com.inputa.next.core.design.LessonCounts
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqShimmerBox
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
 import com.inputa.next.core.design.RawText
-import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.translate
 import kotlinx.coroutines.flow.first
@@ -1047,7 +1042,7 @@ private fun ResultsContent(
             )
         }
         gridItems(lessons, key = { it.displayKey }) { lesson ->
-            ExploreLessonCard(
+            LessonCard(
                 lesson = lesson,
                 onClick = { onOpenLesson(lesson) },
             )
@@ -1064,97 +1059,13 @@ private fun LessonCardGrid(
         lessons.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
                 row.forEach { lesson ->
-                    ExploreLessonCard(
+                    LessonCard(
                         lesson = lesson,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenLesson(lesson) },
                     )
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExploreLessonCard(
-    lesson: LessonSummary,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Column(
-        modifier = modifier
-            .graphicsLayer { alpha = if (pressed) 0.86f else 1f }
-            .clip(RoundedCornerShape(LqRadius.card))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(148.dp)
-                .clip(RoundedCornerShape(LqRadius.card)),
-        ) {
-            RemoteImage(
-                url = lesson.imageUrl,
-                title = lesson.title,
-                level = lesson.level,
-                modifier = Modifier.fillMaxSize(),
-            )
-            LqLevelBadge(
-                level = lesson.level,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                compact = true,
-            )
-            if (lesson.durationSec != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = "${(lesson.durationSec / 60).coerceAtLeast(1)}m",
-                        color = Color.White,
-                        fontSize = 9.sp,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(LqSpace.sm))
-        LessonKind(lesson)
-        RawText(
-            text = lesson.title,
-            color = LqColors.text,
-            fontSize = LqType.body,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            minLines = 2,
-        )
-        if (!lesson.collectionTitle.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            RawText(
-                text = lesson.collectionTitle.orEmpty(),
-                color = LqColors.muted,
-                fontSize = LqType.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(LqSpace.xs))
-        LessonCounts(lesson.localStats)
-        lesson.durationSec?.takeIf { it > 0 }?.let { duration ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(LqIcons.Clock, contentDescription = null, tint = LqColors.faint, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                DurationLabel(duration, Modifier)
             }
         }
     }

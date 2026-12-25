@@ -44,19 +44,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.Meaning
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqProgressBar
-import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
-import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -134,7 +129,6 @@ fun ReviewScreen(
                                     fontSize = 12.sp,
                                     modifier = Modifier.weight(1f),
                                 )
-                                LqLevelBadge(level = card.level)
                             }
                             Spacer(Modifier.height(LqSpace.sm))
                             LqProgressBar(

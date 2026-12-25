@@ -222,14 +222,9 @@ class LingqApi @Inject constructor(
     // 课程列表
     // -----------------------------------------------------------------------
 
-    /** 书架/推荐课程。 */
-    suspend fun shelves(language: String, level: Int? = null): List<LessonSummary> {
-        val root = getJson(
-            "api/v3/$language/shelves/",
-            mapOf("suppress" to "true", "level" to level?.toString()),
-        )
-        return root.toLessons(level)
-    }
+    /** 只读当前语言的官方引导书架，保留服务端顺序和跨等级的课程。 */
+    suspend fun guidedCourses(language: String): List<LessonSummary> =
+        loadShelves(language, null).guidedCourses()
 
     suspend fun searchLessons(
         language: String,
@@ -329,21 +324,11 @@ class LingqApi @Inject constructor(
         return fallback.filter { it.isTaken || it.isCompleted }
     }
 
-    /** 推荐、普通搜索和书架都遵守同一等级，取消时停止后续请求。 */
-    suspend fun pickedForYou(language: String, level: Int? = null): List<LessonSummary> {
-        val pageSize = if (level == null) 20 else 40
-        for (sort in listOf("recommended", null)) {
-            val lessons = try {
-                searchLessons(language, level = level, sortBy = sort, pageSize = pageSize)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: ApiException) {
-                continue
-            }
-            if (lessons.isNotEmpty()) return lessons
-        }
-        return shelves(language, level)
-    }
+    private suspend fun loadShelves(language: String, level: Int?): JsonElement =
+        getJson(
+            "api/v3/$language/shelves/",
+            mapOf("suppress" to "true", "level" to level?.toString()),
+        )
 
     /**
      * 资料库按书架分组。shelves 接口可能返回
@@ -351,10 +336,7 @@ class LingqApi @Inject constructor(
      * 两种都兼容，解析不出分组时归到一个 “Lessons” 书架。
      */
     suspend fun shelfSections(language: String, level: Int? = null): List<ShelfSection> {
-        val root = getJson(
-            "api/v3/$language/shelves/",
-            mapOf("suppress" to "true", "level" to level?.toString()),
-        )
+        val root = loadShelves(language, level)
         val grouped = root.collectObjects { obj ->
             obj.string("title", "name") != null &&
                 obj.array("lessons", "items", "contents") != null
@@ -575,8 +557,11 @@ class LingqApi @Inject constructor(
 
     /** 课程音频直链：部分列表接口不带 audioUrl，打开课程时按 id 再读一次。 */
     suspend fun lessonAudioUrl(language: String, lessonId: Int): String? {
-        val root = runCatching { getJson("api/v3/$language/lessons/$lessonId/") }.getOrNull()
-            ?: return null
+        val root = try {
+            getJson("api/v3/$language/lessons/$lessonId/")
+        } catch (_: ApiException) {
+            return null
+        }
         val obj = unwrapSingle(root) ?: return null
         return obj.string("audioUrl", "audio_url")
             ?: obj.obj("audio")?.string("url", "audioUrl", "audio_url")

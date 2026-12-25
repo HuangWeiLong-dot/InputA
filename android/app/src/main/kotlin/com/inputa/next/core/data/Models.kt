@@ -371,7 +371,7 @@ internal fun JsonObject.array(vararg keys: String): JsonArray? {
 }
 
 /**
- * 解析课程等级。LingQ 的 `level` 有三种形态，必须都能读出来，否则封面角标只能显示问号：
+ * 解析课程等级。LingQ 的 `level` 有三种形态，必须都能读出来，供筛选和预览使用：
  * 数字、数字字符串，或 `{id, value, label}` 对象；少数接口只给 "Beginner 1" 这样的标签。
  */
 internal fun JsonObject.levelValue(): Int? =
@@ -545,6 +545,27 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
         libraryId = if (isCourse) int("collectionId", "collection_id", "id", "pk") else int("id", "pk"),
     )
 }
+
+/** 在探索页的书架去重和数量限制之前识别官方引导书架。 */
+private val guidedShelfNames = setOf(
+    "guided_courses", "guided_course", "guidedcourses", "guidedcourse", "引导课程", "指导课程",
+)
+
+internal fun JsonElement.guidedCourses(): List<LessonSummary> =
+    collectObjects { shelf ->
+        val identifiers = listOf(
+            shelf.string("slug", "key", "code", "shelf"),
+            shelf.string("title", "name"),
+            shelf.string("type"),
+        )
+        identifiers.any { value ->
+            value?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_') in
+                guidedShelfNames
+        }
+    }.flatMap { shelf ->
+        val entries = shelf.array("lessons", "items", "contents", "collections")
+        entries?.toLessons().orEmpty()
+    }.filter { it.isCourse }.distinctBy { it.displayKey }
 
 internal fun JsonElement.toLessons(level: Int? = null): List<LessonSummary> =
     collectObjects { it.looksLikeLesson() }
