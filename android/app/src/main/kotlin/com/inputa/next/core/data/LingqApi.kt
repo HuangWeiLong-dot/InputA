@@ -222,18 +222,29 @@ class LingqApi @Inject constructor(
     // 课程列表
     // -----------------------------------------------------------------------
 
-    /** 小故事书架可能直接列出单课，也可能只给出官方合集。 */
+    /** 按原始书架分组，不能用普通合集搜索填充引导课程。 */
     suspend fun homeShelves(language: String): HomeShelves {
         val shelves = loadShelves(language, null).homeShelves()
         val stories = shelves.stories.filterNot { it.isCourse }
-        if (stories.isNotEmpty()) return shelves.copy(stories = stories)
-
-        val collection = shelves.stories.firstOrNull { it.isCourse }
-            ?: searchLessons(language, query = "LingQ Mini Stories", type = "collection")
-                .firstOrNull { it.isCourse && it.title.startsWith("LingQ Mini Stories", ignoreCase = true) }
-        val lessons = collection?.let { courseDetail(language, it).lessons }.orEmpty()
-        return shelves.copy(stories = lessons)
+        val collection = shelves.stories.singleOrNull { it.isCourse }
+        val lessons = when {
+            collection != null -> courseDetail(language, collection).lessons.ifEmpty { stories }
+            stories.isNotEmpty() -> stories
+            else -> {
+                val matches = searchLessons(language, query = "LingQ Mini Stories", type = "collection")
+                    .filter { it.isCourse && it.title.startsWith("LingQ Mini Stories", ignoreCase = true) }
+                val exact = matches.singleOrNull { it.title.equals("LingQ Mini Stories", ignoreCase = true) }
+                val course = exact ?: matches.singleOrNull()
+                course?.let { courseDetail(language, it).lessons }.orEmpty()
+            }
+        }
+        return shelves.copy(stories = lessons.inStoryOrder())
     }
+
+    suspend fun guidedCourses(language: String, level: Int): List<LessonSummary> =
+        loadShelves(language, level).homeShelves().guided
+            .filter { it.level == null || it.level == level }
+            .map { it.copy(level = level) }
 
     suspend fun searchLessons(
         language: String,

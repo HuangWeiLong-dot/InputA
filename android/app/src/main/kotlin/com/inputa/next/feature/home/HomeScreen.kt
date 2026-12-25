@@ -59,7 +59,6 @@ import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqAnimatedCount
 import com.inputa.next.core.design.LqColors
-import com.inputa.next.core.design.LqEmptyState
 import com.inputa.next.core.design.LqErrorState
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LessonKind
@@ -94,15 +93,12 @@ fun HomeScreen(
     val playback by viewModel.playerState.collectAsStateWithLifecycle()
     val uiLanguage = LocalAppLanguage.current
     var openShelf by remember(state.languageCode) { mutableStateOf<String?>(null) }
-    val levels = state.guidedCourses.mapNotNull { it.level }.filter { it in 1..6 }.distinct().sorted()
-    var guidedLevel by remember(state.languageCode, state.languageLevel, levels) {
-        mutableStateOf(state.languageLevel?.takeIf { it in levels } ?: levels.firstOrNull())
-    }
-    val guided = state.guidedCourses.filter { guidedLevel == null || it.level == guidedLevel }
+    val guidedLevel = state.guidedLevel
+    val guided = state.guidedCourses.filter { it.level == guidedLevel }
 
     // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
     LaunchedEffect(Unit) {
-        val hasData = state.continueLessons.isNotEmpty() || state.courses.isNotEmpty() || state.guidedCourses.isNotEmpty()
+        val hasData = state.continueLessons.isNotEmpty() || state.miniStories.isNotEmpty() || state.guidedCourses.isNotEmpty()
         viewModel.load(refresh = hasData)
     }
 
@@ -179,20 +175,20 @@ fun HomeScreen(
                         FeaturedRow(state.miniStories, onOpenLesson)
                     }
                 }
-                if (guided.isNotEmpty()) {
+                if (!state.loading && state.error == null) {
                     item(key = "guided-courses") {
                         LqQuietSectionHeader(title = "Guided Courses")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val rail = rememberLazyListState(
-                                initialFirstVisibleItemIndex = levels.indexOf(guidedLevel).coerceAtLeast(0),
+                                initialFirstVisibleItemIndex = guidedLevel - 1,
                             )
                             LazyRow(Modifier.weight(1f), state = rail) {
-                                items(levels, key = { it }) { level ->
+                                items((1..6).toList(), key = { it }) { level ->
                                     val selected = level == guidedLevel
                                     val tint = if (selected) LqColors.textStrong else LqColors.muted
                                     TextButton(
                                         text = localized(lessonLevelLabel(level)),
-                                        onClick = { guidedLevel = level },
+                                        onClick = { viewModel.selectGuidedLevel(level) },
                                         insideMargin = PaddingValues(horizontal = LqSpace.sm),
                                         textStyle = TextStyle(
                                             fontSize = LqType.body,
@@ -209,6 +205,7 @@ fun HomeScreen(
                             }
                             TextButton(
                                 text = localized("See all"),
+                                enabled = guided.isNotEmpty(),
                                 onClick = { openShelf = "Guided Courses" },
                                 colors = ButtonDefaults.textButtonColors(
                                     color = Color.Transparent,
@@ -218,26 +215,28 @@ fun HomeScreen(
                                 ),
                             )
                         }
-                        androidx.compose.runtime.key(guidedLevel) { FeaturedRow(guided, onOpenLesson) }
+                        when {
+                            state.guidedLoading -> LqLoading()
+                            state.guidedError != null -> LqErrorState(
+                                message = state.guidedError.orEmpty(),
+                                onRetry = { viewModel.selectGuidedLevel(guidedLevel) },
+                            )
+                            guided.isEmpty() -> Text(
+                                text = "No matching courses",
+                                color = LqColors.muted,
+                                fontSize = LqType.body,
+                                modifier = Modifier.padding(vertical = LqSpace.md),
+                            )
+                            else -> androidx.compose.runtime.key(guidedLevel) { FeaturedRow(guided, onOpenLesson) }
+                        }
                     }
                 }
-                courseShelf("Courses", state.courses, onOpenLesson)
 
-                if (state.loading && state.courses.isEmpty() && state.guidedCourses.isEmpty()) {
+                if (state.loading) {
                     item(key = "loading") { LqLoading() }
                 } else if (state.error != null) {
                     item(key = "error") {
                         LqErrorState(message = state.error.orEmpty(), onRetry = { viewModel.load() })
-                    }
-                } else if (!state.refreshing && state.courses.isEmpty() && state.guidedCourses.isEmpty()) {
-                    item(key = "empty") {
-                        LqQuietSectionHeader(title = "Courses")
-                        LqEmptyState(
-                            title = "No matching courses",
-                            message = "Try another level or keyword.",
-                            actionLabel = "Explore lessons",
-                            onAction = onExplore,
-                        )
                     }
                 }
 

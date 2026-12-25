@@ -27,7 +27,7 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 ## Features
 
 - **Sign in** with a LingQ username/email and password, or paste an existing API token.
-- **Home** — local word counts, the last lesson with audio controls, Continue Studying, LingQ Guided Course and collections filtered by learning level.
+- **Home** — local word counts, the last lesson with audio controls, Continue Studying, LingQ Mini Stories and Guided Courses by level.
 - **Explore** — shelf browsing, search, level filtering, and provider filters (LingQ, Netflix, TED, …), all from LingQ's library.
 - **Lesson preview and course view** — cover, description, word totals, audio duration, lesson list, bookmark, playlist, and review entry points.
 - **Reader** — Page, Sentence, and Scroll modes; tap any word for dictionary meanings, pronunciation, status changes, and an AI explanation; real layout-based page breaks; adjustable font size, line height, word spacing, and paragraph spacing; lesson audio with seek and auto-TTS.

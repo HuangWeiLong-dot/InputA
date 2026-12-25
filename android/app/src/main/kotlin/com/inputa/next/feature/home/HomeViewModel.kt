@@ -60,7 +60,9 @@ class HomeViewModel @Inject constructor(
         val continueLessons: List<LessonSummary> = emptyList(),
         val miniStories: List<LessonSummary> = emptyList(),
         val guidedCourses: List<LessonSummary> = emptyList(),
-        val courses: List<LessonSummary> = emptyList(),
+        val guidedLevel: Int = 1,
+        val guidedLoading: Boolean = false,
+        val guidedError: String? = null,
         val lastLesson: LessonSummary? = null,
         val audioError: String? = null,
     )
@@ -71,6 +73,30 @@ class HomeViewModel @Inject constructor(
 
     val playerState = player.state
     private var audioJob: Job? = null
+    private var guidedJob: Job? = null
+    private val loadedLevels = mutableSetOf<Int>()
+
+    fun selectGuidedLevel(level: Int) {
+        val language = session.language()
+        val state = _state.value
+        if (state.languageCode != language || level !in 1..6 || state.loading) return
+        guidedJob?.cancel()
+        val needsLoad = level !in loadedLevels && state.guidedCourses.none { it.level == level }
+        _state.update { it.copy(guidedLevel = level, guidedLoading = needsLoad, guidedError = null) }
+        if (!needsLoad) return
+        guidedJob = viewModelScope.launch {
+            val result = request { api.guidedCourses(language, level) }
+            if (session.language() != language || _state.value.guidedLevel != level) return@launch
+            if (result.isSuccess) loadedLevels += level
+            _state.update {
+                it.copy(
+                    guidedCourses = it.guidedCourses + result.getOrDefault(emptyList()),
+                    guidedLoading = false,
+                    guidedError = result.exceptionOrNull()?.message,
+                )
+            }
+        }
+    }
 
     fun playPause(lesson: LessonSummary) {
         val language = session.language()
@@ -100,6 +126,8 @@ class HomeViewModel @Inject constructor(
 
     fun load(refresh: Boolean = false) {
         loadJob?.cancel()
+        guidedJob?.cancel()
+        loadedLevels.clear()
         loadJob = viewModelScope.launch {
             val language = session.language()
             val storedLevel = session.storedLanguageLevel(language)
@@ -119,7 +147,9 @@ class HomeViewModel @Inject constructor(
                     audioError = null,
                     miniStories = if (languageChanged) emptyList() else it.miniStories,
                     guidedCourses = if (languageChanged) emptyList() else it.guidedCourses,
-                    courses = if (languageChanged || levelChanged) emptyList() else it.courses,
+                    guidedLevel = selectedLevel ?: 1,
+                    guidedLoading = false,
+                    guidedError = null,
                 )
             }
 
@@ -178,16 +208,12 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 }
-                val coursesDeferred = async {
+                val levelDeferred = async {
                     if (storedLevel == null) {
                         val suggested = languagesDeferred.await().firstOrNull { it.code == language }?.level
                         session.rememberSuggestedLevel(language, suggested)
                     }
-                    val level = session.courseLevel(language)
-                    level to request {
-                        api.searchLessons(language, level = level, type = "collection", pageSize = 40)
-                            .filter { it.isCourse }
-                    }
+                    session.courseLevel(language)
                 }
 
                 val continueResult = continueDeferred.await()
@@ -204,26 +230,26 @@ class HomeViewModel @Inject constructor(
                     }
                 }
 
-                val (activeLevel, coursesResult) = coursesDeferred.await()
+                val activeLevel = levelDeferred.await()
                 val shelvesResult = shelvesDeferred.await()
                 if (language != session.language() || activeLevel != session.courseLevel(language)) {
                     return@coroutineScope
                 }
                 val guided = shelvesResult.getOrNull()?.guided.orEmpty()
-                val guidedIds = guided.mapTo(mutableSetOf()) { it.displayKey }
-                val courses = coursesResult.getOrDefault(emptyList()).filterNot { it.displayKey in guidedIds }
+                val initialLevel = activeLevel ?: guided.firstNotNullOfOrNull { it.level?.takeIf { level -> level in 1..6 } } ?: 1
                 _state.update { state ->
                     state.copy(
                         loading = false,
                         refreshing = false,
-                        error = coursesResult.exceptionOrNull()?.message ?: shelvesResult.exceptionOrNull()?.message,
+                        error = shelvesResult.exceptionOrNull()?.message,
                         languageLevel = activeLevel,
                         miniStories = shelvesResult.getOrNull()?.stories.orEmpty(),
                         guidedCourses = guided,
-                        courses = courses,
+                        guidedLevel = initialLevel,
                     )
                 }
 
+                if (shelvesResult.isSuccess) selectGuidedLevel(initialLevel)
                 val languages = languageListDeferred.await()
                 _state.update { state ->
                     if (state.languageCode != language) {
