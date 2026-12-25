@@ -1,5 +1,6 @@
 package com.inputa.next.feature.course
 
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
@@ -87,7 +88,7 @@ fun CourseScreen(
 
     val listState = rememberLazyListState()
     PageScaffold(
-        scrolled = listState.canScrollBackward,
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 封面要顶到状态栏，所以内容不额外吃 inset。

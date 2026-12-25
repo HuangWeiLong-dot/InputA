@@ -1,5 +1,6 @@
 package com.inputa.next.feature.settings
 
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.ui.graphics.Color
 import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.PageHeader
@@ -140,7 +141,7 @@ fun SettingsScreen(
 
     val scrollState = rememberScrollState()
     PageScaffold(
-        scrolled = scrollState.canScrollBackward,
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {

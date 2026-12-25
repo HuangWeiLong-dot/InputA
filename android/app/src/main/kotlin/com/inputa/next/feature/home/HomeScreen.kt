@@ -1,5 +1,6 @@
 package com.inputa.next.feature.home
 
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
@@ -100,15 +101,11 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uiLanguage = LocalAppLanguage.current
 
-    // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
-    LaunchedEffect(Unit) {
-        val hasData = state.continueLessons.isNotEmpty() || state.picked.isNotEmpty()
-        viewModel.load(refresh = hasData)
-    }
+    LaunchedEffect(Unit) { viewModel.onEnterHome() }
 
     val listState = rememberLazyListState()
     PageScaffold(
-        scrolled = listState.canScrollBackward,
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = { PageHeader(title = localized("Home"), showLanguage = true) },

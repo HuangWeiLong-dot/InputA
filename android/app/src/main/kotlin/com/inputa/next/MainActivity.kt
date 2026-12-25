@@ -1,5 +1,7 @@
 package com.inputa.next
 
+import com.inputa.next.feature.explore.ExploreViewModel
+import com.inputa.next.feature.explore.ShelfScreen
 import android.os.Build
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -224,6 +226,7 @@ private sealed interface Screen {
     data object Chat : Screen
     data object Languages : Screen
     data object Course : Screen
+    data object Shelf : Screen
     data object Method : Screen
     data object Help : Screen
     data object LessonEditor : Screen
@@ -254,6 +257,7 @@ private fun Shell(
     val importViewModel: ImportViewModel = hiltViewModel()
     val profile: SettingsViewModel = hiltViewModel()
     val home: HomeViewModel = hiltViewModel()
+    val explore: ExploreViewModel = hiltViewModel()
     val homeState by home.state.collectAsStateWithLifecycle()
     val name by profile.displayName.collectAsStateWithLifecycle()
     val avatar by profile.avatarPath.collectAsStateWithLifecycle()
@@ -332,7 +336,11 @@ private fun Shell(
                                         onOpenSaved = { onTab(NextTab.Playlist) },
                                     )
 
-                                    NextTab.Explore -> ExploreScreen(onOpenLesson = onOpenLesson)
+                                    NextTab.Explore -> ExploreScreen(
+                                        onOpenLesson = onOpenLesson,
+                                        onOpenShelf = { onScreen(Screen.Shelf) },
+                                        viewModel = explore,
+                                    )
                                     NextTab.Playlist -> PlaylistScreen(
                                         onExplore = { onTab(NextTab.Explore) },
                                         onOpenLesson = onOpenLesson,
@@ -363,6 +371,8 @@ private fun Shell(
                                     onScreen(Screen.Chat)
                                 },
                             )
+
+                            Screen.Shelf -> ShelfScreen(viewModel = explore, onOpenLesson = onOpenLesson)
 
                             Screen.Course -> CourseScreen(
                                 onOpenLesson = onOpenLesson,

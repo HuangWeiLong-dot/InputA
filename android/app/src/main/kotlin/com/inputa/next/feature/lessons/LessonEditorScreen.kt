@@ -1,5 +1,6 @@
 package com.inputa.next.feature.lessons
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,7 @@ fun LessonEditorScreen(
 
     val scrollState = rememberScrollState()
     PageScaffold(
-        scrolled = scrollState.canScrollBackward,
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

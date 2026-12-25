@@ -1,31 +1,22 @@
 package com.inputa.next.feature.explore
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.runtime.derivedStateOf
+import com.inputa.next.core.design.LqLoading
+import com.inputa.next.core.design.localized
+import com.inputa.next.core.design.SearchPageScaffold
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.inputa.next.core.design.pageGlass
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -56,16 +46,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -73,19 +59,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -94,7 +76,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.ExploreProvider
 import com.inputa.next.core.data.LessonSummary
-import com.inputa.next.core.data.ShelfSection
 import com.inputa.next.core.data.lessonLevelLabel
 import com.inputa.next.core.design.AppLanguage
 import com.inputa.next.core.design.DurationLabel
@@ -116,19 +97,17 @@ import com.inputa.next.core.design.RemoteImage
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.translate
 import kotlinx.coroutines.flow.first
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 
-/** 资料库：搜索 + 等级/来源筛选 + 书架卡片；有关键词或来源筛选时切换成结果网格。 */
+/** 资料库：搜索 + 等级/来源筛选 + 分组课程网格；有关键词或来源筛选时切换成结果网格。 */
 @Composable
 fun ExploreScreen(
+    onOpenShelf: () -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var expandedSections by remember(state.shelves) { mutableStateOf(emptySet<String>()) }
     val uiLanguage = LocalAppLanguage.current
 
     // ViewModel 只在筛选条件仍然匹配时才把结果写回状态，所以换筛选后必须自己清掉旧结果：
@@ -141,93 +120,34 @@ fun ExploreScreen(
     }
     val swappingFilter = loadedFilter != filter
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(Unit) { viewModel.onEnterExplore() }
 
     val shelvesMode = state.showingShelves
-    val hasContent = if (shelvesMode) state.shelves.isNotEmpty() else state.lessons.isNotEmpty()
+    val hasContent = state.lessons.isNotEmpty() || (shelvesMode && state.shelves.isNotEmpty())
 
-    val shelfState = rememberLazyListState()
+    val shelfState = rememberLazyGridState()
     val resultState = rememberLazyGridState()
-    val scrolled = if (shelvesMode) shelfState.canScrollBackward else resultState.canScrollBackward
-    var controlsHidden by rememberSaveable { mutableStateOf(false) }
-    var searchFocused by remember { mutableStateOf(false) }
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val searching by rememberUpdatedState(searchFocused || keyboardVisible)
-    val focusManager = LocalFocusManager.current
-    val scrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                // 只跟随课程区的纵向手势，忽略横滑筛选、惯性和面板自身的布局变化。
-                if (source == NestedScrollSource.UserInput && !searching) {
-                    when {
-                        consumed.y < 0f -> controlsHidden = true
-                        consumed.y > 0f || available.y > 0f -> controlsHidden = false
-                    }
-                }
-                return Offset.Zero
-            }
-        }
+    val activeGrid = if (shelvesMode) shelfState else resultState
+    LaunchedEffect(filter) {
+        if (swappingFilter) activeGrid.requestScrollToItem(0)
     }
-    LaunchedEffect(scrolled, searching) {
-        if (!scrolled && !searching) controlsHidden = false
-    }
-    LaunchedEffect(keyboardVisible) {
-        if (!keyboardVisible && searchFocused) focusManager.clearFocus()
-    }
-
-    PageScaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = LqColors.bg,
-        scrolled = scrolled,
+    SearchPageScaffold(
+        modifier = modifier,
+        scrollOffset = activeGrid.headerOffset(),
+        query = state.query,
+        placeholder = "What interests you?",
+        onQuery = viewModel::setQuery,
+        onSubmit = viewModel::refresh,
         topBar = { PageHeader(title = uiLanguage.translate("Explore")) },
-        controls = {
-            val expanded = !controlsHidden || !scrolled
-            AnimatedVisibility(
-                visible = searching || expanded,
-                enter = expandVertically(expandFrom = Alignment.Top),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top),
-            ) {
-                ExploreSearchField(
-                    value = state.query,
-                    onValueChange = viewModel::setQuery,
-                    placeholder = "What interests you?",
-                    onSubmit = viewModel::refresh,
-                    modifier = Modifier.padding(horizontal = LqSpace.xl)
-                        .onFocusChanged { searchFocused = it.isFocused },
-                )
-            }
-            AnimatedVisibility(
-                visible = expanded && !searching,
-                enter = expandVertically(expandFrom = Alignment.Top),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top),
-            ) {
-                Column(
-                    Modifier.padding(horizontal = LqSpace.xl)
-                        .padding(top = LqSpace.sm)
-                        .pageGlass(RoundedCornerShape(LqRadius.control))
-                        .padding(vertical = LqSpace.xs),
-                ) {
-                    LevelRail(
-                        level = state.level,
-                        onLevel = viewModel::setLevel,
-                        uiLanguage = uiLanguage,
-                    )
-                    SourceRail(
-                        providers = state.providers,
-                        providerId = state.providerId,
-                        onProvider = viewModel::setProvider,
-                    )
-                }
-            }
+        filters = {
+            LevelRail(level = state.level, onLevel = viewModel::setLevel, uiLanguage = uiLanguage)
+            SourceRail(providers = state.providers, providerId = state.providerId, onProvider = viewModel::setProvider)
         },
-    ) { padding ->
-        val top = padding.calculateTopPadding() + LqSpace.md
+    ) { top ->
         PullToRefresh(
             isRefreshing = state.loading && !swappingFilter && hasContent,
             onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize()
-                .imePadding()
-                .nestedScroll(scrollConnection),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top),
             color = LqColors.blue,
             refreshTexts = remember(uiLanguage) {
@@ -276,181 +196,38 @@ fun ExploreScreen(
                         icon = LqIcons.Search,
                     )
 
-                    shelvesMode -> ShelvesContent(
-                        listState = shelfState,
-                        top = top,
-                        shelves = state.shelves,
-                        expanded = expandedSections,
-                        onToggleSection = { title ->
-                            expandedSections = if (title in expandedSections) {
-                                expandedSections - title
-                            } else {
-                                expandedSections + title
+                    else -> LessonGrid(activeGrid, top) {
+                        if (shelvesMode) {
+                            if (state.lessons.isNotEmpty()) {
+                                shelfHeader("all", "All courses") {
+                                    viewModel.openShelf(null)
+                                    onOpenShelf()
+                                }
+                                lessonCards("all", state.lessons, onOpenLesson)
                             }
-                        },
-                        onOpenLesson = onOpenLesson,
-                    )
-
-                    else -> ResultsContent(
-                        gridState = resultState,
-                        top = top,
-                        lessons = state.lessons,
-                        onOpenLesson = onOpenLesson,
-                    )
+                            state.shelves.forEach { shelf ->
+                                val key = "topic:" + shelf.title
+                                shelfHeader(key, shelf.title) {
+                                    viewModel.openShelf(shelf)
+                                    onOpenShelf()
+                                }
+                                lessonCards(key, shelf.lessons.take(SECTION_PREVIEW), onOpenLesson)
+                            }
+                        } else {
+                            item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = "${state.lessons.size} lessons",
+                                    color = LqColors.faint,
+                                    fontSize = LqType.caption,
+                                    modifier = Modifier.padding(vertical = LqSpace.xs),
+                                )
+                            }
+                            lessonCards("results", state.lessons, onOpenLesson)
+                        }
+                    }
                 }
             }
         }
-    }
-}
-
-/**
- * 搜索框与筛选面板各自使用玻璃背景，聚焦时切换成蓝色描边。
- *
- * 整块视觉面（surface / 图标 / 间隔 / 输入区 / 清除）都放在 BasicTextField 的 decorationBox 里，
- * BasicTextField 自身就是 50dp 高的整面焦点目标：点放大镜、四边留白或输入区都能聚焦，
- * 不再只有中间的文本区域可点。清除按钮仍是独立的 48dp 可点区，只在非空时出现。
- */
-@Composable
-private fun ExploreSearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val focusManager = LocalFocusManager.current
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val shape = RoundedCornerShape(LqRadius.control)
-    val borderColor by animateColorAsState(
-        targetValue = if (focused) LqColors.blue.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.10f),
-        animationSpec = tween(150),
-        label = "searchFocusBorder",
-    )
-
-    // 搜索框聚焦时拦截系统返回：只清焦点/收键盘，不导航、不清查询文本与结果。
-    // Android 16/MIUI 上 IME 收起后同一个返回键还可能再落到 Activity，导致整个 app 退到后台；
-    // 这里吃掉那次重复返回。非聚焦时 handler 关闭，Explore 其他返回行为不受影响。
-    BackHandler(enabled = focused) {
-        focusManager.clearFocus()
-        keyboardController?.hide()
-    }
-
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .pageGlass(shape, borderColor),
-        singleLine = true,
-        textStyle = TextStyle(
-            color = LqColors.text,
-            fontSize = LqType.bodyLarge,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Normal,
-        ),
-        cursorBrush = SolidColor(LqColors.blue),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(
-            onSearch = {
-                focusManager.clearFocus()
-                onSubmit()
-            },
-        ),
-        interactionSource = interaction,
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-                    .padding(start = 16.dp, end = if (value.isEmpty()) 16.dp else 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    LqIcons.Search,
-                    contentDescription = null,
-                    tint = LqColors.muted,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            color = LqColors.muted,
-                            fontSize = LqType.bodyLarge,
-                            lineHeight = 20.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (value.isNotEmpty()) {
-                    SearchClearButton(
-                        contentDescription = LocalAppLanguage.current.translate("Clear"),
-                        onClick = {
-                            onValueChange("")
-                            onSubmit()
-                        },
-                    )
-                }
-            }
-        },
-    )
-}
-
-/** 清除按钮：48×48 命中区、16dp X 图标；按下才出现 surfaceHigh 圆底与 0.94 缩放。 */
-@Composable
-private fun SearchClearButton(
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = tween(100),
-        label = "searchClearScale",
-    )
-    val background by animateColorAsState(
-        targetValue = if (pressed) LqColors.surfaceHigh else Color.Transparent,
-        animationSpec = tween(100),
-        label = "searchClearBackground",
-    )
-
-    Box(
-        modifier = modifier
-            .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(background)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            LqIcons.X,
-            contentDescription = contentDescription,
-            tint = LqColors.muted,
-            modifier = Modifier.size(16.dp),
-        )
     }
 }
 
@@ -802,75 +579,49 @@ private fun BoxScope.ScrollEdgeFade(listState: LazyListState) {
 }
 
 @Composable
-private fun ShelvesContent(
-    listState: LazyListState,
-    top: Dp,
-    shelves: List<ShelfSection>,
-    expanded: Set<String>,
-    onToggleSection: (String) -> Unit,
+internal fun ShelfScreen(
+    viewModel: ExploreViewModel,
     onOpenLesson: (LessonSummary) -> Unit,
 ) {
-    LazyColumn(
-        state = listState,
+    val selected by viewModel.detail.collectAsStateWithLifecycle()
+    val detail = selected ?: return
+    val grid = rememberLazyGridState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = grid.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            last >= 0 && last >= info.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(nearEnd, detail.nextPage) {
+        if (nearEnd && detail.nextPage != null && detail.error == null) viewModel.loadNextPage()
+    }
+    PageScaffold(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = LqSpace.xl,
-            end = LqSpace.xl,
-            top = top,
-            bottom = 120.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(LqSpace.md),
-    ) {
-        items(shelves, key = { it.title }) { shelf ->
-            ShelfCard(
-                shelf = shelf,
-                expanded = shelf.title in expanded,
-                onToggle = { onToggleSection(shelf.title) },
-                onOpenLesson = onOpenLesson,
-            )
+        containerColor = LqColors.bg,
+        scrollOffset = grid.headerOffset(),
+        topBar = { PageHeader(title = localized(detail.title)) },
+    ) { padding ->
+        LessonGrid(grid, padding.calculateTopPadding() + LqSpace.md) {
+            lessonCards("shelf", detail.lessons, onOpenLesson)
+            if (detail.loading || detail.error != null) {
+                item(key = "pagination", span = { GridItemSpan(maxLineSpan) }) {
+                    if (detail.error != null) {
+                        LqErrorState(message = detail.error, onRetry = viewModel::loadNextPage)
+                    } else {
+                        LqLoading(label = "Loading library…")
+                    }
+                }
+            }
         }
     }
 }
 
-/** 一个书架＝一张卡片，标题和课程网格待在同一块底色里，便于整组扫读。 */
 @Composable
-private fun ShelfCard(
-    shelf: ShelfSection,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    onOpenLesson: (LessonSummary) -> Unit,
-) {
-    val visible = if (expanded) shelf.lessons else shelf.lessons.take(SECTION_PREVIEW)
-    val collapsible = shelf.lessons.size > SECTION_PREVIEW
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = LqRadius.card,
-        colors = CardDefaults.defaultColors(
-            color = LqColors.bgSoft,
-            contentColor = LqColors.text,
-        ),
-        insideMargin = PaddingValues(LqSpace.md),
-    ) {
-        LqSectionHeader(
-            title = shelf.title,
-            action = when {
-                !collapsible -> null
-                expanded -> "Show less"
-                else -> "See all"
-            },
-            onAction = if (collapsible) onToggle else null,
-        )
-        Spacer(Modifier.height(LqSpace.md))
-        LessonCardGrid(lessons = visible, onOpenLesson = onOpenLesson)
-    }
-}
-
-@Composable
-private fun ResultsContent(
+private fun LessonGrid(
     gridState: LazyGridState,
     top: Dp,
-    lessons: List<LessonSummary>,
-    onOpenLesson: (LessonSummary) -> Unit,
+    content: LazyGridScope.() -> Unit,
 ) {
     LazyVerticalGrid(
         state = gridState,
@@ -884,42 +635,24 @@ private fun ResultsContent(
         ),
         verticalArrangement = Arrangement.spacedBy(LqSpace.md),
         horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-    ) {
-        item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                text = "${lessons.size} lessons",
-                color = LqColors.faint,
-                fontSize = LqType.caption,
-                modifier = Modifier.padding(vertical = LqSpace.xs),
-            )
-        }
-        gridItems(lessons, key = { it.displayKey }) { lesson ->
-            ExploreLessonCard(
-                lesson = lesson,
-                onClick = { onOpenLesson(lesson) },
-            )
-        }
+        content = content,
+    )
+}
+
+private fun LazyGridScope.shelfHeader(key: String, title: String, onClick: () -> Unit) {
+    item(key = "header:$key", span = { GridItemSpan(maxLineSpan) }) {
+        LqSectionHeader(title = title, action = "See all", onAction = onClick)
     }
 }
 
-@Composable
-private fun LessonCardGrid(
+private fun LazyGridScope.lessonCards(
+    group: String,
     lessons: List<LessonSummary>,
     onOpenLesson: (LessonSummary) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(LqSpace.md)) {
-        lessons.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
-                row.forEach { lesson ->
-                    ExploreLessonCard(
-                        lesson = lesson,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenLesson(lesson) },
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
+    // 同一门课可以同时出现在全部课程和专题里，按分组区分网格键。
+    gridItems(lessons, key = { "$group:${it.displayKey}" }) { lesson ->
+        ExploreLessonCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
     }
 }
 
@@ -1014,7 +747,7 @@ private data class ExploreFilter(
     val providerId: String?,
 )
 
-private const val SECTION_PREVIEW = 4
+private const val SECTION_PREVIEW = 8
 
 @Composable
 private fun ExploreSkeleton(shelvesMode: Boolean) {

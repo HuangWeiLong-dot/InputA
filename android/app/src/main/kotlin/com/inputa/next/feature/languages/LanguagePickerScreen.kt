@@ -1,5 +1,6 @@
 package com.inputa.next.feature.languages
 
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
@@ -52,13 +53,11 @@ fun LanguagePickerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (state.languages.isEmpty()) viewModel.load(refresh = true)
-    }
+    LaunchedEffect(Unit) { viewModel.onEnterHome() }
 
     val listState = rememberLazyListState()
     PageScaffold(
-        scrolled = listState.canScrollBackward,
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

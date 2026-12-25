@@ -1,5 +1,6 @@
 package com.inputa.next.feature.settings
 
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
@@ -95,7 +96,7 @@ fun InfoScreen(
 
     val listState = rememberLazyListState()
     PageScaffold(
-        scrolled = listState.canScrollBackward,
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

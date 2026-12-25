@@ -1,5 +1,6 @@
 package com.inputa.next.feature.chat
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
@@ -81,7 +82,7 @@ fun ChatScreen(
     }
 
     PageScaffold(
-        scrolled = listState.canScrollBackward,
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 内容自己处理导航栏与输入法留白，这里只吃顶栏高度。

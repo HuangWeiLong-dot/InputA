@@ -330,11 +330,7 @@ fun ReaderScreen(
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
     PageScaffold(
-        scrolled = when (state.mode) {
-            ReaderMode.Page -> state.page > 0
-            ReaderMode.Sentence -> state.sentenceIndex > 0
-            ReaderMode.Scroll -> listState.canScrollBackward
-        },
+        scrollOffset = 0.dp,
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -678,7 +674,7 @@ private fun ReaderTopBar(
     onFullscreen: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    PageHeader(title = title) {
+    PageHeader(title = title, singleLine = true) {
         Box {
             IconButton(
                 onClick = { menuOpen = true },

@@ -38,8 +38,9 @@ class ExploreViewModel @Inject constructor(
         val loading: Boolean = true,
         val error: String? = null,
         val shelves: List<ShelfSection> = emptyList(),
+        // 书架模式下是全部课程的第一页，搜索时是当前筛选结果。
         val lessons: List<LessonSummary> = emptyList(),
-        val hasLoaded: Boolean = false,
+        val firstPageLoaded: Boolean = false,
     ) {
         /** 没有关键词、没有来源筛选时才是书架模式。 */
         val showingShelves: Boolean get() = query.isBlank() && providerId == null
@@ -50,6 +51,19 @@ class ExploreViewModel @Inject constructor(
     )
     val state: StateFlow<State> = _state.asStateFlow()
 
+    data class ShelfDetail(
+        val title: String,
+        val language: String,
+        val level: Int?,
+        val lessons: List<LessonSummary>,
+        val nextPage: Int?,
+        val loading: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _detail = MutableStateFlow<ShelfDetail?>(null)
+    val detail = _detail.asStateFlow()
+    private var pageJob: Job? = null
     private var searchJob: Job? = null
     private var providersJob: Job? = null
     /** 当前 providers 对应的学习语言；切语言后必须重新加载。 */
@@ -58,6 +72,7 @@ class ExploreViewModel @Inject constructor(
 
     /** 上一次加载用的学习语言；换语言后旧筛选条件全部作废。 */
     private var loadedLanguage: String? = null
+    private var loadedUsername: String? = null
 
     /** 输入时防抖，避免每敲一个字都打一次搜索接口。 */
     fun setQuery(value: String) {
@@ -83,6 +98,63 @@ class ExploreViewModel @Inject constructor(
         refresh()
     }
 
+    fun onEnterExplore() {
+        val language = session.language()
+        pageJob?.cancel()
+        _detail.value = null
+        if (loadedLanguage != language || loadedUsername != session.username() ||
+            _state.value.level != session.courseLevel(language)
+        ) {
+            refresh()
+        }
+    }
+
+    fun openShelf(shelf: ShelfSection?) {
+        val current = _state.value
+        val language = loadedLanguage ?: return
+        if (session.language() != language) return
+        pageJob?.cancel()
+        _detail.value = ShelfDetail(
+            title = shelf?.title ?: "All courses",
+            language = language,
+            level = current.level,
+            lessons = shelf?.lessons ?: current.lessons,
+            nextPage = when {
+                shelf != null -> null
+                current.firstPageLoaded -> 2
+                else -> 1
+            },
+        )
+    }
+
+    fun loadNextPage() {
+        val current = _detail.value ?: return
+        val page = current.nextPage ?: return
+        if (current.loading || session.language() != current.language) return
+        _detail.value = current.copy(loading = true, error = null)
+        pageJob = viewModelScope.launch {
+            val result = fetch {
+                api.searchLessons(current.language, level = current.level, page = page, pageSize = PAGE_SIZE)
+            }
+            if (session.language() != current.language) return@launch
+            val seen = current.lessons.mapTo(HashSet()) { it.displayKey }
+            val words = localWords.load(current.language)
+            val added = result.getOrNull().orEmpty()
+                .filter { seen.add(it.displayKey) }
+                .map { it.withLocalCounts(current.language, words) }
+                .sortedForDisplay()
+            _detail.value = current.copy(
+                lessons = current.lessons + added,
+                nextPage = when {
+                    result.isFailure -> page
+                    added.isEmpty() -> null
+                    else -> page + 1
+                },
+                error = result.exceptionOrNull()?.let { it.message ?: "Could not load lessons" },
+            )
+        }
+    }
+
     fun refresh() {
         searchJob?.cancel()
         searchJob = viewModelScope.launch { load() }
@@ -92,7 +164,7 @@ class ExploreViewModel @Inject constructor(
         val language = session.language()
         // 换了学习语言：旧的来源筛选 / 搜索词对新语言毫无意义，
         // 不清掉的话会带着上一个语言的 provider 去搜，页面就是空的。
-        if (loadedLanguage != null && loadedLanguage != language) {
+        if (loadedLanguage != null && (loadedLanguage != language || loadedUsername != session.username())) {
             providersJob?.cancel()
             providersJob = null
             providersLanguage = null
@@ -108,6 +180,7 @@ class ExploreViewModel @Inject constructor(
             }
         }
         loadedLanguage = language
+        loadedUsername = session.username()
         // 首页滑块改了等级后，回到资料库也要跟着变。
         val storedLevel = session.courseLevel(language)
         if (_state.value.level != storedLevel) {
@@ -125,43 +198,22 @@ class ExploreViewModel @Inject constructor(
         var shelves: List<ShelfSection> = emptyList()
         var lessons: List<LessonSummary> = emptyList()
         var error: String? = null
+        var firstPageLoaded = false
 
         if (shelvesMode) {
-            val shelvesResult = fetch { api.shelfSections(language, snapshot.level) }
-            val sections = shelvesResult.getOrNull().orEmpty()
-            if (sections.isNotEmpty()) {
-                val mapped = sections.map { shelf ->
-                    shelf.copy(lessons = shelf.lessons.map { it.withLocalCounts(language, words) })
-                }
-                // 书架是 LingQ 按学习历史推的，换语言或长期没用时会很薄。
-                // 内容太少就再拉一页全部资源补在后面，避免「全部来源」只有几篇。
-                val total = mapped.sumOf { it.lessons.size }
-                if (total < MIN_SHELF_LESSONS) {
-                    // 补充页也必须遵守当前等级，否则用户以为筛选生效却混进别的等级。
-                    val extra = fetch { api.searchLessons(language, level = snapshot.level, pageSize = 40) }
-                        .getOrNull()
-                        .orEmpty()
-                        .map { it.withLocalCounts(language, words) }
-                    val seen = mapped.flatMap { it.lessons }.mapTo(HashSet()) { it.displayKey }
-                    val add = extra.filter { seen.add(it.displayKey) }
-                    shelves = if (add.isEmpty()) mapped else mapped + ShelfSection("All resources", add)
-                } else {
-                    shelves = mapped
-                }
-            } else {
-                // shelves 为空或失败时，只用「同一个等级」搜一页兜底，不再静默放宽到全部等级：
-                // 否则 UI 会显示 All、结果却可能来自旧等级，而且再点 All 还会因 level 已是 null 而早退。
-                val fallback = fetch {
-                    api.searchLessons(language, level = snapshot.level, pageSize = 40)
-                }
-                val all = fallback.getOrNull().orEmpty()
-                val mapped = all
-                    .map { it.withLocalCounts(language, words) }
-                shelves = if (mapped.isEmpty()) emptyList() else listOf(ShelfSection("All resources", mapped))
-                if (mapped.isEmpty()) {
-                    error = shelvesResult.exceptionOrNull()?.message
-                        ?: fallback.exceptionOrNull()?.message
-                }
+            val all = fetch { api.searchLessons(language, level = snapshot.level, pageSize = PAGE_SIZE) }
+            val topics = fetch { api.shelfSections(language, snapshot.level) }
+            firstPageLoaded = !all.getOrNull().isNullOrEmpty()
+            shelves = topics.getOrNull().orEmpty().map { shelf ->
+                shelf.copy(lessons = shelf.lessons.map { it.withLocalCounts(language, words) })
+            }
+            lessons = all.getOrNull().orEmpty().map { it.withLocalCounts(language, words) }
+            if (lessons.isEmpty() && shelves.isNotEmpty()) {
+                // 搜索接口暂时不可用时，仍然可以浏览已加载的课程。
+                lessons = shelves.flatMap { it.lessons }.distinctBy { it.displayKey }
+            }
+            if (lessons.isEmpty() && shelves.isEmpty()) {
+                error = all.exceptionOrNull()?.message ?: topics.exceptionOrNull()?.message
             }
         } else {
             val lessonsResult = fetch {
@@ -170,7 +222,7 @@ class ExploreViewModel @Inject constructor(
                     query = snapshot.query.trim().ifBlank { null },
                     level = snapshot.level,
                     provider = snapshot.providerId,
-                    pageSize = 40,
+                    pageSize = PAGE_SIZE,
                 )
             }
             // 该等级没有结果就保留选中等级，交给现有空态；不再去掉等级偷偷重搜。
@@ -193,7 +245,7 @@ class ExploreViewModel @Inject constructor(
             } else {
                 state.copy(
                     loading = false,
-                    hasLoaded = true,
+                    firstPageLoaded = firstPageLoaded,
                     level = snapshot.level,
                     shelves = shelves.map { it.copy(lessons = it.lessons.sortedForDisplay()) },
                     lessons = lessons.sortedForDisplay(),
@@ -243,7 +295,6 @@ class ExploreViewModel @Inject constructor(
     }
 
     private companion object {
-        /** 书架里的课程少于这个数就补一页「全部资源」。 */
-        const val MIN_SHELF_LESSONS = 12
+        const val PAGE_SIZE = 40
     }
 }

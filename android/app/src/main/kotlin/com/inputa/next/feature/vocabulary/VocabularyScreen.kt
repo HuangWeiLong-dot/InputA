@@ -1,5 +1,7 @@
 package com.inputa.next.feature.vocabulary
 
+import com.inputa.next.core.design.SearchPageScaffold
+import com.inputa.next.core.design.headerOffset
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
@@ -8,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.inputa.next.core.design.LocalHeaderProfile
 import com.inputa.next.core.design.PageHeader
-import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.feature.reader.ProficiencyControls
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -65,7 +66,6 @@ import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqQuietRailItem
-import com.inputa.next.core.design.LqQuietSearchField
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -114,10 +114,19 @@ fun VocabularyScreen(
     }
 
     val listState = rememberLazyListState()
-    PageScaffold(
-        scrolled = listState.canScrollBackward,
-        modifier = modifier.fillMaxSize(),
-        containerColor = LqColors.bg,
+    val filterKey = state.filter to state.query
+    var previousFilter by remember { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (previousFilter != filterKey) listState.requestScrollToItem(0)
+        previousFilter = filterKey
+    }
+    SearchPageScaffold(
+        modifier = modifier,
+        scrollOffset = listState.headerOffset(),
+        query = state.query,
+        placeholder = "Search your vocabulary",
+        onQuery = viewModel::setQuery,
+        onSubmit = {},
         topBar = {
             PageHeader(
                 title = localized("Vocabulary"),
@@ -127,72 +136,52 @@ fun VocabularyScreen(
                 } else null,
             )
         },
-    ) { padding ->
+        filters = {
+            VocabFilterRail(selected = state.filter, onFilter = viewModel::setFilter)
+        },
+    ) { top ->
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+            val hasWords = !state.loading && cards.isNotEmpty()
+            Box(
+                modifier = Modifier.fillMaxSize().padding(top = if (hasWords) 0.dp else top),
+                contentAlignment = Alignment.Center,
             ) {
-                // Quiet Library 搜索框：全宽 14dp 圆角柔和面，整块可点聚焦，聚焦才有蓝边与返回拦截。
-                LqQuietSearchField(
-                    value = state.query,
-                    onValueChange = viewModel::setQuery,
-                    placeholder = "Search your vocabulary",
-                    onSubmit = {},
-                    modifier = Modifier.padding(horizontal = LqSpace.xl),
-                )
-                Spacer(Modifier.height(LqSpace.md))
+                when {
+                    state.loading -> LqLoading(label = "Loading vocabulary…")
 
-                // 裸文字刻度轨：All / Inputa / Known / Ignored，选中 = 蓝字 + 短蓝线。
-                VocabFilterRail(
-                    selected = state.filter,
-                    onFilter = viewModel::setFilter,
-                )
+                    state.error != null && state.cards.isEmpty() -> LqErrorState(
+                        message = state.error.orEmpty(),
+                        onRetry = viewModel::load,
+                    )
 
-                Spacer(Modifier.height(LqSpace.md))
+                    cards.isEmpty() -> LqEmptyState(
+                        title = if (state.cards.isEmpty()) "No Inputa words yet" else "No matching terms",
+                        message = if (state.cards.isEmpty()) {
+                            "Tap a blue word in the Reader to save it here."
+                        } else {
+                            "Try a different filter or search term."
+                        },
+                        icon = LqIcons.Bookmarked,
+                        actionHeight = 48.dp,
+                    )
 
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        state.loading -> LqLoading(label = "Loading vocabulary…")
-
-                        state.error != null && state.cards.isEmpty() -> LqErrorState(
-                            message = state.error.orEmpty(),
-                            onRetry = viewModel::load,
-                        )
-
-                        cards.isEmpty() -> LqEmptyState(
-                            title = if (state.cards.isEmpty()) "No Inputa words yet" else "No matching terms",
-                            message = if (state.cards.isEmpty()) {
-                                "Tap a blue word in the Reader to save it here."
-                            } else {
-                                "Try a different filter or search term."
-                            },
-                            icon = LqIcons.Bookmarked,
-                            actionHeight = 48.dp,
-                        )
-
-                        else -> LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = LqSpace.xl,
-                                end = LqSpace.xl,
-                                top = LqSpace.xs,
-                                bottom = 120.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(LqSpace.xs),
-                        ) {
-                            items(cards, key = { it.id }) { card ->
-                                VocabRow(
-                                    card = card,
-                                    onSpeak = { speaker.speak(card.term) },
-                                    onClick = { viewModel.select(card) },
-                                )
-                            }
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = LqSpace.xl,
+                            end = LqSpace.xl,
+                            top = top,
+                            bottom = 120.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(LqSpace.xs),
+                    ) {
+                        items(cards, key = { it.id }) { card ->
+                            VocabRow(
+                                card = card,
+                                onSpeak = { speaker.speak(card.term) },
+                                onClick = { viewModel.select(card) },
+                            )
                         }
                     }
                 }
@@ -284,7 +273,7 @@ private fun VocabFilterRail(
                     .selectableGroup(),
                 state = listState,
                 horizontalArrangement = Arrangement.spacedBy(LqSpace.xs),
-                contentPadding = PaddingValues(horizontal = LqSpace.xl),
+                contentPadding = PaddingValues(horizontal = LqSpace.sm),
             ) {
                 items(options, key = { it.name }) { filter ->
                     LqQuietRailItem(
@@ -314,7 +303,7 @@ private fun BoxScope.ScrollEdgeFade(listState: LazyListState) {
                 .fillMaxHeight()
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, LqColors.bg),
+                        colors = listOf(Color.Transparent, LqColors.surface),
                     ),
                 ),
         )

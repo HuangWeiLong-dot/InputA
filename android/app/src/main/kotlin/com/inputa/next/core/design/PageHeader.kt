@@ -1,5 +1,10 @@
 package com.inputa.next.core.design
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,13 +53,54 @@ internal data class HeaderProfile(
 
 internal val LocalHeaderProfile = compositionLocalOf<HeaderProfile> { error("Missing shell") }
 private val LocalHeaderScrolled = compositionLocalOf { false }
+
 private val LocalBackdrop = staticCompositionLocalOf<GraphicsLayer?> { null }
+private val glassDistance = 64.dp
+
+// 只在过渡区间内更新顶栏，继续滚动长列表时保持稳定。
+@Composable
+internal fun ScrollState.headerOffset(): Dp {
+    val density = LocalDensity.current
+    return remember(this, density) {
+        derivedStateOf { with(density) { value.toDp().coerceAtMost(glassDistance) } }
+    }.value
+}
+
+@Composable
+internal fun LazyListState.headerOffset(): Dp {
+    val density = LocalDensity.current
+    return remember(this, density) {
+        derivedStateOf {
+            val first = layoutInfo.visibleItemsInfo.firstOrNull()
+            when {
+                first?.index == 0 -> with(density) { (-first.offset).toDp().coerceIn(0.dp, glassDistance) }
+                canScrollBackward -> glassDistance
+                else -> 0.dp
+            }
+        }
+    }.value
+}
+
+@Composable
+internal fun LazyGridState.headerOffset(): Dp {
+    val density = LocalDensity.current
+    return remember(this, density) {
+        derivedStateOf {
+            val first = layoutInfo.visibleItemsInfo.firstOrNull()
+            when {
+                first?.index == 0 -> with(density) { (-first.offset.y).toDp().coerceIn(0.dp, glassDistance) }
+                canScrollBackward -> glassDistance
+                else -> 0.dp
+            }
+        }
+    }.value
+}
 
 @Composable
 internal fun PageScaffold(
     modifier: Modifier,
     containerColor: Color,
-    scrolled: Boolean,
+    scrollOffset: Dp,
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     showHeader: Boolean = true,
     controls: (@Composable () -> Unit)? = null,
@@ -67,7 +113,8 @@ internal fun PageScaffold(
     val effect = remember(radius) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurEffect(radius, radius, TileMode.Clamp) else null
     }
-    val capture = showHeader && effect != null && (scrolled || controls != null)
+    val glassAlpha = (scrollOffset / glassDistance).coerceIn(0f, 1f)
+    val capture = showHeader && effect != null && (glassAlpha > 0f || controls != null)
     var cropHeight by remember { mutableIntStateOf(0) }
     Scaffold(
         modifier = modifier,
@@ -84,17 +131,20 @@ internal fun PageScaffold(
                         },
                 ) {
                     CompositionLocalProvider(
-                        LocalHeaderScrolled provides scrolled,
+                        LocalHeaderScrolled provides (scrollOffset > 0.dp),
                         LocalBackdrop provides if (capture) layer else null,
                     ) {
-                        val shape = RoundedCornerShape(28.dp)
-                        val glass = if (scrolled) Modifier.pageGlass(shape) else Modifier
-                        Box(
-                            Modifier.fillMaxWidth()
-                                .padding(horizontal = LqSpace.md, vertical = LqSpace.xs)
-                                .then(glass)
-                                .padding(horizontal = LqSpace.xs, vertical = LqSpace.xs),
-                        ) { topBar() }
+                        Box(Modifier.fillMaxWidth().padding(horizontal = LqSpace.md, vertical = LqSpace.xs)) {
+                            // 只渐变玻璃、底色和描边，文字与按钮始终保持清晰。
+                            if (glassAlpha > 0f) {
+                                Box(
+                                    Modifier.matchParentSize()
+                                        .graphicsLayer { alpha = glassAlpha }
+                                        .pageGlass(RoundedCornerShape(28.dp)),
+                                )
+                            }
+                            Box(Modifier.padding(LqSpace.xs)) { topBar() }
+                        }
                         controls?.invoke()
                     }
                 }
@@ -132,10 +182,11 @@ internal fun PageHeader(
     title: String,
     subtitle: String? = null,
     showLanguage: Boolean = false,
+    singleLine: Boolean = false,
     actions: (@Composable () -> Unit)? = null,
 ) {
     val profile = LocalHeaderProfile.current
-    val compact = LocalHeaderScrolled.current
+    val compact = singleLine || LocalHeaderScrolled.current
     val language = if (showLanguage) {
         val level = profile.level?.let { "Lv.$it" } ?: localized("All")
         "${profile.language.uppercase()} · $level"

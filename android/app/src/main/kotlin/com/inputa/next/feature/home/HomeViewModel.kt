@@ -78,6 +78,48 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
     private var loadJob: Job? = null
+    private var loadedUsername: String? = null
+
+    fun onEnterHome() {
+        val language = session.language()
+        val current = _state.value
+        if (loadJob == null || loadedUsername != session.username() ||
+            current.languageCode != language || current.languageLevel != session.courseLevel(language)
+        ) {
+            load()
+            return
+        }
+        // 回到首页只同步本机阅读进度和词数，保留网络列表及其滚动位置。
+        if (loadJob?.isActive == true) return
+        viewModelScope.launch {
+            val local = withContext(Dispatchers.IO) { localState(language, localWords.load(language)) }
+            if (language == session.language()) updateLocalState(local)
+        }
+    }
+
+    private fun localState(language: String, words: Map<String, Int>): State = State(
+        languageCode = language,
+        languageName = LanguageNames[language] ?: language.uppercase(),
+        knownCount = words.values.count { it == 0 },
+        inputaCount = words.values.count { it in 1..4 },
+        ignoredCount = words.values.count { it == -1 },
+        lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
+        savedLessons = bookmarks.list(language).map { it.withLocalCounts(language, words) },
+    )
+
+    private fun updateLocalState(local: State) {
+        _state.update { state ->
+            state.copy(
+                languageCode = local.languageCode,
+                languageName = local.languageName,
+                knownCount = local.knownCount,
+                inputaCount = local.inputaCount,
+                ignoredCount = local.ignoredCount,
+                lastLesson = local.lastLesson,
+                savedLessons = local.savedLessons,
+            )
+        }
+    }
 
     /** 语言选择页的等级滑块：null = 全部等级。 */
     fun setLanguageLevel(level: Int?) {
@@ -87,6 +129,7 @@ class HomeViewModel @Inject constructor(
 
     fun load(refresh: Boolean = false) {
         loadJob?.cancel()
+        loadedUsername = session.username()
         loadJob = viewModelScope.launch {
             val language = session.language()
             val storedLevel = session.storedLanguageLevel(language)
@@ -110,27 +153,9 @@ class HomeViewModel @Inject constructor(
 
             val (local, records) = withContext(Dispatchers.IO) {
                 val words = localWords.load(language)
-                State(
-                    languageCode = language,
-                    languageName = LanguageNames[language] ?: language.uppercase(),
-                    knownCount = words.values.count { it == 0 },
-                    inputaCount = words.values.count { it in 1..4 },
-                    ignoredCount = words.values.count { it == -1 },
-                    lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
-                    savedLessons = bookmarks.list(language).map { it.withLocalCounts(language, words) },
-                ) to words
+                localState(language, words) to words
             }
-            _state.update { state ->
-                state.copy(
-                    languageCode = language,
-                    languageName = local.languageName,
-                    knownCount = local.knownCount,
-                    inputaCount = local.inputaCount,
-                    ignoredCount = local.ignoredCount,
-                    lastLesson = local.lastLesson,
-                    savedLessons = local.savedLessons,
-                )
-            }
+            updateLocalState(local)
 
             coroutineScope {
                 val continueDeferred = async { request { api.continueStudying(language) } }
@@ -229,12 +254,11 @@ class HomeViewModel @Inject constructor(
      */
     fun selectLanguage(code: String) {
         val next = normalizeLanguage(code)
-        if (next != session.language()) {
-            session.saveLanguage(next)
-            currentLesson.clear()
-            currentCourse.clear()
-            player.stop()
-        }
+        if (next == session.language()) return
+        session.saveLanguage(next)
+        currentLesson.clear()
+        currentCourse.clear()
+        player.stop()
         load(refresh = true)
     }
 

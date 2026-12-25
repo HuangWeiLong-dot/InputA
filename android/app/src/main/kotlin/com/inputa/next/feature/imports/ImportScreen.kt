@@ -1,5 +1,6 @@
 package com.inputa.next.feature.imports
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.core.design.localized
@@ -94,7 +95,7 @@ fun ImportScreen(
 
     val scrollState = rememberScrollState()
     PageScaffold(
-        scrolled = scrollState.canScrollBackward,
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {

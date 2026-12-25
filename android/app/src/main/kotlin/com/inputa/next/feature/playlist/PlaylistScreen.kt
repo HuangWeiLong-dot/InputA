@@ -1,5 +1,6 @@
 package com.inputa.next.feature.playlist
 
+import com.inputa.next.core.design.headerOffset
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
@@ -102,7 +103,7 @@ fun PlaylistScreen(
 
     val listState = rememberLazyListState()
     PageScaffold(
-        scrolled = listState.canScrollBackward,
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
