@@ -355,6 +355,7 @@ private fun Shell(
                             Screen.Lesson -> LessonPreviewScreen(
                                 onBack = back,
                                 onStart = { onScreen(Screen.Reader) },
+                                onOpenCourse = onOpenLesson,
                                 onOpenReview = ::openReview,
                                 onOpenChat = {
                                     chatOpenSetup = true

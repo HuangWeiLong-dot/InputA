@@ -67,6 +67,7 @@ data class LessonDetail(
     val newWords: Int?,
     /** 词数来自 LingQ 接口还是本机分词；接口直出的数据默认算服务端值。 */
     val wordCountSource: WordCountSource = WordCountSource.Server,
+    val tags: List<String> = emptyList(),
 )
 
 /**
@@ -169,6 +170,11 @@ data class CourseDetail(
     val imageUrl: String?,
     val level: Int?,
     val lessons: List<LessonSummary>,
+    val totalWords: Int? = null,
+    val uniqueWords: Int? = null,
+    val newWords: Int? = null,
+    val localStats: LessonWordStats? = null,
+    val tags: List<String> = emptyList(),
 )
 
 data class StreakInfo(val current: Int?, val best: Int?)
