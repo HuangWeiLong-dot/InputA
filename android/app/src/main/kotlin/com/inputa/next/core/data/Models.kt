@@ -497,7 +497,8 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
     val isCourse = when (type) {
         "collection", "course", "folder" -> true
         "content", "lesson", "video" -> false
-        else -> hasPreview || (lessonCount ?: 0) > 0 || lessonsArray != null || obj("lessons") != null
+        else -> bool("isCourse", "is_course") ?: (hasPreview || (lessonCount ?: 0) > 0 ||
+            lessonsArray != null || obj("lessons") != null)
     }
     val lessonId = if (isCourse) {
         previewId ?: firstLessonId ?: directId
@@ -550,6 +551,8 @@ internal fun JsonObject.toLessonSummary(): LessonSummary? {
 data class HomeShelves(
     val stories: List<LessonSummary> = emptyList(),
     val guided: List<LessonSummary> = emptyList(),
+    val storyUrl: String? = null,
+    val guidedUrls: Map<Int, String> = emptyMap(),
 )
 
 private fun String.shelfKey(): String = lowercase().filter { it.isLetterOrDigit() }
@@ -558,13 +561,15 @@ private val guidedLevelNames = (1..6).associateBy { lessonLevelLabel(it).shelfKe
 private val guidedKeys = setOf("guidedcourses", "guidedcourse", "guided", "引导课程", "指导课程")
 private val storyKeys = setOf("ministories", "lingqministories", "迷你故事", "微型故事")
 
-private fun JsonObject.lessonPosition(): Int? =
+internal fun JsonObject.lessonPosition(): Int? =
     int("position", "order", "sortOrder", "sort_order", "lessonOrder", "lesson_order",
         "courseOrder", "course_order", "collectionOrder", "collection_order", "rank")
 
 internal fun JsonElement.homeShelves(): HomeShelves {
     val stories = mutableListOf<Pair<LessonSummary, Int?>>()
     val guided = mutableListOf<Pair<LessonSummary, Int?>>()
+    val guidedUrls = mutableMapOf<Int, String>()
+    var storyUrl: String? = null
 
     fun visit(node: JsonElement, section: String? = null, level: Int? = null) {
         when (node) {
@@ -582,6 +587,21 @@ internal fun JsonElement.homeShelves(): HomeShelves {
                     guidedLabel != null -> "guided"
                     labels.any { it in storyKeys } -> "stories"
                     else -> section
+                }
+                // /shelves/ 返回书架目录，真正的课时和合集在 tabs[].apiUrl。
+                val tabs = node.array("tabs")?.filterIsInstance<JsonObject>().orEmpty()
+                if (current != null && tabs.isNotEmpty()) {
+                    tabs.forEachIndexed { index, tab ->
+                        val url = tab.string("apiUrl", "api_url")?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
+                        if (current == "stories" && storyUrl == null) storyUrl = url
+                        if (current == "guided") {
+                            val title = tab.string("title", "name")?.shelfKey()
+                            val tabLevel = guidedLevelNames[title] ?: tab.levelValue()
+                                ?: if (tabs.size == 1) node.levelValue() ?: index + 1 else index + 1
+                            if (tabLevel in 1..6) guidedUrls.putIfAbsent(tabLevel, url)
+                        }
+                    }
+                    return
                 }
                 val hasChildren = node.array("items", "contents", "collections", "courses", "shelves", "levels") != null
                 val groupLevel = labels.firstNotNullOfOrNull { guidedLevelNames[it] }
@@ -618,18 +638,32 @@ internal fun JsonElement.homeShelves(): HomeShelves {
         .flatMap { (_, group) ->
             group.inShelfOrder()
         }
-    return HomeShelves(stories.inShelfOrder(), ordered)
+    return HomeShelves(stories.inShelfOrder(), ordered, storyUrl, guidedUrls)
+}
+
+internal fun JsonElement.shelfItems(courses: Boolean): List<Pair<LessonSummary, Int?>> {
+    val page = (this as? JsonObject)?.array("results", "items", "lessons", "collections") ?: this
+    val items = (page as? JsonArray)?.filterIsInstance<JsonObject>()
+        ?: page.collectObjects { it.looksLikeLesson() }
+    return items.mapNotNull { item ->
+        val row = if (courses) item.obj("collection", "course") ?: item else item
+        val lesson = row.toLessonSummary() ?: return@mapNotNull null
+        val summary = if (courses && row.string("type") == null && !lesson.isCourse) {
+            lesson.copy(isCourse = true, libraryId = row.int("collectionId", "collection_id", "id", "pk"))
+        } else lesson
+        summary to (item.lessonPosition() ?: row.lessonPosition())
+    }
 }
 
 // 缺少位置时保留书架原始顺序。
-private fun List<Pair<LessonSummary, Int?>>.inShelfOrder(): List<LessonSummary> {
+internal fun List<Pair<LessonSummary, Int?>>.inShelfOrder(): List<LessonSummary> {
     val rows = if (all { it.second != null }) sortedBy { it.second } else this
     return rows.map { it.first }.distinctBy { it.displayKey }
 }
 
 // 有些语言在标题前带 LingQ Mini Stories，首篇还会分成 1a、1b、1c。
 private val storyNumber = Regex(
-    """^(?:LingQ\s+Mini\s+Stories\s*[-–—:]?\s*)?(\d+)\s*([a-z]?)\b""",
+    """^(?:LingQ\s+Mini\s+Stories\D*?)?(\d+)\s*([a-z]?)\b""",
     RegexOption.IGNORE_CASE,
 )
 

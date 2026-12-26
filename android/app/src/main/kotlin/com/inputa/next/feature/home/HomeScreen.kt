@@ -165,6 +165,12 @@ fun HomeScreen(
                 }
 
                 courseShelf("Continue Studying", state.continueLessons, onOpenLesson, onExplore)
+                if (state.storiesError != null) {
+                    item(key = "mini-stories-error") {
+                        LqQuietSectionHeader(title = "Mini Stories")
+                        LqErrorState(message = state.storiesError.orEmpty(), onRetry = { viewModel.load() })
+                    }
+                }
                 if (state.miniStories.isNotEmpty()) {
                     item(key = "mini-stories") {
                         LqQuietSectionHeader(

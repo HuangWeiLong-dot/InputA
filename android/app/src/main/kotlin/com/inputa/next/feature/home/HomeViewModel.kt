@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.CurrentCourse
 import com.inputa.next.core.data.CurrentLesson
+import com.inputa.next.core.data.HomeShelves
 import com.inputa.next.core.data.LearningLanguage
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonTextCache
@@ -59,6 +60,7 @@ class HomeViewModel @Inject constructor(
         val languagesLoading: Boolean = false,
         val continueLessons: List<LessonSummary> = emptyList(),
         val miniStories: List<LessonSummary> = emptyList(),
+        val storiesError: String? = null,
         val guidedCourses: List<LessonSummary> = emptyList(),
         val guidedLevel: Int = 1,
         val guidedLoading: Boolean = false,
@@ -75,17 +77,19 @@ class HomeViewModel @Inject constructor(
     private var audioJob: Job? = null
     private var guidedJob: Job? = null
     private val loadedLevels = mutableSetOf<Int>()
+    private var shelves: HomeShelves? = null
 
     fun selectGuidedLevel(level: Int) {
         val language = session.language()
         val state = _state.value
+        val directory = shelves ?: return
         if (state.languageCode != language || level !in 1..6 || state.loading) return
         guidedJob?.cancel()
         val needsLoad = level !in loadedLevels && state.guidedCourses.none { it.level == level }
         _state.update { it.copy(guidedLevel = level, guidedLoading = needsLoad, guidedError = null) }
         if (!needsLoad) return
         guidedJob = viewModelScope.launch {
-            val result = request { api.guidedCourses(language, level) }
+            val result = request { api.guidedCourses(language, level, directory) }
             if (session.language() != language || _state.value.guidedLevel != level) return@launch
             if (result.isSuccess) loadedLevels += level
             _state.update {
@@ -128,6 +132,7 @@ class HomeViewModel @Inject constructor(
         loadJob?.cancel()
         guidedJob?.cancel()
         loadedLevels.clear()
+        shelves = null
         loadJob = viewModelScope.launch {
             val language = session.language()
             val storedLevel = session.storedLanguageLevel(language)
@@ -145,6 +150,7 @@ class HomeViewModel @Inject constructor(
                     continueLessons = if (languageChanged) emptyList() else it.continueLessons,
                     lastLesson = if (languageChanged) null else it.lastLesson,
                     audioError = null,
+                    storiesError = null,
                     miniStories = if (languageChanged) emptyList() else it.miniStories,
                     guidedCourses = if (languageChanged) emptyList() else it.guidedCourses,
                     guidedLevel = selectedLevel ?: 1,
@@ -200,14 +206,7 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 }
-                val shelvesDeferred = async {
-                    request {
-                        val shelves = api.homeShelves(language)
-                        withContext(Dispatchers.Default) {
-                            shelves.copy(stories = shelves.stories.map { it.withLocalCounts(language, records) })
-                        }
-                    }
-                }
+                val shelvesDeferred = async { request { api.homeShelves(language) } }
                 val levelDeferred = async {
                     if (storedLevel == null) {
                         val suggested = languagesDeferred.await().firstOrNull { it.code == language }?.level
@@ -235,21 +234,35 @@ class HomeViewModel @Inject constructor(
                 if (language != session.language() || activeLevel != session.courseLevel(language)) {
                     return@coroutineScope
                 }
-                val guided = shelvesResult.getOrNull()?.guided.orEmpty()
-                val initialLevel = activeLevel ?: guided.firstNotNullOfOrNull { it.level?.takeIf { level -> level in 1..6 } } ?: 1
+                val directory = shelvesResult.getOrDefault(HomeShelves())
+                shelves = directory
+                val initialLevel = activeLevel ?: directory.guidedUrls.keys.minOrNull() ?: 1
                 _state.update { state ->
                     state.copy(
                         loading = false,
                         refreshing = false,
                         error = shelvesResult.exceptionOrNull()?.message,
                         languageLevel = activeLevel,
-                        miniStories = shelvesResult.getOrNull()?.stories.orEmpty(),
-                        guidedCourses = guided,
+                        guidedCourses = emptyList(),
                         guidedLevel = initialLevel,
                     )
                 }
 
-                if (shelvesResult.isSuccess) selectGuidedLevel(initialLevel)
+                if (shelvesResult.isSuccess) {
+                    selectGuidedLevel(initialLevel)
+                    val stories = request {
+                        val lessons = api.miniStories(language, directory)
+                        withContext(Dispatchers.Default) {
+                            lessons.map { it.withLocalCounts(language, records) }
+                        }
+                    }
+                    _state.update {
+                        it.copy(
+                            miniStories = stories.getOrDefault(emptyList()),
+                            storiesError = stories.exceptionOrNull()?.message,
+                        )
+                    }
+                }
                 val languages = languageListDeferred.await()
                 _state.update { state ->
                     if (state.languageCode != language) {

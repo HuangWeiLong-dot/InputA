@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -222,29 +223,47 @@ class LingqApi @Inject constructor(
     // 课程列表
     // -----------------------------------------------------------------------
 
-    /** 按原始书架分组，不能用普通合集搜索填充引导课程。 */
-    suspend fun homeShelves(language: String): HomeShelves {
-        val shelves = loadShelves(language, null).homeShelves()
-        val stories = shelves.stories.filterNot { it.isCourse }
-        val collection = shelves.stories.singleOrNull { it.isCourse }
-        val lessons = when {
-            collection != null -> courseDetail(language, collection).lessons.ifEmpty { stories }
-            stories.isNotEmpty() -> stories
-            else -> {
-                val matches = searchLessons(language, query = "LingQ Mini Stories", type = "collection")
-                    .filter { it.isCourse && it.title.startsWith("LingQ Mini Stories", ignoreCase = true) }
-                val exact = matches.singleOrNull { it.title.equals("LingQ Mini Stories", ignoreCase = true) }
-                val course = exact ?: matches.singleOrNull()
-                course?.let { courseDetail(language, it).lessons }.orEmpty()
-            }
+    suspend fun homeShelves(language: String): HomeShelves =
+        getJson("api/v3/$language/shelves/", mapOf("page" to "1", "page_size" to "24")).homeShelves()
+
+    /** 标签页和分页地址只允许访问当前语言的 LingQ API。 */
+    private suspend fun shelfItems(language: String, apiUrl: String, courses: Boolean): List<LessonSummary> {
+        val base = BASE_URL.toHttpUrl()
+        val visited = mutableSetOf<String>()
+        val rows = mutableListOf<Pair<LessonSummary, Int?>>()
+        var url = base.resolve(apiUrl) ?: throw ApiException(400, "Invalid API address")
+        while (visited.size < 10 && visited.add(url.toString())) {
+            if (url.scheme != base.scheme || url.host != base.host || url.port != base.port ||
+                url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                (!url.encodedPath.startsWith("/api/v3/$language/") &&
+                    !url.encodedPath.startsWith("/api/v2/$language/"))
+            ) throw ApiException(400, "Invalid API address")
+            val path = url.encodedPath.removePrefix("/") + url.encodedQuery?.let { "?$it" }.orEmpty()
+            val root = getJson(path, followRedirects = false)
+            rows += root.shelfItems(courses)
+            val next = (root as? JsonObject)?.string("next")?.takeIf { it.isNotBlank() } ?: break
+            url = url.resolve(next) ?: throw ApiException(400, "Invalid API address")
         }
-        return shelves.copy(stories = lessons.inStoryOrder())
+        return rows.inShelfOrder()
     }
 
-    suspend fun guidedCourses(language: String, level: Int): List<LessonSummary> =
-        loadShelves(language, level).homeShelves().guided
-            .filter { it.level == null || it.level == level }
-            .map { it.copy(level = level) }
+    suspend fun miniStories(language: String, shelves: HomeShelves): List<LessonSummary> {
+        val items = shelves.storyUrl?.let { shelfItems(language, it, courses = false) } ?: shelves.stories
+        val stories = items.filterNot { it.isCourse }
+        if (stories.isNotEmpty()) return stories.inStoryOrder()
+        val course = items.singleOrNull { it.isCourse } ?: return emptyList()
+        return courseDetail(language, course).lessons.inStoryOrder()
+    }
+
+    suspend fun guidedCourses(language: String, level: Int, shelves: HomeShelves): List<LessonSummary> {
+        val tab = shelves.guidedUrls[level]
+        val courses = if (tab != null) {
+            shelfItems(language, tab, courses = true)
+        } else {
+            shelves.guided.filter { it.level == level }
+        }
+        return courses.filter { it.isCourse }.map { it.copy(level = level) }
+    }
 
     suspend fun searchLessons(
         language: String,
@@ -1534,6 +1553,7 @@ class LingqApi @Inject constructor(
         path: String,
         params: Map<String, String?> = emptyMap(),
         timeoutMs: Long? = null,
+        followRedirects: Boolean = true,
     ): JsonElement = withContext(Dispatchers.IO) {
         val token = session.token() ?: throw ApiException(401, "Your session expired. Sign in again.")
         val base = (BASE_URL + path).toHttpUrlOrNull()
@@ -1549,7 +1569,8 @@ class LingqApi @Inject constructor(
             .get()
             .build()
         try {
-            val call = client.newCall(request)
+            val transport = if (followRedirects) client else client.newBuilder().followRedirects(false).build()
+            val call = transport.newCall(request)
             if (timeoutMs != null) {
                 call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
             }
