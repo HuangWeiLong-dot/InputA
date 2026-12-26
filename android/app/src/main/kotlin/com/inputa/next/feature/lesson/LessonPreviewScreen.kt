@@ -45,6 +45,7 @@ import com.inputa.next.core.design.OverviewAction
 import com.inputa.next.core.design.OverviewCover
 import com.inputa.next.core.design.OverviewDescription
 import com.inputa.next.core.design.OverviewWords
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.core.design.PrimaryButton
@@ -61,7 +62,6 @@ import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 /** 课程预览：封面、标题、词数统计、Start Lesson。 */
 @Composable
 fun LessonPreviewScreen(
-    onBack: () -> Unit,
     onStart: () -> Unit,
     onOpenCourse: (LessonSummary) -> Unit,
     onOpenReview: () -> Unit,
@@ -83,16 +83,18 @@ fun LessonPreviewScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
-        topBar = { PageHeader(title = localized("Lesson preview"), onBack = onBack) },
+        topBar = { PageHeader(title = localized("Lesson preview")) },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().background(LqColors.bg)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(bottom = 120.dp),
             ) {
                 OverviewCover(

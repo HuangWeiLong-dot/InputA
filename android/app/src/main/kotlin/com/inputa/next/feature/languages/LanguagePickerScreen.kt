@@ -1,5 +1,7 @@
 package com.inputa.next.feature.languages
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.layout.Arrangement
@@ -45,18 +47,17 @@ import top.yukonga.miuix.kmp.basic.Slider
 /** 头像点进来的语言切换页；写入本地选择后回到首页重新拉数据。 */
 @Composable
 fun LanguagePickerScreen(
-    onBack: () -> Unit,
     onChanged: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (state.languages.isEmpty()) viewModel.load(refresh = true)
-    }
+    LaunchedEffect(Unit) { viewModel.onEnterHome() }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -64,7 +65,6 @@ fun LanguagePickerScreen(
             PageHeader(
                 title = localized("Learning Languages"),
                 subtitle = localized("Switch what you're studying"),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -97,6 +97,7 @@ fun LanguagePickerScreen(
                     val active = state.languages.firstOrNull { it.code == state.languageCode }
                     val others = state.languages.filterNot { it.code == state.languageCode }
                     LazyColumn(
+                        state = listState,
                         contentPadding = PaddingValues(
                             start = LqSpace.xl,
                             end = LqSpace.xl,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import com.inputa.next.core.design.OverviewAction
 import com.inputa.next.core.design.OverviewCover
 import com.inputa.next.core.design.OverviewDescription
 import com.inputa.next.core.design.OverviewWords
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.core.design.PrimaryButton
@@ -60,7 +62,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 /** 课程/合集详情：封面 + 简介 + 每集列表。 */
 @Composable
 fun CourseScreen(
-    onBack: () -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CourseViewModel = hiltViewModel(),
@@ -83,16 +84,19 @@ fun CourseScreen(
         }
     }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 封面要顶到状态栏，所以内容不额外吃 inset。
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            PageHeader(title = localized("Course"), onBack = onBack)
+            PageHeader(title = localized("Course"))
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {

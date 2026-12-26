@@ -4,18 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.CurrentCourse
 import com.inputa.next.core.data.CurrentLesson
+import com.inputa.next.core.data.HomeShelves
 import com.inputa.next.core.data.LearningLanguage
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonTextCache
 import com.inputa.next.core.data.LingqApi
 import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.computeLessonWordStats
-import com.inputa.next.core.data.local.BookmarkStore
 import com.inputa.next.core.data.local.LastLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.normalizeLanguage
-import com.inputa.next.core.data.sortedForDisplay
+import com.inputa.next.core.data.toPlaylistEntry
 import com.inputa.next.core.media.LessonPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -40,10 +40,9 @@ class HomeViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
     private val localWords: LocalWordStore,
+    settings: SettingsStore,
     private val textCache: LessonTextCache,
-    private val settings: SettingsStore,
     private val lastLessonStore: LastLessonStore,
-    private val bookmarks: BookmarkStore,
     private val currentLesson: CurrentLesson,
     private val currentCourse: CurrentCourse,
     private val player: LessonPlayer,
@@ -59,36 +58,116 @@ class HomeViewModel @Inject constructor(
         val knownCount: Int = 0,
         val inputaCount: Int = 0,
         val ignoredCount: Int = 0,
+        val learnedToday: Int = 0,
+        val advancedCount: Int = 0,
         val languages: List<LearningLanguage> = emptyList(),
         val languagesLoading: Boolean = false,
         val continueLessons: List<LessonSummary> = emptyList(),
-        val picked: List<LessonSummary> = emptyList(),
-        val pickedSections: List<LevelSection> = emptyList(),
-        /** 上次进入阅读的课程；用于「继续上一课程」卡。 */
+        val miniStories: List<LessonSummary> = emptyList(),
+        val storiesError: String? = null,
+        val guidedCourses: List<LessonSummary> = emptyList(),
+        val guidedLevel: Int = 1,
+        val guidedLoading: Boolean = false,
+        val guidedError: String? = null,
         val lastLesson: LessonSummary? = null,
-        /** 本机书签课程。 */
-        val savedLessons: List<LessonSummary> = emptyList(),
-    )
-
-    /** 首页「Picked For You」按课程等级划分。 */
-    data class LevelSection(
-        val title: String,
-        val level: Int?,
-        val lessons: List<LessonSummary>,
+        val audioError: String? = null,
     )
 
     private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
+    val dailyGoal = settings.dailyGoal
     private var loadJob: Job? = null
+    private var loadedUsername: String? = null
 
-    val lessonSort = settings.lessonSort
+    val playerState = player.state
+    private var audioJob: Job? = null
+    private var guidedJob: Job? = null
+    private val loadedLevels = mutableSetOf<Int>()
+    private var shelves: HomeShelves? = null
 
-    fun toggleLessonSort() {
-        settings.toggleLessonSort()
-        val sort = settings.lessonSort.value
+    fun selectGuidedLevel(level: Int) {
+        val language = session.language()
+        val state = _state.value
+        val directory = shelves ?: return
+        if (state.languageCode != language || level !in 1..6 || state.loading) return
+        guidedJob?.cancel()
+        val needsLoad = level !in loadedLevels && state.guidedCourses.none { it.level == level }
+        _state.update { it.copy(guidedLevel = level, guidedLoading = needsLoad, guidedError = null) }
+        if (!needsLoad) return
+        guidedJob = viewModelScope.launch {
+            val result = request { api.guidedCourses(language, level, directory) }
+            if (session.language() != language || _state.value.guidedLevel != level) return@launch
+            if (result.isSuccess) loadedLevels += level
+            _state.update {
+                it.copy(
+                    guidedCourses = it.guidedCourses + result.getOrDefault(emptyList()),
+                    guidedLoading = false,
+                    guidedError = result.exceptionOrNull()?.message,
+                )
+            }
+        }
+    }
+
+    fun playPause(lesson: LessonSummary) {
+        val language = session.language()
+        if (_state.value.languageCode != language || audioJob?.isActive == true) return
+        _state.update { it.copy(audioError = null) }
+        if (player.state.value.entry?.lessonId == lesson.id) {
+            player.toggle()
+            return
+        }
+        audioJob = viewModelScope.launch {
+            val url = lesson.audioUrl?.takeIf { it.isNotBlank() }
+                ?: request { api.lessonAudioUrl(language, lesson.id) }.getOrNull()
+            if (session.language() != language || _state.value.lastLesson?.id != lesson.id) return@launch
+            if (url.isNullOrBlank()) {
+                _state.update { it.copy(audioError = "This lesson has no audio.") }
+            } else {
+                player.play(lesson.toPlaylistEntry().copy(audioUrl = url))
+            }
+        }
+    }
+
+    fun onEnterHome() {
+        val language = session.language()
+        val current = _state.value
+        if (loadJob == null || loadedUsername != session.username() ||
+            current.languageCode != language || current.languageLevel != session.courseLevel(language)
+        ) {
+            load()
+            return
+        }
+        // 回到首页只同步本机阅读进度和词数，保留网络列表及其滚动位置。
+        if (loadJob?.isActive == true) return
+        viewModelScope.launch {
+            val local = withContext(Dispatchers.IO) { localState(language, localWords.load(language)) }
+            if (language == session.language()) updateLocalState(local)
+        }
+    }
+
+    private fun localState(language: String, words: Map<String, Int>): State = State(
+        languageCode = language,
+        languageName = LanguageNames[language] ?: language.uppercase(),
+        knownCount = words.values.count { it == 0 },
+        inputaCount = words.values.count { it in 1..4 },
+        ignoredCount = words.values.count { it == -1 },
+        learnedToday = localWords.todayLearned(language),
+        advancedCount = words.values.count { it in 3..4 },
+        lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
+    )
+
+    private fun updateLocalState(local: State) {
         _state.update { state ->
-            val sorted = state.picked.sortedForDisplay(sort)
-            state.copy(picked = sorted, pickedSections = sorted.groupByLevel(state.languageLevel))
+            state.copy(
+                languageCode = local.languageCode,
+                languageName = local.languageName,
+                knownCount = local.knownCount,
+                inputaCount = local.inputaCount,
+                ignoredCount = local.ignoredCount,
+                learnedToday = local.learnedToday,
+                advancedCount = local.advancedCount,
+                lastLesson = local.lastLesson,
+            )
         }
     }
 
@@ -100,6 +179,10 @@ class HomeViewModel @Inject constructor(
 
     fun load(refresh: Boolean = false) {
         loadJob?.cancel()
+        loadedUsername = session.username()
+        guidedJob?.cancel()
+        loadedLevels.clear()
+        shelves = null
         loadJob = viewModelScope.launch {
             val language = session.language()
             val storedLevel = session.storedLanguageLevel(language)
@@ -107,43 +190,30 @@ class HomeViewModel @Inject constructor(
             val previousState = _state.value
             val languageChanged = previousState.languageCode != language
             val levelChanged = selectedLevel != previousState.languageLevel
-            val clearPicks = languageChanged || levelChanged
             _state.update {
                 it.copy(
-                    loading = clearPicks || !refresh,
+                    loading = languageChanged || levelChanged || !refresh,
                     languageLevel = selectedLevel,
                     refreshing = refresh && !languageChanged,
                     error = null,
                     languagesLoading = it.languages.isEmpty(),
                     continueLessons = if (languageChanged) emptyList() else it.continueLessons,
-                    picked = if (clearPicks) emptyList() else it.picked,
-                    pickedSections = if (clearPicks) emptyList() else it.pickedSections,
+                    lastLesson = if (languageChanged) null else it.lastLesson,
+                    audioError = null,
+                    storiesError = null,
+                    miniStories = if (languageChanged) emptyList() else it.miniStories,
+                    guidedCourses = if (languageChanged) emptyList() else it.guidedCourses,
+                    guidedLevel = selectedLevel ?: 1,
+                    guidedLoading = false,
+                    guidedError = null,
                 )
             }
 
             val (local, records) = withContext(Dispatchers.IO) {
                 val words = localWords.load(language)
-                State(
-                    languageCode = language,
-                    languageName = LanguageNames[language] ?: language.uppercase(),
-                    knownCount = words.values.count { it == 0 },
-                    inputaCount = words.values.count { it in 1..4 },
-                    ignoredCount = words.values.count { it == -1 },
-                    lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
-                    savedLessons = bookmarks.list(language).map { it.withLocalCounts(language, words) },
-                ) to words
+                localState(language, words) to words
             }
-            _state.update { state ->
-                state.copy(
-                    languageCode = language,
-                    languageName = local.languageName,
-                    knownCount = local.knownCount,
-                    inputaCount = local.inputaCount,
-                    ignoredCount = local.ignoredCount,
-                    lastLesson = local.lastLesson,
-                    savedLessons = local.savedLessons,
-                )
-            }
+            updateLocalState(local)
 
             coroutineScope {
                 val continueDeferred = async { request { api.continueStudying(language) } }
@@ -170,13 +240,13 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 }
-                val pickedDeferred = async {
+                val shelvesDeferred = async { request { api.homeShelves(language) } }
+                val levelDeferred = async {
                     if (storedLevel == null) {
                         val suggested = languagesDeferred.await().firstOrNull { it.code == language }?.level
                         session.rememberSuggestedLevel(language, suggested)
                     }
-                    val level = session.courseLevel(language)
-                    level to request { api.pickedForYou(language, level) }
+                    session.courseLevel(language)
                 }
 
                 val continueResult = continueDeferred.await()
@@ -189,41 +259,44 @@ class HomeViewModel @Inject constructor(
                     } else {
                         state.copy(
                             continueLessons = continueLessons,
-                            loading = state.picked.isEmpty(),
                         )
                     }
                 }
 
-                val (activeLevel, pickedResult) = pickedDeferred.await()
+                val activeLevel = levelDeferred.await()
+                val shelvesResult = shelvesDeferred.await()
                 if (language != session.language() || activeLevel != session.courseLevel(language)) {
                     return@coroutineScope
                 }
-                val continueIds = continueLessons.mapTo(mutableSetOf()) { it.displayKey }
-                val candidates = withContext(Dispatchers.Default) {
-                    pickedResult.getOrDefault(emptyList())
-                        .filterNot { it.displayKey in continueIds }
-                        .map { it.withLocalCounts(language, records) }
-                }
-                val picked = candidates.sortedForDisplay(settings.lessonSort.value)
-                val error = pickedResult.exceptionOrNull()?.message
-                    ?: continueResult.exceptionOrNull()?.message?.takeIf { picked.isEmpty() }
-
+                val directory = shelvesResult.getOrDefault(HomeShelves())
+                shelves = directory
+                val initialLevel = activeLevel ?: directory.guidedUrls.keys.minOrNull() ?: 1
                 _state.update { state ->
-                    if (state.languageCode != language) {
-                        state
-                    } else {
-                        state.copy(
-                            loading = false,
-                            refreshing = false,
-                            error = error,
-                            languageLevel = activeLevel,
-                            continueLessons = continueLessons,
-                            picked = picked,
-                            pickedSections = picked.groupByLevel(activeLevel),
+                    state.copy(
+                        loading = false,
+                        refreshing = false,
+                        error = shelvesResult.exceptionOrNull()?.message,
+                        languageLevel = activeLevel,
+                        guidedCourses = emptyList(),
+                        guidedLevel = initialLevel,
+                    )
+                }
+
+                if (shelvesResult.isSuccess) {
+                    selectGuidedLevel(initialLevel)
+                    val stories = request {
+                        val lessons = api.miniStories(language, directory)
+                        withContext(Dispatchers.Default) {
+                            lessons.map { it.withLocalCounts(language, records) }
+                        }
+                    }
+                    _state.update {
+                        it.copy(
+                            miniStories = stories.getOrDefault(emptyList()),
+                            storiesError = stories.exceptionOrNull()?.message,
                         )
                     }
                 }
-
                 val languages = languageListDeferred.await()
                 _state.update { state ->
                     if (state.languageCode != language) {
@@ -242,31 +315,13 @@ class HomeViewModel @Inject constructor(
      */
     fun selectLanguage(code: String) {
         val next = normalizeLanguage(code)
-        if (next != session.language()) {
-            session.saveLanguage(next)
-            currentLesson.clear()
-            currentCourse.clear()
-            player.stop()
-        }
+        if (next == session.language()) return
+        audioJob?.cancel()
+        session.saveLanguage(next)
+        currentLesson.clear()
+        currentCourse.clear()
+        player.stop()
         load(refresh = true)
-    }
-
-    /** 从首页取消书签后立刻刷新 Saved Lessons。 */
-    init {
-        viewModelScope.launch {
-            bookmarks.revision.collect {
-                val lang = session.language()
-                val saved = withContext(Dispatchers.Default) {
-                    val records = localWords.load(lang)
-                    bookmarks.list(lang).map { it.withLocalCounts(lang, records) }
-                }
-                if (lang == session.language()) _state.update { it.copy(savedLessons = saved) }
-            }
-        }
-    }
-
-    fun removeBookmark(lesson: LessonSummary) {
-        bookmarks.remove(session.language(), lesson)
     }
 
     private suspend fun <T> request(block: suspend () -> T): Result<T> =
@@ -277,29 +332,6 @@ class HomeViewModel @Inject constructor(
         } catch (error: Exception) {
             Result.failure(error)
         }
-
-    /**
-     * 按接口返回的课程等级分成三档；没有等级的课程放最后。
-     * 和学习语言的当前等级同一档的分组排在最前面，首页最相关的推荐先出现。
-     */
-    private fun List<LessonSummary>.groupByLevel(learnerLevel: Int?): List<LevelSection> {
-        val sections = listOf(
-            LevelSection("Beginner", 1, filter { it.level?.let { level -> level <= 2 } == true }),
-            LevelSection("Intermediate", 3, filter { it.level?.let { level -> level in 3..4 } == true }),
-            LevelSection("Advanced", 5, filter { it.level?.let { level -> level >= 5 } == true }),
-            LevelSection("More for you", null, filter { it.level == null }),
-        ).filter { it.lessons.isNotEmpty() }
-        val preferred = when {
-            learnerLevel == null -> null
-            learnerLevel <= 2 -> 1
-            learnerLevel <= 4 -> 3
-            else -> 5
-        }
-        return sections.sortedWith(
-            compareBy<LevelSection> { if (it.level == preferred) 0 else 1 }
-                .thenBy { it.level ?: Int.MAX_VALUE },
-        )
-    }
 
     /**
      * 卡片上的 new words 优先按本机词库算：正文取自已加载过的课程（阅读器/详情页）。

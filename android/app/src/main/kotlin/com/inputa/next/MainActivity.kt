@@ -1,5 +1,7 @@
 package com.inputa.next
 
+import com.inputa.next.feature.explore.ExploreViewModel
+import com.inputa.next.feature.explore.ShelfScreen
 import android.os.Build
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -224,6 +226,7 @@ private sealed interface Screen {
     data object Chat : Screen
     data object Languages : Screen
     data object Course : Screen
+    data object Shelf : Screen
     data object Method : Screen
     data object Help : Screen
     data object LessonEditor : Screen
@@ -254,12 +257,16 @@ private fun Shell(
     val importViewModel: ImportViewModel = hiltViewModel()
     val profile: SettingsViewModel = hiltViewModel()
     val home: HomeViewModel = hiltViewModel()
+    val explore: ExploreViewModel = hiltViewModel()
     val homeState by home.state.collectAsStateWithLifecycle()
     val name by profile.displayName.collectAsStateWithLifecycle()
     val avatar by profile.avatarPath.collectAsStateWithLifecycle()
     var editingProfile by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { profile.refreshProfile() }
-    BackHandler(enabled = screen != Screen.Tab, onBack = back)
+    BackHandler(enabled = screen != Screen.Tab) {
+        if (screen == Screen.Chat) chatOpenSetup = false
+        back()
+    }
 
     val contentLayer = rememberGraphicsLayer()
     val blurredLayer = rememberGraphicsLayer()
@@ -324,12 +331,14 @@ private fun Shell(
                                             onScreen(Screen.Stats)
                                         },
                                         onExplore = { onTab(NextTab.Explore) },
-                                        onOpenVocabulary = { onTab(NextTab.Vocabulary) },
                                         // #75：Saved 已并入底栏 Lessons；首页 View All 直接切到该页。
-                                        onOpenSaved = { onTab(NextTab.Playlist) },
                                     )
 
-                                    NextTab.Explore -> ExploreScreen(onOpenLesson = onOpenLesson)
+                                    NextTab.Explore -> ExploreScreen(
+                                        onOpenLesson = onOpenLesson,
+                                        onOpenShelf = { onScreen(Screen.Shelf) },
+                                        viewModel = explore,
+                                    )
                                     NextTab.Playlist -> PlaylistScreen(
                                         onExplore = { onTab(NextTab.Explore) },
                                         onOpenLesson = onOpenLesson,
@@ -353,7 +362,6 @@ private fun Shell(
                             }
 
                             Screen.Lesson -> LessonPreviewScreen(
-                                onBack = back,
                                 onStart = { onScreen(Screen.Reader) },
                                 onOpenCourse = onOpenLesson,
                                 onOpenReview = ::openReview,
@@ -363,8 +371,9 @@ private fun Shell(
                                 },
                             )
 
+                            Screen.Shelf -> ShelfScreen(viewModel = explore, onOpenLesson = onOpenLesson)
+
                             Screen.Course -> CourseScreen(
-                                onBack = back,
                                 onOpenLesson = onOpenLesson,
                             )
 
@@ -378,7 +387,6 @@ private fun Shell(
                             )
 
                             Screen.Stats -> StatsScreen(
-                                onBack = back,
                                 // 概览数字下钻：带着筛选条件直接进词库明细。
                                 onOpenWordLibrary = { filter ->
                                     vocabularyFilter = filter
@@ -388,10 +396,9 @@ private fun Shell(
 
                             Screen.Review -> ReviewScreen(onBack = back, viewModel = review)
 
-                            Screen.Languages -> LanguagePickerScreen(onBack = back, onChanged = { onTab(NextTab.Home) })
+                            Screen.Languages -> LanguagePickerScreen(onChanged = { onTab(NextTab.Home) })
 
                             Screen.Import -> ImportScreen(
-                                onBack = back,
                                 onImported = { lesson -> onOpenLesson(lesson) },
                                 // 导入成功即记入导入历史（页面负责调用一次），课程页的 Imported 区才有入口。
                                 onImportRecorded = onImportRecorded,
@@ -407,20 +414,14 @@ private fun Shell(
 
                             Screen.LessonEditor -> LessonEditorScreen(
                                 viewModel = editor,
-                                onBack = back,
                                 onDone = back,
                             )
 
                             Screen.Chat -> ChatScreen(
-                                onBack = {
-                                    chatOpenSetup = false
-                                    back()
-                                },
                                 openSetup = chatOpenSetup,
                             )
 
                             Screen.Settings -> SettingsScreen(
-                                onBack = back,
                                 onSignedOut = onSignedOut,
                                 onOpenChat = {
                                     chatOpenSetup = true
@@ -433,9 +434,9 @@ private fun Shell(
                                 onOpenHelp = { onScreen(Screen.Help) },
                             )
 
-                            Screen.Method -> InfoScreen(kind = InfoKind.Method, onBack = back)
+                            Screen.Method -> InfoScreen(kind = InfoKind.Method)
 
-                            Screen.Help -> InfoScreen(kind = InfoKind.Help, onBack = back)
+                            Screen.Help -> InfoScreen(kind = InfoKind.Help)
                         }
                     }
                     if (!active) {
