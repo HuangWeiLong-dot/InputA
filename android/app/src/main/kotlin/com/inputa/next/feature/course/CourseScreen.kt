@@ -1,5 +1,7 @@
 package com.inputa.next.feature.course
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import android.widget.Toast
@@ -59,13 +61,10 @@ import com.inputa.next.core.design.translate
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 /** 课程/合集详情：封面 + 简介 + 每集列表。 */
 @Composable
 fun CourseScreen(
-    onBack: () -> Unit,
     onOpenLesson: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CourseViewModel = hiltViewModel(),
@@ -87,13 +86,15 @@ fun CourseScreen(
         }
     }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         // 封面要顶到状态栏，所以内容不额外吃 inset。
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            PageHeader(title = localized("Course"), onBack = onBack)
+            PageHeader(title = localized("Course"))
         },
     ) { padding ->
         when {
@@ -114,6 +115,7 @@ fun CourseScreen(
             }
 
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize(),
                 contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 40.dp),

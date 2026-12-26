@@ -1,5 +1,7 @@
 package com.inputa.next.feature.review
 
+import com.inputa.next.core.design.headerOffset
+import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,16 +49,12 @@ import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqProgressBar
-import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
-import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -83,22 +81,23 @@ fun ReviewScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             PageHeader(
                 title = localized("Review"),
-                onBack = onBack,
-                actions = {
-                    if (!state.done && state.cards.isNotEmpty()) {
-                        TextButton(
-                            text = localized("Skip"),
-                            onClick = viewModel::skip,
+                actions = if (!state.done && state.cards.isNotEmpty()) {
+                    {
+                        LqIconButton(
+                            LqIcons.SkipForward, localized("Skip"), viewModel::skip,
+                            size = 48.dp, background = Color.Transparent,
                         )
                     }
-                },
+                } else null,
             )
         },
     ) { padding ->
@@ -113,9 +112,9 @@ fun ReviewScreen(
 
                 state.done -> DoneState(
                     lesson = lessonTerms != null,
-                    reviewed = state.cards.size,
                     onBack = onBack,
-                    onAgain = { viewModel.load(lessonTerms) },
+                    reviewed = state.cards.size,
+                        onAgain = { viewModel.load(lessonTerms) },
                 )
 
                 state.current != null -> {
@@ -156,7 +155,7 @@ fun ReviewScreen(
                                             rotationY = if (angle < 90f) angle else angle - 180f
                                             cameraDistance = 14f * density
                                         }
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(scrollState),
                                     cornerRadius = 28.dp,
                                     insideMargin = PaddingValues(
                                         horizontal = LqSpace.xl,

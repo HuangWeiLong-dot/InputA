@@ -263,6 +263,8 @@ private val ZH: Map<String, String> = mapOf(
     // 发现
     "What interests you?" to "你对什么感兴趣？",
     "All resources" to "全部来源",
+    "All courses" to "全部课程",
+    "Could not load lessons" to "无法加载课程",
     "Loading library…" to "正在加载资料库…",
     "Searching…" to "正在搜索…",
     "We could not find any lessons!" to "没有找到任何课程！",
@@ -274,12 +276,7 @@ private val ZH: Map<String, String> = mapOf(
     "Pull to refresh" to "下拉刷新",
     "Release to refresh" to "松开刷新",
     "Refreshing…" to "正在刷新…",
-    // 发现：排序 TalkBack 语义
     "No matching lessons" to "没有符合条件的课程",
-    "Sort by title" to "按标题排序",
-    "Ascending" to "升序",
-    "Descending" to "降序",
-    "Unavailable for these lessons" to "当前课程无法按序号排序",
 
     // 收藏
     "No saved lessons" to "还没有收藏课程",
@@ -759,6 +756,7 @@ fun RawText(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     style: TextStyle = LocalTextStyle.current,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     androidx.compose.material3.Text(
         text = text,
@@ -777,5 +775,6 @@ fun RawText(
         maxLines = maxLines,
         minLines = minLines,
         style = style,
+        onTextLayout = onTextLayout,
     )
 }

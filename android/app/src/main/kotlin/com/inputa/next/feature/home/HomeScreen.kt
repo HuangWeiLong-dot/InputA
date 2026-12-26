@@ -1,5 +1,7 @@
 package com.inputa.next.feature.home
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
@@ -40,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LearningLanguage
-import com.inputa.next.core.data.LessonSort
 import com.inputa.next.core.data.nativeNameForLanguage
 import com.inputa.next.core.data.scriptForLanguage
 import com.inputa.next.core.design.LqFlagBadge
@@ -98,25 +99,22 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val lessonSort by viewModel.lessonSort.collectAsStateWithLifecycle()
     val uiLanguage = LocalAppLanguage.current
 
-    // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
-    LaunchedEffect(Unit) {
-        val hasData = state.continueLessons.isNotEmpty() || state.picked.isNotEmpty()
-        viewModel.load(refresh = hasData)
-    }
+    LaunchedEffect(Unit) { viewModel.onEnterHome() }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
-        topBar = { PageHeader(title = localized("Home")) },
+        topBar = { PageHeader(title = localized("Home"), showLanguage = true) },
     ) { padding ->
         PullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { viewModel.load(refresh = true) },
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = LqSpace.md),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding() + LqSpace.md),
             color = LqColors.blue,
             refreshTexts = remember(uiLanguage) {
                 listOf(
@@ -133,6 +131,7 @@ fun HomeScreen(
             ),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = LqSpace.xl,
@@ -213,11 +212,7 @@ fun HomeScreen(
                 if (state.pickedSections.isNotEmpty()) {
                     item(key = "picked-header") {
                         Spacer(Modifier.height(LqSpace.xxl))
-                        PickedHeader(
-                            lessonSort = lessonSort,
-                            onToggleSort = viewModel::toggleLessonSort,
-                            onSearch = onExplore,
-                        )
+                        PickedHeader(onSearch = onExplore)
                     }
                     state.pickedSections.forEach { section ->
                         item(key = "picked-${section.title}-title") {
@@ -671,13 +666,8 @@ private fun ContinueCard(lesson: LessonSummary, onClick: () -> Unit) {
     }
 }
 
-/** Picked For You 的区块标题 + 排序/搜索入口。 */
 @Composable
-private fun PickedHeader(
-    lessonSort: LessonSort,
-    onToggleSort: () -> Unit,
-    onSearch: () -> Unit,
-) {
+private fun PickedHeader(onSearch: () -> Unit) {
     val uiLanguage = LocalAppLanguage.current
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -689,21 +679,6 @@ private fun PickedHeader(
             fontSize = LqType.section,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
-        )
-        TextButton(
-            text = if (lessonSort == LessonSort.Ascending) "A→Z" else "Z→A",
-            onClick = onToggleSort,
-            cornerRadius = LqRadius.pill,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
-            insideMargin = PaddingValues(horizontal = LqSpace.sm, vertical = 0.dp),
-            textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            colors = ButtonDefaults.textButtonColors(
-                color = Color.Transparent,
-                disabledColor = Color.Transparent,
-                textColor = LqColors.blue,
-                disabledTextColor = LqColors.blue,
-            ),
         )
         TextButton(
             text = uiLanguage.translate("Search"),

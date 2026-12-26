@@ -1,5 +1,7 @@
 package com.inputa.next.feature.settings
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.layout.PaddingValues
@@ -82,7 +84,6 @@ private val HelpSections = listOf(
 @Composable
 fun InfoScreen(
     kind: InfoKind,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val title = if (kind == InfoKind.Method) "The LingQ Method" else "Help & Support"
@@ -93,7 +94,9 @@ fun InfoScreen(
     }
     val sections = if (kind == InfoKind.Method) MethodSections else HelpSections
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -101,11 +104,11 @@ fun InfoScreen(
             PageHeader(
                 title = localized(title),
                 subtitle = localized(subtitle),
-                onBack = onBack,
             )
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize(),
             contentPadding = PaddingValues(

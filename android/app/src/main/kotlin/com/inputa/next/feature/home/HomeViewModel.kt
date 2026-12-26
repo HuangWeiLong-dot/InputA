@@ -13,7 +13,6 @@ import com.inputa.next.core.data.computeLessonWordStats
 import com.inputa.next.core.data.local.BookmarkStore
 import com.inputa.next.core.data.local.LastLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
-import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.sortedForDisplay
 import com.inputa.next.core.media.LessonPlayer
@@ -41,7 +40,6 @@ class HomeViewModel @Inject constructor(
     private val session: SessionStore,
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
-    private val settings: SettingsStore,
     private val lastLessonStore: LastLessonStore,
     private val bookmarks: BookmarkStore,
     private val currentLesson: CurrentLesson,
@@ -80,15 +78,46 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
     private var loadJob: Job? = null
+    private var loadedUsername: String? = null
 
-    val lessonSort = settings.lessonSort
+    fun onEnterHome() {
+        val language = session.language()
+        val current = _state.value
+        if (loadJob == null || loadedUsername != session.username() ||
+            current.languageCode != language || current.languageLevel != session.courseLevel(language)
+        ) {
+            load()
+            return
+        }
+        // 回到首页只同步本机阅读进度和词数，保留网络列表及其滚动位置。
+        if (loadJob?.isActive == true) return
+        viewModelScope.launch {
+            val local = withContext(Dispatchers.IO) { localState(language, localWords.load(language)) }
+            if (language == session.language()) updateLocalState(local)
+        }
+    }
 
-    fun toggleLessonSort() {
-        settings.toggleLessonSort()
-        val sort = settings.lessonSort.value
+    private fun localState(language: String, words: Map<String, Int>): State = State(
+        languageCode = language,
+        languageName = LanguageNames[language] ?: language.uppercase(),
+        knownCount = words.values.count { it == 0 },
+        inputaCount = words.values.count { it in 1..4 },
+        ignoredCount = words.values.count { it == -1 },
+        lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
+        savedLessons = bookmarks.list(language).map { it.withLocalCounts(language, words) },
+    )
+
+    private fun updateLocalState(local: State) {
         _state.update { state ->
-            val sorted = state.picked.sortedForDisplay(sort)
-            state.copy(picked = sorted, pickedSections = sorted.groupByLevel(state.languageLevel))
+            state.copy(
+                languageCode = local.languageCode,
+                languageName = local.languageName,
+                knownCount = local.knownCount,
+                inputaCount = local.inputaCount,
+                ignoredCount = local.ignoredCount,
+                lastLesson = local.lastLesson,
+                savedLessons = local.savedLessons,
+            )
         }
     }
 
@@ -100,6 +129,7 @@ class HomeViewModel @Inject constructor(
 
     fun load(refresh: Boolean = false) {
         loadJob?.cancel()
+        loadedUsername = session.username()
         loadJob = viewModelScope.launch {
             val language = session.language()
             val storedLevel = session.storedLanguageLevel(language)
@@ -123,27 +153,9 @@ class HomeViewModel @Inject constructor(
 
             val (local, records) = withContext(Dispatchers.IO) {
                 val words = localWords.load(language)
-                State(
-                    languageCode = language,
-                    languageName = LanguageNames[language] ?: language.uppercase(),
-                    knownCount = words.values.count { it == 0 },
-                    inputaCount = words.values.count { it in 1..4 },
-                    ignoredCount = words.values.count { it == -1 },
-                    lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
-                    savedLessons = bookmarks.list(language).map { it.withLocalCounts(language, words) },
-                ) to words
+                localState(language, words) to words
             }
-            _state.update { state ->
-                state.copy(
-                    languageCode = language,
-                    languageName = local.languageName,
-                    knownCount = local.knownCount,
-                    inputaCount = local.inputaCount,
-                    ignoredCount = local.ignoredCount,
-                    lastLesson = local.lastLesson,
-                    savedLessons = local.savedLessons,
-                )
-            }
+            updateLocalState(local)
 
             coroutineScope {
                 val continueDeferred = async { request { api.continueStudying(language) } }
@@ -204,7 +216,7 @@ class HomeViewModel @Inject constructor(
                         .filterNot { it.displayKey in continueIds }
                         .map { it.withLocalCounts(language, records) }
                 }
-                val picked = candidates.sortedForDisplay(settings.lessonSort.value)
+                val picked = candidates.sortedForDisplay()
                 val error = pickedResult.exceptionOrNull()?.message
                     ?: continueResult.exceptionOrNull()?.message?.takeIf { picked.isEmpty() }
 
@@ -242,12 +254,11 @@ class HomeViewModel @Inject constructor(
      */
     fun selectLanguage(code: String) {
         val next = normalizeLanguage(code)
-        if (next != session.language()) {
-            session.saveLanguage(next)
-            currentLesson.clear()
-            currentCourse.clear()
-            player.stop()
-        }
+        if (next == session.language()) return
+        session.saveLanguage(next)
+        currentLesson.clear()
+        currentCourse.clear()
+        player.stop()
         load(refresh = true)
     }
 
