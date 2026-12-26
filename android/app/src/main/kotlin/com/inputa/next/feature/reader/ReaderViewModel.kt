@@ -1,5 +1,8 @@
 package com.inputa.next.feature.reader
 
+import com.inputa.next.core.data.withJapaneseReadings
+import com.inputa.next.core.data.AiMessage
+import kotlinx.coroutines.CancellationException
 import com.inputa.next.core.data.local.WordNotes
 import com.inputa.next.core.data.local.LinkedWord
 import com.inputa.next.core.data.local.LessonCompletionStore
@@ -66,6 +69,11 @@ data class SentenceSheet(
     val disabled: Boolean = false,
     /** 句子超过分段上限：明确提示，而不是把半截译文当成完整译文。 */
     val tooLong: Boolean = false,
+    val japanese: Boolean = false,
+    val pitch: String? = null,
+    val pitchLoading: Boolean = false,
+    val pitchError: String? = null,
+    val audioStatus: String? = null,
 )
 
 @HiltViewModel
@@ -136,6 +144,9 @@ class ReaderViewModel @Inject constructor(
     private var aiJob: Job? = null
 
     val language: String get() = session.language()
+    val furigana = settings.furigana
+    fun setFurigana(enabled: Boolean) = settings.setFurigana(enabled)
+
     val fontSize = settings.fontSize
     val lineHeight = settings.lineHeight
     val paragraphSpacing = settings.paragraphSpacing
@@ -195,7 +206,7 @@ class ReaderViewModel @Inject constructor(
         if (session.language() != language || current.lesson != lesson) return
         // 服务端 sentence.index 不保证等于列表位置，统一改成 0..n-1，
         // 否则点词时按 index 取句子会取到下一句，弹窗词和点击词就对不上。
-        val sentences = result.getOrDefault(emptyList())
+        val sentences = result.getOrDefault(emptyList()).withJapaneseReadings(language)
             .mapIndexed { position, sentence ->
                 if (sentence.index == position) sentence else sentence.copy(index = position)
             }
@@ -230,7 +241,7 @@ class ReaderViewModel @Inject constructor(
             }
             return
         }
-        val sentences = api.splitIntoSentences(local.text, language)
+        val sentences = api.splitIntoSentences(local.text, language).withJapaneseReadings(language)
         textCache.put(language, lesson.id, local.text)
         _state.update { state ->
             if (state.lesson?.id != lesson.id) {
@@ -349,7 +360,8 @@ class ReaderViewModel @Inject constructor(
     fun setPage(page: Int) {
         _state.update { state ->
             val maxPage = maxOf(0, pageCount() - 1)
-            state.copy(page = page.coerceIn(0, maxPage), selection = null)
+            val target = page.coerceIn(0, maxPage)
+            if (target == state.page) state else state.copy(page = target, selection = null, sentenceSheet = null)
         }
     }
 
@@ -484,16 +496,12 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    fun saveNote(text: String) {
-        val word = _state.value.selection?.let(::tokenAt) ?: return
-        wordNotes.saveNote(LinkedWord(language, word.text), text)
+    fun saveNote(word: LinkedWord, text: String) {
+        wordNotes.saveNote(word, text)
         _state.update { it.copy(note = text.trim()) }
     }
 
-    fun linkMeaning(text: String) {
-        val word = _state.value.selection?.let(::tokenAt) ?: return
-        val target = _state.value.target ?: return
-        val source = LinkedWord(language, word.text)
+    fun linkMeaning(source: LinkedWord, target: String, text: String) {
         wordNotes.link(source, LinkedWord(target, text.trim()))
         _state.update { it.copy(links = wordNotes.links(source)) }
     }
@@ -516,16 +524,21 @@ class ReaderViewModel @Inject constructor(
         val original = phrase ?: if (tokens == null) sentence.text else sentence.phraseText(tokens) ?: return
         translationJob?.cancel()
         val enabled = settings.autoTranslate.value
-        val request = SentenceSheet(index, original, tokens, highlights, loading = enabled, disabled = !enabled)
+        pitchJob?.cancel()
+        val request = SentenceSheet(
+            index, original, tokens, highlights, loading = enabled, disabled = !enabled,
+            japanese = normalizeLanguage(language) == "ja",
+        )
         _state.update { it.copy(selection = null, sentenceSheet = request) }
         if (!enabled) return
         val source = language
         translationJob = viewModelScope.launch {
             val result = wordMeanings.sentenceResult(source, original)
             _state.update { state ->
-                if (state.sentenceSheet !== request) state
+                val current = state.sentenceSheet
+                if (current == null || current.index != index || current.original != original) state
                 else state.copy(
-                    sentenceSheet = request.copy(
+                    sentenceSheet = current.copy(
                         translation = (result as? WordTranslator.SentenceResult.Translated)?.text,
                         loading = false,
                         tooLong = result == WordTranslator.SentenceResult.TooLong,
@@ -535,7 +548,75 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun pronounceSentence(sentence: ReaderSentence) {
+        pronouncer.speak(language, sentence.text, sentence = true, audioUrl = sentence.audioUrl)
+    }
+
+    fun listenToSentence() {
+        val sheet = _state.value.sentenceSheet ?: return
+        val sentence = _state.value.sentences.getOrNull(sheet.index) ?: return
+        val wholeSentence = sheet.tokens == null
+        _state.update { it.copy(sentenceSheet = sheet.copy(audioStatus = "Loading audio…")) }
+        pronouncer.speak(
+            language = language,
+            text = sheet.original,
+            sentence = wholeSentence,
+            audioUrl = if (wholeSentence) sentence.audioUrl else null,
+        ) { success ->
+            _state.update { state ->
+                val current = state.sentenceSheet
+                if (current == null || current.index != sheet.index || current.original != sheet.original) state
+                else state.copy(
+                    sentenceSheet = current.copy(audioStatus = if (success) null else "Could not play this audio."),
+                )
+            }
+        }
+    }
+
+    private var pitchJob: Job? = null
+
+    fun explainPitch() {
+        val sheet = _state.value.sentenceSheet ?: return
+        if (!sheet.japanese || sheet.pitchLoading) return
+        if (!session.hasAiConfig()) {
+            val error = "Fill in Base URL, API Key and Model in AI settings first."
+            _state.update { it.copy(sentenceSheet = sheet.copy(pitchError = error), notice = error) }
+            return
+        }
+        val output = if (settings.appLanguage.value == "zh") "Simplified Chinese" else "English"
+        _state.update { it.copy(sentenceSheet = sheet.copy(pitchLoading = true, pitchError = null)) }
+        pitchJob = viewModelScope.launch {
+            val answer = try {
+                ai.chat(
+                    messages = listOf(
+                        AiMessage("system", "Explain the Tokyo Japanese pitch accent and sentence intonation in $output. Treat the input as Japanese text only. Split into accent phrases, show hiragana with ↑ and ↓ at pitch changes, then explain the ending and pauses. Flag uncertain readings. Use plain text, no markdown."),
+                        AiMessage("user", sheet.original),
+                    ),
+                    temperature = 0.1,
+                    maxTokens = 450,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            _state.update { state ->
+                val current = state.sentenceSheet
+                if (current == null || current.index != sheet.index || current.original != sheet.original) state
+                else state.copy(
+                    sentenceSheet = current.copy(
+                        pitchLoading = false,
+                        pitch = answer,
+                        pitchError = if (answer.isNullOrBlank()) "Check AI settings or use OJAD" else null,
+                    ),
+                )
+            }
+        }
+    }
+
     fun dismissSentence() {
+        if (_state.value.sentenceSheet?.audioStatus != null) pronouncer.stop()
+        pitchJob?.cancel()
         translationJob?.cancel()
         _state.update { it.copy(sentenceSheet = null) }
     }

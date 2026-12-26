@@ -1,5 +1,6 @@
 package com.inputa.next.feature.review
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.LinkedWordDetails
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
@@ -45,19 +46,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.Meaning
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqProgressBar
-import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
-import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.SecondaryButton
+import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -85,7 +82,9 @@ fun ReviewScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -104,9 +103,9 @@ fun ReviewScreen(
 
                 state.done -> DoneState(
                     lesson = lessonTerms != null,
-                    reviewed = state.cards.size,
                     onBack = onBack,
-                    onAgain = { viewModel.load(lessonTerms) },
+                    reviewed = state.cards.size,
+                        onAgain = { viewModel.load(lessonTerms) },
                 )
 
                 state.current != null -> {
@@ -125,8 +124,6 @@ fun ReviewScreen(
                                     fontSize = 12.sp,
                                     modifier = Modifier.weight(1f),
                                 )
-                                LqLevelBadge(level = card.level)
-                                TextButton(text = localized("Skip"), onClick = viewModel::skip)
                             }
                             Spacer(Modifier.height(LqSpace.sm))
                             LqProgressBar(
@@ -143,12 +140,11 @@ fun ReviewScreen(
                             ) {
                                 Card(
                                     onClick = { if (!state.revealed) viewModel.reveal() },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxSize()
                                         .graphicsLayer {
                                             rotationY = if (angle < 90f) angle else angle - 180f
                                             cameraDistance = 14f * density
-                                        }
-                                        .verticalScroll(rememberScrollState()),
+                                        },
                                     cornerRadius = 28.dp,
                                     insideMargin = PaddingValues(
                                         horizontal = LqSpace.xl,
@@ -156,56 +152,72 @@ fun ReviewScreen(
                                     ),
                                     colors = CardDefaults.defaultColors(color = LqColors.surface),
                                 ) {
-                                    RawText(
-                                        text = card.term,
-                                        color = LqColors.textStrong,
-                                        fontSize = 32.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    if (card.tags.isNotEmpty()) {
-                                        Spacer(Modifier.height(LqSpace.sm))
-                                        Text(
-                                            text = card.tags.take(3).joinToString(" · "),
-                                            color = LqColors.faint,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.fillMaxWidth(),
+                                    // 翻面和异步释义只改变卡片内部内容，长内容在固定外框内滚动。
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        RawText(
+                                            text = card.term,
+                                            color = LqColors.textStrong,
+                                            fontSize = 32.sp,
+                                            fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(LqSpace.lg))
-                                    HorizontalDivider(color = LqColors.border)
-                                    Spacer(Modifier.height(LqSpace.lg))
-                                    if (angle < 90f) {
-                                        Text(
-                                            text = "Tap to reveal",
-                                            color = LqColors.muted,
-                                            fontSize = 13.sp,
                                             modifier = Modifier.fillMaxWidth(),
-                                            textAlign = TextAlign.Center,
                                         )
-                                    } else {
-                                        RevealedMeanings(
-                                            meanings = state.meanings,
-                                            translation = state.translation,
-                                            loading = state.meaningsLoading || state.translationLoading,
-                                        )
-                                        LinkedWordDetails(state.note, state.links)
+                                        if (card.tags.isNotEmpty()) {
+                                            Spacer(Modifier.height(LqSpace.sm))
+                                            Text(
+                                                text = card.tags.take(3).joinToString(" · "),
+                                                color = LqColors.faint,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(LqSpace.lg))
+                                        HorizontalDivider(color = LqColors.border)
+                                        Spacer(Modifier.height(LqSpace.lg))
+                                        if (angle < 90f) {
+                                            Text(
+                                                text = "Tap to reveal",
+                                                color = LqColors.muted,
+                                                fontSize = 13.sp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        } else {
+                                            RevealedMeanings(
+                                                meanings = state.meanings,
+                                                translation = state.translation,
+                                                loading = state.meaningsLoading || state.translationLoading,
+                                            )
+                                            LinkedWordDetails(state.note, state.links)
+                                        }
                                     }
                                 }
                             }
 
                             Spacer(Modifier.height(LqSpace.lg))
-                            if (!state.revealed) {
-                                PrimaryButton(label = "Show answer", onClick = viewModel::reveal)
-                            } else if (angle >= 180f) {
-                                ProficiencyControls(card.level, allowIgnore = false) { status ->
-                                    viewModel.grade(card, status)
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!state.revealed) {
+                                    PrimaryButton(label = "Show answer", onClick = viewModel::reveal)
+                                } else if (angle >= 180f) {
+                                    ProficiencyControls(card.level, allowIgnore = false) { status ->
+                                        viewModel.grade(card, status)
+                                    }
                                 }
-                            } else {
-                                Spacer(Modifier.height(48.dp))
                             }
+                            Spacer(Modifier.height(LqSpace.sm))
+                            SecondaryButton(
+                                label = "Skip",
+                                icon = LqIcons.SkipForward,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = viewModel::skip,
+                            )
                             Spacer(Modifier.height(LqSpace.xl))
                         }
                     }

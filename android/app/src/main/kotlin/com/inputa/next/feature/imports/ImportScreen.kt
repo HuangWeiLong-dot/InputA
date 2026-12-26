@@ -1,5 +1,6 @@
 package com.inputa.next.feature.imports
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.core.design.localized
@@ -51,7 +52,6 @@ import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
@@ -70,7 +70,6 @@ import com.inputa.next.feature.settings.SheetToggle
  */
 @Composable
 fun ImportScreen(
-    onBack: () -> Unit,
     onImported: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
     onImportRecorded: (LessonSummary) -> Unit = {},
@@ -93,13 +92,14 @@ fun ImportScreen(
         onDispose { viewModel.stopTtsPlayback() }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
             PageHeader(
                 title = localized("Import Lesson"),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -107,7 +107,7 @@ fun ImportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = LqSpace.xl)
                 .padding(bottom = LqSpace.xxxl),
         ) {
@@ -168,8 +168,6 @@ private fun ImportSuccess(
             fontSize = 15.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Spacer(Modifier.height(LqSpace.md))
-        LqLevelBadge(level = lesson.level)
         Spacer(Modifier.height(LqSpace.md))
         Text(
             text = "It now appears under Lessons → Imported.",

@@ -1,5 +1,8 @@
 package com.inputa.next.feature.settings
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.ui.graphics.Color
+import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.core.design.localized
@@ -75,7 +78,6 @@ private enum class SettingsSheet {
  */
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
     onSignedOut: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenLanguages: () -> Unit,
@@ -137,20 +139,27 @@ fun SettingsScreen(
 
     BackHandler(enabled = sheet != null) { sheet = null }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
             PageHeader(
                 title = localized("Settings"),
-                onBack = onBack,
+                actions = {
+                    LqIconButton(
+                        LqIcons.Globe, localized("Learning Languages"), onOpenLanguages,
+                        size = 48.dp, background = Color.Transparent,
+                    )
+                },
             )
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(padding)
                 .padding(bottom = LqSpace.xxxl),
         ) {

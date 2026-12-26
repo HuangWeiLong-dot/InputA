@@ -866,13 +866,13 @@ fun LqShimmerBox(
 
 // ---------------------------------------------------------------------------
 /**
- * Quiet Library 搜索框：50dp 高、14dp 圆角的 surface 面，默认无描边，聚焦才淡入 1dp 半透明蓝边。
+ * Quiet Library 搜索框：50dp 高、14dp 圆角的 surface 面，默认使用浅色描边，聚焦才淡入 1dp 半透明蓝边。
  *
  * 整块视觉面都放在 BasicTextField 的 decorationBox 里，字段自身就是 50dp 的整面焦点目标；
  * 清除按钮是独立 48dp 可点区，只在非空时出现，描述文案走当前界面语言。
  */
 @Composable
-fun LqQuietSearchField(
+internal fun LqQuietSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -885,7 +885,7 @@ fun LqQuietSearchField(
     val keyboardController = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(LqRadius.control)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) LqColors.blue.copy(alpha = 0.5f) else Color.Transparent,
+        targetValue = if (focused) LqColors.blue.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.10f),
         animationSpec = tween(150),
         label = "quietSearchFocusBorder",
     )
@@ -902,9 +902,7 @@ fun LqQuietSearchField(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .clip(shape)
-            .background(LqColors.surface)
-            .border(1.dp, borderColor, shape),
+            .pageGlass(shape, borderColor),
         singleLine = true,
         textStyle = TextStyle(
             color = LqColors.text,

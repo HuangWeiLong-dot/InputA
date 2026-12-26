@@ -86,12 +86,18 @@ class PlaylistViewModel @Inject constructor(
     private val _counts = MutableStateFlow<Map<Int, LessonWordStats>>(emptyMap())
     val counts = _counts.asStateFlow()
 
-    suspend fun refreshCounts(saved: List<LessonSummary>, queue: List<PlaylistEntry>, custom: List<LocalLesson>) {
+    suspend fun refreshCounts(
+        saved: List<LessonSummary>,
+        queue: List<PlaylistEntry>,
+        custom: List<LocalLesson>,
+        imported: List<ImportedLesson>,
+    ) {
         val lang = language
         _counts.value = emptyMap()
         val calculated = withContext(Dispatchers.Default) {
             val records = localWords.load(lang)
-            val ids = saved.filterNot { it.isCourse }.map { it.id } + queue.map { it.lessonId }
+            val ids = saved.filterNot { it.isCourse }.map { it.id } +
+                queue.map { it.lessonId } + imported.map { it.lessonId }
             val texts = ids.distinct().mapNotNull { id -> textCache.get(lang, id)?.let { id to it } }.toMap()
             val local = custom.filter { normalizeLanguage(it.language) == lang }.associate { it.id to it.text }
             (texts + local).filterValues { it.isNotBlank() }.mapValues { computeLessonWordStats(api, it.value, lang, records) }

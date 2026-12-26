@@ -12,9 +12,9 @@ import androidx.compose.ui.unit.sp
 import com.inputa.next.core.data.LessonSummary
 
 @Composable
-fun LessonKind(lesson: LessonSummary) {
-    val count = lesson.lessonCount?.takeIf { lesson.isCourse && it > 0 }
-    val label = if (lesson.isCourse) localized("Collection") else localized("Single lesson")
+fun LessonKind(lesson: LessonSummary, showCount: Boolean = true) {
+    val count = lesson.lessonCount?.takeIf { showCount && lesson.isCourse && it > 0 }
+    val label = if (lesson.isCourse) localized("Collection") else localized("Lesson")
     val tint = if (lesson.isCourse) LqColors.blue else LqColors.muted
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(

@@ -60,6 +60,7 @@ android {
     }
 
     packaging {
+        resources.merges += "/META-INF/*.md"
         resources.excludes += setOf(
             "/META-INF/{AL2.0,LGPL2.1}",
             "/META-INF/DEPENDENCIES",
@@ -89,6 +90,7 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(libs.okhttp)
+    implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
     implementation(libs.androidx.security.crypto)
     implementation(libs.pdfbox.android)
     implementation(libs.androidx.media)
