@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,8 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonWordStats
 import com.inputa.next.core.data.PlaylistEntry
-import com.inputa.next.core.data.local.ImportedLesson
-import com.inputa.next.core.data.local.LocalLesson
 import com.inputa.next.core.data.local.toLessonSummary
 import com.inputa.next.core.design.DurationLabel
 import com.inputa.next.core.design.LqColors
@@ -49,7 +48,6 @@ import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LessonKind
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqQuietSectionHeader
 import com.inputa.next.core.design.LqRadius
@@ -66,12 +64,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-/**
- * 课程页（底栏 Lessons）：书签 + 播放队列 + 本机自定义 + 导入历史。
- *
- * #75：独立 Saved 页并入此处；分组顺序为 Bookmarks → Playlist → Custom → Imported。
- * 视觉对齐 Explore 0.6.1 Quiet Library：Miuix Scaffold、左对齐大标题、20dp bgSoft 卡片与 48dp 触控。
- */
+/** 课程页按书签、播放队列、本机课程、导入历史分组。 */
 @Composable
 fun PlaylistScreen(
     onExplore: () -> Unit,
@@ -95,8 +88,8 @@ fun PlaylistScreen(
 
     // 切回 Lessons 或从课程预览返回时重拉书签（BookmarkStore 无 Flow）。
     LaunchedEffect(Unit) { viewModel.refreshBookmarks() }
-    LaunchedEffect(bookmarks, items, custom) {
-        viewModel.refreshCounts(bookmarks, items, custom)
+    LaunchedEffect(bookmarks, items, custom, imported) {
+        viewModel.refreshCounts(bookmarks, items, custom, imported)
     }
 
     PageScaffold(
@@ -138,12 +131,15 @@ fun PlaylistScreen(
                 }
             }
             items(bookmarks, key = { "bookmark-${it.displayKey}" }) { lesson ->
-                BookmarkLessonRow(
-                    stats = counts[lesson.id].takeUnless { lesson.isCourse },
+                LessonRowCard(
                     lesson = lesson,
-                    onOpen = { onOpenLesson(lesson) },
-                    onRemove = { viewModel.removeBookmark(lesson) },
-                )
+                    stats = counts[lesson.id].takeUnless { lesson.isCourse },
+                    onClick = { onOpenLesson(lesson) },
+                ) {
+                    RowAction(LqIcons.Bookmarked, "Remove bookmark", LqColors.blue) {
+                        viewModel.removeBookmark(lesson)
+                    }
+                }
                 Spacer(Modifier.height(LqSpace.xs))
             }
 
@@ -160,6 +156,7 @@ fun PlaylistScreen(
                 item(key = "now-playing") {
                     NowPlayingCard(
                         entry = nowPlaying,
+                        stats = counts[nowPlaying.lessonId],
                         playing = player.playing,
                         loading = player.preparing,
                         positionMs = player.positionMs,
@@ -184,7 +181,14 @@ fun PlaylistScreen(
                     current = nowPlaying?.lessonId == entry.lessonId,
                     playing = player.playing && nowPlaying?.lessonId == entry.lessonId,
                     loading = player.preparing && nowPlaying?.lessonId == entry.lessonId,
-                    onPlay = { viewModel.play(entry) },
+                    onPlay = {
+                        if (player.preparing && nowPlaying?.lessonId == entry.lessonId) return@PlaylistRow
+                        if (nowPlaying?.lessonId == entry.lessonId && player.error == null && player.durationMs > 0) {
+                            viewModel.toggle()
+                        } else {
+                            viewModel.play(entry)
+                        }
+                    },
                     onRemove = { viewModel.remove(entry.lessonId) },
                 )
                 Spacer(Modifier.height(LqSpace.xs))
@@ -221,12 +225,15 @@ fun PlaylistScreen(
                 }
             }
             items(customSorted, key = { "custom-${it.id}" }) { lesson ->
-                CustomLessonRow(
+                val summary = lesson.toLessonSummary()
+                LessonRowCard(
+                    lesson = summary,
                     stats = counts[lesson.id],
-                    lesson = lesson,
-                    onOpen = { onOpenCustom(lesson.toLessonSummary()) },
-                    onEdit = { onEditCustom(lesson.id) },
-                )
+                    date = formatDay(lesson.updatedAt),
+                    onClick = { onOpenCustom(summary) },
+                ) {
+                    RowAction(LqIcons.Edit, "Edit lesson", LqColors.muted) { onEditCustom(lesson.id) }
+                }
                 Spacer(Modifier.height(LqSpace.xs))
             }
 
@@ -244,11 +251,18 @@ fun PlaylistScreen(
                 }
             }
             items(importedSorted, key = { "imported-${it.lessonId}" }) { entry ->
-                ImportedLessonRow(
-                    entry = entry,
-                    onOpen = { onOpenLesson(entry.toLessonSummary()) },
-                    onRemove = { viewModel.removeImported(entry.lessonId) },
-                )
+                val summary = entry.toLessonSummary()
+                LessonRowCard(
+                    lesson = summary,
+                    stats = counts[entry.lessonId],
+                    date = formatDay(entry.importedAt),
+                    fallbackIcon = LqIcons.Globe,
+                    onClick = { onOpenLesson(summary) },
+                ) {
+                    RowAction(LqIcons.X, "Remove from device", LqColors.faint) {
+                        viewModel.removeImported(entry.lessonId)
+                    }
+                }
                 Spacer(Modifier.height(LqSpace.xs))
             }
         }
@@ -294,6 +308,7 @@ private fun InlineHint(icon: ImageVector, text: String) {
 @Composable
 private fun NowPlayingCard(
     entry: PlaylistEntry,
+    stats: LessonWordStats?,
     playing: Boolean,
     loading: Boolean,
     positionMs: Int,
@@ -307,66 +322,22 @@ private fun NowPlayingCard(
     onDismissError: () -> Unit,
 ) {
     val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
-    val toggleLabel = localized(
-        when {
-            loading -> "Loading audio…"
-            playing -> "Pause"
-            else -> "Play"
-        },
-    )
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = LqRadius.card,
         colors = CardDefaults.defaultColors(color = LqColors.surface, contentColor = LqColors.text),
-        insideMargin = PaddingValues(LqSpace.lg),
+        insideMargin = PaddingValues(LqSpace.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(LqRadius.cover)),
-            ) {
-                RemoteImage(entry.imageUrl, entry.title, entry.level, Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.width(LqSpace.md))
-            Column(modifier = Modifier.weight(1f)) {
-                RawText(
-                    text = entry.title,
-                    color = LqColors.textStrong,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!entry.collectionTitle.isNullOrBlank()) {
-                    RawText(
-                        text = entry.collectionTitle,
-                        color = LqColors.muted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(LqSpace.xs))
-                Text(
-                    text = when {
-                        loading -> "Loading audio…"
-                        playing -> "Playing"
-                        else -> "Paused"
-                    },
-                    color = if (playing) LqColors.green else LqColors.faint,
-                    fontSize = 11.sp,
-                )
-            }
-            LqIconButton(
-                icon = LqIcons.X,
-                contentDescription = localized("Stop"),
-                onClick = onStop,
-                size = 48.dp,
-                iconSize = 18.dp,
-                tint = LqColors.muted,
-                background = Color.Transparent,
-            )
+        LessonRowContent(
+            lesson = entry.asLesson(),
+            stats = stats,
+            status = when {
+                loading -> "Loading audio…"
+                playing -> "Playing"
+                else -> "Paused"
+            },
+        ) {
+            RowAction(LqIcons.X, "Stop", LqColors.muted, onStop)
         }
         Spacer(Modifier.height(LqSpace.md))
         LqProgressBar(progress = progress, height = 4.dp)
@@ -390,7 +361,7 @@ private fun NowPlayingCard(
                 onClick = onPrevious,
                 enabled = canSkip,
                 backgroundColor = LqColors.surfaceHigh,
-                cornerRadius = 24.dp,
+                cornerRadius = LqRadius.control,
                 minWidth = 48.dp,
                 minHeight = 48.dp,
             ) {
@@ -402,42 +373,13 @@ private fun NowPlayingCard(
                 )
             }
             Spacer(Modifier.width(LqSpace.lg))
-            IconButton(
-                onClick = onToggle,
-                modifier = Modifier
-                    .size(52.dp)
-                    .semantics { contentDescription = toggleLabel },
-                backgroundColor = LqColors.blueStrong,
-                cornerRadius = 26.dp,
-                minWidth = 52.dp,
-                minHeight = 52.dp,
-            ) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        progress = null,
-                        size = 20.dp,
-                        strokeWidth = 2.5.dp,
-                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = Color.White,
-                            disabledForegroundColor = Color.White,
-                            backgroundColor = Color.Transparent,
-                        ),
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                        contentDescription = localized(if (playing) "Pause" else "Play"),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            PlaybackButton(playing, loading, onToggle)
             Spacer(Modifier.width(LqSpace.lg))
             IconButton(
                 onClick = onNext,
                 enabled = canSkip,
                 backgroundColor = LqColors.surfaceHigh,
-                cornerRadius = 24.dp,
+                cornerRadius = LqRadius.control,
                 minWidth = 48.dp,
                 minHeight = 48.dp,
             ) {
@@ -472,19 +414,20 @@ private fun NowPlayingCard(
     }
 }
 
-/**
- * 课程卡片的统一外壳：Miuix Card，20dp 圆角，bgSoft 静面（当前播放项用 blueSoft 强调）。
- * 四个分组共用同一套内边距与命中高度，行内操作是独立的 48dp 触控按钮。
- */
+/** 收藏、队列、本机课程和导入历史共用首页的横向卡片布局。 */
 @Composable
-private fun QuietLessonCard(
+private fun LessonRowCard(
+    lesson: LessonSummary,
+    stats: LessonWordStats?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    date: String? = null,
+    fallbackIcon: ImageVector? = null,
     current: Boolean = false,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    onRemove: (() -> Unit)? = null,
+    action: @Composable () -> Unit,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         cornerRadius = LqRadius.card,
         colors = CardDefaults.defaultColors(
             color = if (current) LqColors.blueSoft else LqColors.bgSoft,
@@ -492,169 +435,119 @@ private fun QuietLessonCard(
         ),
         pressFeedbackType = PressFeedbackType.Sink,
         onClick = onClick,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        insideMargin = PaddingValues(LqSpace.md),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            content()
-        }
+        LessonRowContent(
+            lesson = lesson,
+            stats = stats,
+            date = date,
+            fallbackIcon = fallbackIcon,
+            onRemove = onRemove,
+            action = action,
+        )
     }
 }
 
-/** 书签行：点行打开课程预览，右侧书签图标取消收藏。 */
 @Composable
-private fun BookmarkLessonRow(
-    stats: LessonWordStats?,
+private fun LessonRowContent(
     lesson: LessonSummary,
-    onOpen: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    QuietLessonCard(onClick = onOpen) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(LqRadius.chip)),
-        ) {
-            RemoteImage(lesson.imageUrl, lesson.title, lesson.level, Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
-            LessonKind(lesson)
-            RawText(
-                text = lesson.title,
-                color = LqColors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!lesson.collectionTitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                RawText(
-                    text = lesson.collectionTitle,
-                    color = LqColors.muted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            LessonMetadata(lesson.level, lesson.durationSec, stats)
-        }
-        Spacer(Modifier.width(LqSpace.xs))
-        LqIconButton(
-            icon = LqIcons.Bookmarked,
-            contentDescription = localized("Remove bookmark"),
-            onClick = onRemove,
-            size = 48.dp,
-            iconSize = 18.dp,
-            tint = LqColors.blue,
-            background = Color.Transparent,
-        )
-    }
-}
-
-/** 自定义课程行：点行打开阅读，右侧铅笔进编辑器；删除在编辑器里带确认地做。 */
-@Composable
-private fun CustomLessonRow(
     stats: LessonWordStats?,
-    lesson: LocalLesson,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
+    date: String? = null,
+    fallbackIcon: ImageVector? = null,
+    status: String? = null,
+    onRemove: (() -> Unit)? = null,
+    action: @Composable () -> Unit,
 ) {
-    QuietLessonCard(onClick = onOpen) {
-        RowThumb(icon = LqIcons.BookOpen, tint = LqColors.blue)
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
-            RawText(
-                text = lesson.title,
-                color = LqColors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
-            LessonMetadata(null, null, stats)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
+    ) {
+        val cover = Modifier.size(84.dp).clip(RoundedCornerShape(LqRadius.cover)).background(LqColors.surface)
+        if (fallbackIcon != null) {
+            Box(cover, contentAlignment = Alignment.Center) {
+                Icon(fallbackIcon, contentDescription = null, tint = LqColors.muted, modifier = Modifier.size(28.dp))
+            }
+        } else {
+            RemoteImage(lesson.imageUrl, lesson.title, lesson.level, cover)
         }
-        Spacer(Modifier.width(LqSpace.xs))
-        LqIconButton(
-            icon = LqIcons.Edit,
-            contentDescription = localized("Edit lesson"),
-            onClick = onEdit,
-            size = 48.dp,
-            iconSize = 18.dp,
-            tint = LqColors.muted,
-            background = Color.Transparent,
-        )
-    }
-}
-
-/** 已导入课程行：数据在 LingQ，点击走课程预览（与资料库同一路径）；X 只移除本机记录。 */
-@Composable
-private fun ImportedLessonRow(
-    entry: ImportedLesson,
-    onOpen: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    QuietLessonCard(onClick = onOpen) {
-        RowThumb(icon = LqIcons.Globe, tint = LqColors.green)
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
-            RawText(
-                text = entry.title,
-                color = LqColors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!entry.collectionTitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                RawText(
-                    text = entry.collectionTitle,
-                    color = LqColors.muted,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            if (status != null) {
+                Text(status, color = LqColors.blue, fontSize = LqType.label, fontWeight = FontWeight.SemiBold)
+            }
+            if (onRemove != null) {
+                LqIconButton(
+                    icon = LqIcons.X,
+                    contentDescription = localized("Remove from playlist"),
+                    onClick = onRemove,
+                    size = 48.dp,
+                    iconSize = 18.dp,
+                    tint = LqColors.muted,
+                    background = Color.Transparent,
                 )
             }
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(formatDay(entry.importedAt), color = LqColors.faint, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    RawText(
+                        text = lesson.title,
+                        color = LqColors.textStrong,
+                        fontSize = LqType.title,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!lesson.collectionTitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(LqSpace.xs))
+                        RawText(
+                            text = lesson.collectionTitle,
+                            color = LqColors.muted,
+                            fontSize = LqType.caption,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(LqSpace.sm))
+                action()
+            }
+            Spacer(Modifier.height(LqSpace.sm))
+            Row(verticalAlignment = Alignment.Bottom) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+                ) {
+                    if (stats?.linked != null && stats.known != null) {
+                        LessonCounts(stats)
+                    } else {
+                        lesson.newWordsCount?.takeUnless { lesson.isCourse }?.let {
+                            Text("$it new", color = LqColors.muted, fontSize = LqType.label)
+                        }
+                        DurationLabel(lesson.durationSec)
+                    }
+                    if (date != null) Text(date, color = LqColors.muted, fontSize = LqType.label)
+                    if (lesson.isCourse && (lesson.lessonCount ?: 0) > 0) {
+                        Text("${lesson.lessonCount} lessons", color = LqColors.muted, fontSize = LqType.label)
+                    }
+                }
+                Spacer(Modifier.width(LqSpace.xs))
+                LessonKind(lesson, showCount = false)
+            }
         }
-        Spacer(Modifier.width(LqSpace.xs))
-        LqIconButton(
-            icon = LqIcons.X,
-            contentDescription = localized("Remove from device"),
-            onClick = onRemove,
-            size = 48.dp,
-            iconSize = 18.dp,
-            tint = LqColors.faint,
-            background = Color.Transparent,
-        )
     }
 }
 
 @Composable
-private fun RowThumb(icon: ImageVector, tint: Color) {
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(RoundedCornerShape(LqRadius.chip))
-            .background(LqColors.surfaceHigh),
-        contentAlignment = Alignment.Center,
+private fun RowAction(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        backgroundColor = LqColors.surfaceHigh,
+        cornerRadius = LqRadius.control,
+        minWidth = 48.dp,
+        minHeight = 48.dp,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = localized(label), tint = tint, modifier = Modifier.size(20.dp))
     }
 }
-
-private fun formatDay(millis: Long): String =
-    java.time.Instant.ofEpochMilli(millis)
-        .atZone(java.time.ZoneId.systemDefault())
-        .toLocalDate()
-        .toString()
 
 @Composable
 private fun PlaylistRow(
@@ -666,101 +559,80 @@ private fun PlaylistRow(
     onPlay: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val rowPlayLabel = localized(
+    LessonRowCard(
+        lesson = entry.asLesson(),
+        stats = stats,
+        onClick = onPlay,
+        current = current,
+        onRemove = onRemove,
+    ) {
+        PlaybackButton(playing, loading, onPlay)
+    }
+}
+
+@Composable
+private fun PlaybackButton(playing: Boolean, loading: Boolean, onClick: () -> Unit) {
+    val label = localized(
         when {
             loading -> "Loading audio…"
             playing -> "Pause"
             else -> "Play"
         },
     )
-    QuietLessonCard(onClick = onPlay, current = current) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(LqRadius.chip)),
-        ) {
-            RemoteImage(entry.imageUrl, entry.title, entry.level, Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.width(LqSpace.md))
-        Column(modifier = Modifier.weight(1f)) {
-            RawText(
-                text = entry.title,
-                color = if (current) LqColors.blue else LqColors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    IconButton(
+        onClick = onClick,
+        enabled = !loading,
+        modifier = Modifier.semantics { contentDescription = label },
+        backgroundColor = LqColors.blueStrong,
+        cornerRadius = LqRadius.control,
+        minWidth = 48.dp,
+        minHeight = 48.dp,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                progress = null,
+                size = 20.dp,
+                strokeWidth = 2.dp,
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                    foregroundColor = Color.White,
+                    disabledForegroundColor = Color.White,
+                    backgroundColor = Color.Transparent,
+                ),
             )
-            LessonMetadata(entry.level, entry.durationSec, stats)
+        } else {
+            Icon(
+                imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
         }
-        Spacer(Modifier.width(LqSpace.xs))
-        // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。
-        IconButton(
-            onClick = onPlay,
-            modifier = Modifier
-                .size(48.dp)
-                .semantics { contentDescription = rowPlayLabel },
-            backgroundColor = if (current) LqColors.blueDeep else LqColors.surfaceHigh,
-            cornerRadius = 24.dp,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    progress = null,
-                    size = 16.dp,
-                    strokeWidth = 2.dp,
-                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                        foregroundColor = if (current) LqColors.blue else LqColors.text,
-                        disabledForegroundColor = if (current) LqColors.blue else LqColors.text,
-                        backgroundColor = Color.Transparent,
-                    ),
-                )
-            } else {
-                Icon(
-                    imageVector = if (playing) LqIcons.Pause else LqIcons.Play,
-                    contentDescription = localized(if (playing) "Pause" else "Play"),
-                    tint = if (current) LqColors.blue else LqColors.text,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(LqSpace.xxs))
-        LqIconButton(
-            icon = LqIcons.X,
-            contentDescription = localized("Remove from playlist"),
-            onClick = onRemove,
-            size = 48.dp,
-            iconSize = 16.dp,
-            tint = LqColors.faint,
-            background = Color.Transparent,
-        )
     }
 }
+
+private fun PlaylistEntry.asLesson() = LessonSummary(
+    id = lessonId,
+    title = title,
+    imageUrl = imageUrl,
+    audioUrl = audioUrl,
+    durationSec = durationSec,
+    level = level,
+    newWordsCount = null,
+    collectionTitle = collectionTitle,
+    collectionId = null,
+    isCompleted = false,
+    isTaken = false,
+)
+
+private fun formatDay(millis: Long): String =
+    java.time.Instant.ofEpochMilli(millis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalDate()
+        .toString()
 
 private fun formatMs(milliseconds: Int): String {
     val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
-}
-
-@Composable
-private fun LessonMetadata(level: Int?, duration: Int?, stats: LessonWordStats?) {
-    val hasLevel = level != null && level in 1..6
-    val hasDuration = duration != null && duration > 0
-    if (hasLevel || hasDuration || stats != null) {
-        Spacer(Modifier.height(LqSpace.xs))
-        if (hasLevel) LqLevelBadge(level, compact = true)
-        if (hasDuration) DurationLabel(duration)
-        if (stats != null) {
-            RawText(
-                text = "${localized("Total Words")} ${stats.total} · ${localized("Unique Words")} ${stats.unique}",
-                color = LqColors.muted,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            )
-            LessonCounts(stats)
-        }
-    }
 }
