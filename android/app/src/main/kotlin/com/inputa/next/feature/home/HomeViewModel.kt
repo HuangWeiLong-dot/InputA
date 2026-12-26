@@ -13,6 +13,7 @@ import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.computeLessonWordStats
 import com.inputa.next.core.data.local.LastLessonStore
 import com.inputa.next.core.data.local.LocalWordStore
+import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.data.normalizeLanguage
 import com.inputa.next.core.data.toPlaylistEntry
 import com.inputa.next.core.media.LessonPlayer
@@ -39,6 +40,7 @@ class HomeViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
     private val localWords: LocalWordStore,
+    settings: SettingsStore,
     private val textCache: LessonTextCache,
     private val lastLessonStore: LastLessonStore,
     private val currentLesson: CurrentLesson,
@@ -56,6 +58,8 @@ class HomeViewModel @Inject constructor(
         val knownCount: Int = 0,
         val inputaCount: Int = 0,
         val ignoredCount: Int = 0,
+        val learnedToday: Int = 0,
+        val advancedCount: Int = 0,
         val languages: List<LearningLanguage> = emptyList(),
         val languagesLoading: Boolean = false,
         val continueLessons: List<LessonSummary> = emptyList(),
@@ -71,6 +75,7 @@ class HomeViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
+    val dailyGoal = settings.dailyGoal
     private var loadJob: Job? = null
 
     val playerState = player.state
@@ -167,6 +172,8 @@ class HomeViewModel @Inject constructor(
                     knownCount = words.values.count { it == 0 },
                     inputaCount = words.values.count { it in 1..4 },
                     ignoredCount = words.values.count { it == -1 },
+                    learnedToday = localWords.todayLearned(language),
+                    advancedCount = words.values.count { it in 3..4 },
                     lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
                 ) to words
             }
@@ -177,6 +184,8 @@ class HomeViewModel @Inject constructor(
                     knownCount = local.knownCount,
                     inputaCount = local.inputaCount,
                     ignoredCount = local.ignoredCount,
+                    learnedToday = local.learnedToday,
+                    advancedCount = local.advancedCount,
                     lastLesson = local.lastLesson,
                 )
             }

@@ -93,6 +93,7 @@ fun HomeScreen(
     val playback by viewModel.playerState.collectAsStateWithLifecycle()
     val uiLanguage = LocalAppLanguage.current
     var openShelf by remember(state.languageCode) { mutableStateOf<String?>(null) }
+    val dailyGoal by viewModel.dailyGoal.collectAsStateWithLifecycle()
     val guidedLevel = state.guidedLevel
     val guided = state.guidedCourses.filter { it.level == guidedLevel }
 
@@ -141,6 +142,9 @@ fun HomeScreen(
                         knownCount = state.knownCount,
                         inputaCount = state.inputaCount,
                         ignoredCount = state.ignoredCount,
+                        learnedToday = state.learnedToday,
+                        dailyGoal = dailyGoal,
+                        advancedCount = state.advancedCount,
                         loading = state.loading,
                         onOpenStats = onOpenStats,
                     )
@@ -393,6 +397,9 @@ private fun KnownWordsCard(
     knownCount: Int,
     inputaCount: Int,
     ignoredCount: Int,
+    learnedToday: Int,
+    dailyGoal: Int,
+    advancedCount: Int,
     loading: Boolean,
     onOpenStats: () -> Unit,
 ) {
@@ -456,6 +463,31 @@ private fun KnownWordsCard(
             BandDivider()
             BandMetric("Total", totalCount, loading, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(LqSpace.lg))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BandMetric("Inputa 1–2", inputaCount - advancedCount, loading, Modifier.weight(1f))
+            BandDivider()
+            BandMetric("Inputa 3–4", advancedCount, loading, Modifier.weight(1f))
+            BandDivider()
+            BandMetric("Learned today", learnedToday, loading, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(LqSpace.lg))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Daily Goal", color = LqColors.muted, fontSize = LqType.caption)
+            Text(
+                text = "${formatCompactNumber(learnedToday)} / ${formatCompactNumber(dailyGoal)}",
+                color = LqColors.textStrong, fontSize = LqType.caption, fontWeight = FontWeight.Medium,
+            )
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        LqProgressBar(
+            progress = if (dailyGoal > 0) learnedToday.toFloat() / dailyGoal else 0f,
+            height = 4.dp,
+        )
     }
 }
 
@@ -475,7 +507,7 @@ private fun BandMetric(
             pulseSize = DpSize(44.dp, 14.dp),
         )
         Spacer(Modifier.height(LqSpace.xs))
-        Text(label, color = LqColors.muted, fontSize = 11.sp, maxLines = 1)
+        Text(label, color = LqColors.muted, fontSize = 11.sp)
     }
 }
 

@@ -127,6 +127,7 @@ private val ZH: Map<String, String> = mapOf(
     "Words Read" to "已读词数",
     "Hrs Listened" to "收听时长",
     "Daily Goal" to "每日目标",
+    "Learned today" to "今日学习",
     "Loading your stats…" to "正在加载统计…",
     "Your local learning progress" to "你的本机学习进度",
     "Overview" to "概览",
