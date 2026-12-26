@@ -1,5 +1,7 @@
 package com.inputa.next.feature.vocabulary
 
+import com.inputa.next.core.data.local.WordNotes
+import com.inputa.next.core.data.local.LinkedWord
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.Meaning
@@ -31,6 +33,7 @@ enum class VocabFilter(val label: String) {
 @HiltViewModel
 class VocabularyViewModel @Inject constructor(
     private val wordMeanings: WordMeanings,
+    private val wordNotes: WordNotes,
     private val session: SessionStore,
     private val localWords: LocalWordStore,
 ) : ViewModel() {
@@ -44,6 +47,8 @@ class VocabularyViewModel @Inject constructor(
         val total: Int? = null,
         val selected: VocabCard? = null,
         val meanings: List<Meaning> = emptyList(),
+        val note: String = "",
+        val links: List<LinkedWord> = emptyList(),
         val meaningsLoading: Boolean = false,
         /** 词卡最后一行的机器译文，单独渲染，不受 meanings 条数上限影响。 */
         val translation: String? = null,
@@ -89,6 +94,8 @@ class VocabularyViewModel @Inject constructor(
         _state.update {
             it.copy(
                 selected = card,
+                note = wordNotes.note(LinkedWord(language, card.term)),
+                links = wordNotes.links(LinkedWord(language, card.term)),
                 meanings = cachedDictionary?.meanings.orEmpty(),
                 meaningsLoading = cachedDictionary == null,
                 translation = cachedTranslation?.text,

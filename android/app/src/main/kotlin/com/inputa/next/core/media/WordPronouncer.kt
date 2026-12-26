@@ -39,39 +39,53 @@ class WordPronouncer @Inject constructor(
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var pendingTts: Pair<String, String>? = null
+    private var pendingTts: (() -> Unit)? = null
 
-    fun speak(language: String, text: String) {
+    fun speak(
+        language: String,
+        text: String,
+        sentence: Boolean = false,
+        audioUrl: String? = null,
+        onResult: (Boolean) -> Unit = {},
+    ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val cacheKey = language + "|" + trimmed.lowercase()
-        val requestGeneration = ++playGeneration
+        val cacheKey = (if (sentence) "sentence|" else "word|") + language + "|" + trimmed.lowercase()
+        stop()
+        val requestGeneration = playGeneration
+        val fallback = { speakWithSystem(language, trimmed, onResult) }
         scope.launch {
-            val url = urlCache[cacheKey] ?: runCatching {
-                api.ttsAudioUrl(language, trimmed)
+            val url = audioUrl ?: urlCache[cacheKey] ?: runCatching {
+                api.ttsAudioUrl(language, trimmed, sentence)
             }.getOrNull()?.also { urlCache[cacheKey] = it }
             if (requestGeneration != playGeneration) return@launch
             if (url.isNullOrBlank()) {
-                speakWithSystem(language, trimmed)
+                fallback()
                 return@launch
             }
             val file = downloader.download(url, "word-$cacheKey")
             if (requestGeneration != playGeneration) return@launch
             if (file != null) {
-                playFile(file, requestGeneration) { speakWithSystem(language, trimmed) }
+                playFile(file, requestGeneration, onResult, fallback)
             } else {
-                speakWithSystem(language, trimmed)
+                fallback()
             }
         }
     }
 
     fun stop() {
         playGeneration++
+        pendingTts = null
         releasePlayer()
         runCatching { tts?.stop() }
     }
 
-    private fun playFile(file: File, requestGeneration: Int, fallback: () -> Unit) {
+    private fun playFile(
+        file: File,
+        requestGeneration: Int,
+        onResult: (Boolean) -> Unit,
+        fallback: () -> Unit,
+    ) {
         releasePlayer()
         val mediaPlayer = MediaPlayer()
         player = mediaPlayer
@@ -84,7 +98,13 @@ class WordPronouncer @Inject constructor(
             )
             mediaPlayer.setDataSource(file.absolutePath)
             mediaPlayer.setOnPreparedListener { prepared ->
-                if (requestGeneration == playGeneration) prepared.start()
+                if (requestGeneration == playGeneration) {
+                    if (runCatching { prepared.start() }.isSuccess) onResult(true)
+                    else {
+                        releasePlayer()
+                        fallback()
+                    }
+                }
             }
             mediaPlayer.setOnCompletionListener {
                 if (requestGeneration == playGeneration) releasePlayer()
@@ -105,44 +125,34 @@ class WordPronouncer @Inject constructor(
         }
     }
 
-    private fun speakWithSystem(language: String, text: String) {
-        val engine = ensureTts() ?: return
-        if (!ttsReady) {
-            pendingTts = language to text
+    private fun speakWithSystem(language: String, text: String, onResult: (Boolean) -> Unit) {
+        val speak = {
+            val engine = tts
+            val success = engine != null && ttsReady && runCatching {
+                val locale = Locale.forLanguageTag(language.replace('_', '-'))
+                engine.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE &&
+                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID) == TextToSpeech.SUCCESS
+            }.getOrDefault(false)
+            onResult(success)
+        }
+        if (ttsReady) {
+            speak()
             return
         }
-        applyLanguage(engine, language)
-        runCatching {
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
-        }
-    }
-
-    private fun ensureTts(): TextToSpeech? {
-        tts?.let { return it }
-        val created = TextToSpeech(context.applicationContext) { status ->
-            mainHandler.post {
-                if (status != TextToSpeech.SUCCESS) return@post
-                ttsReady = true
-                pendingTts?.let { (language, text) ->
-                    pendingTts = null
-                    tts?.let { engine ->
-                        applyLanguage(engine, language)
-                        runCatching {
-                            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
-                        }
+        pendingTts = speak
+        if (tts == null) {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                mainHandler.post {
+                    ttsReady = status == TextToSpeech.SUCCESS
+                    if (!ttsReady) {
+                        tts?.shutdown()
+                        tts = null
                     }
+                    val pending = pendingTts
+                    pendingTts = null
+                    pending?.invoke()
                 }
             }
-        }
-        tts = created
-        return created
-    }
-
-    private fun applyLanguage(engine: TextToSpeech, language: String) {
-        val locale = Locale.forLanguageTag(language.replace('_', '-'))
-        val result = runCatching { engine.setLanguage(locale) }.getOrNull()
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-            engine.language = Locale.getDefault()
         }
     }
 

@@ -1,5 +1,6 @@
 package com.inputa.next.feature.lesson
 
+import androidx.compose.runtime.remember
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,7 +71,10 @@ fun LessonPreviewScreen(
     viewModel: LessonViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val lesson: LessonSummary? = state.detail?.lesson ?: state.selected
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val lesson = remember(state.detail, state.selected, revision) {
+        (state.detail?.lesson ?: state.selected)?.let { it.copy(isCompleted = viewModel.completed(it)) }
+    }
     val detail = state.detail
     val context = LocalContext.current
     val appLanguage = com.inputa.next.core.design.LocalAppLanguage.current
@@ -178,7 +182,7 @@ fun LessonPreviewScreen(
                         )
                         OverviewAction(
                             icon = LqIcons.Check,
-                            label = "Complete",
+                            label = if (lesson?.isCompleted == true) "Mark incomplete" else "Complete",
                             active = lesson?.isCompleted == true,
                             modifier = Modifier.weight(1f),
                             onClick = viewModel::markComplete,

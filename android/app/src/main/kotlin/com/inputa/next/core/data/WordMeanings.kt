@@ -41,7 +41,10 @@ class WordMeanings @Inject constructor(
     /** 同步读本地译文缓存；无命中或关掉翻译开关时返回 null。 */
     fun peekTranslation(language: String, term: String): WordMeaningCacheStore.TranslationHit? {
         if (!settings.autoTranslate.value) return null
-        val target = settings.effectiveTranslationLanguage()
+        return peekTranslation(language, term, settings.effectiveTranslationLanguage())
+    }
+
+    fun peekTranslation(language: String, term: String, target: String): WordMeaningCacheStore.TranslationHit? {
         meaningCache.getTranslation(language, target, term)?.let { return it }
         // WordTranslator 持久层用 `w|source|target|input`；两边都能命中。
         val text = translator.peekCached(term, target, language) ?: return null
@@ -74,7 +77,11 @@ class WordMeanings @Inject constructor(
     /** 关掉「翻译单词」或翻译失败时返回 null。 */
     suspend fun translation(language: String, term: String): String? {
         if (!settings.autoTranslate.value) return null
-        val target = settings.effectiveTranslationLanguage()
+        return translation(language, term, settings.effectiveTranslationLanguage())
+    }
+
+    // 弹窗显式选择的语言只影响本次查询，保留全局自动翻译设置。
+    suspend fun translation(language: String, term: String, target: String): String? {
         val cached = meaningCache.getTranslation(language, target, term)
         return try {
             val result = translator.translate(term, target, language)

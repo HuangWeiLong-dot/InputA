@@ -93,6 +93,8 @@ data class ReaderSentence(
     val text: String,
     val tokens: List<ReaderToken>,
     val paragraphStart: Boolean = false,
+    val readings: List<JapaneseReading> = emptyList(),
+    val audioUrl: String? = null,
 )
 
 data class VocabCard(

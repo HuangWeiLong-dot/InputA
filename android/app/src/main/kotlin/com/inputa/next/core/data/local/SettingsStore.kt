@@ -156,6 +156,14 @@ class SettingsStore @Inject constructor(
     }
 
     /** 阅读器默认模式：Page / Sentence / Scroll。 */
+    private val _furigana = MutableStateFlow(prefs.getBoolean("reader_furigana", true))
+    val furigana = _furigana.asStateFlow()
+
+    fun setFurigana(enabled: Boolean) {
+        prefs.edit().putBoolean("reader_furigana", enabled).apply()
+        _furigana.value = enabled
+    }
+
     private val _readerMode = MutableStateFlow(prefs.getString(KEY_READER_MODE, "Page") ?: "Page")
     val readerMode = _readerMode.asStateFlow()
 

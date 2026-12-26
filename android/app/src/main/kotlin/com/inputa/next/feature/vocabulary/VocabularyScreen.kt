@@ -9,6 +9,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.inputa.next.core.design.LocalHeaderProfile
+import com.inputa.next.core.design.LinkedWordDetails
+import com.inputa.next.core.data.local.LinkedWord
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.feature.reader.ProficiencyControls
 import android.widget.Toast
@@ -194,6 +196,8 @@ fun VocabularyScreen(
                     meaningsLoading = state.meaningsLoading,
                     translationLoading = state.translationLoading,
                     translation = state.translation,
+                    note = state.note,
+                    links = state.links,
                     onDismiss = viewModel::dismissSelection,
                     onSpeak = { speaker.speak(card.term) },
                     onStatus = viewModel::updateStatus,
@@ -392,12 +396,18 @@ private fun VocabDetailSheet(
     meaningsLoading: Boolean,
     translationLoading: Boolean,
     translation: String?,
+    note: String,
+    links: List<LinkedWord>,
     onDismiss: () -> Unit,
     onSpeak: () -> Unit,
     onStatus: (Int) -> Unit,
     onDelete: () -> Unit,
 ) {
-    LqBottomSheet(title = localized("Vocabulary"), onDismiss = onDismiss) {
+    LqBottomSheet(
+        title = localized("Vocabulary"),
+        onDismiss = onDismiss,
+        bottomSpace = 94.dp + LqSpace.lg,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RawText(
                 text = card.term,
@@ -441,6 +451,7 @@ private fun VocabDetailSheet(
             }
         }
 
+        LinkedWordDetails(note, links)
         Spacer(Modifier.height(LqSpace.lg))
         Text(
             text = "STATUS",

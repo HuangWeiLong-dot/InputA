@@ -1,5 +1,6 @@
 package com.inputa.next.core.design
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 internal fun LqBottomSheet(
     title: String,
     onDismiss: () -> Unit,
+    bottomSpace: Dp = LqSpace.xxxl,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     OverlayBottomSheet(
@@ -41,8 +43,8 @@ internal fun LqBottomSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(bottom = LqSpace.xxxl)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = bottomSpace),
             content = content,
         )
     }

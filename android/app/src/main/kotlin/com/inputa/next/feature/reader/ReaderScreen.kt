@@ -1,5 +1,23 @@
 package com.inputa.next.feature.reader
 
+import androidx.compose.ui.draw.clipToBounds
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.toArgb
+import top.yukonga.miuix.kmp.basic.Switch
+import com.inputa.next.core.data.JapaneseReading
+import com.inputa.next.core.data.normalizeLanguage
+import com.inputa.next.core.design.SecondaryButton
+import com.inputa.next.core.design.LinkedWordDetails
+import com.inputa.next.core.design.languageBadge
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import com.inputa.next.core.data.local.LinkedWord
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import android.Manifest
@@ -142,8 +160,6 @@ import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.media.RepeatMode
-import com.inputa.next.core.util.Speaker
-import com.inputa.next.core.util.rememberSpeaker
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -152,7 +168,6 @@ import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Slider
 import com.inputa.next.core.design.LqBottomSheet
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 
 /**
@@ -165,21 +180,24 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 fun ReaderScreen(
     onBack: () -> Unit,
     onOpenChat: () -> Unit,
-    onOpenReview: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ReaderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
+    val japanese = normalizeLanguage(viewModel.language) == "ja"
+    val furigana by viewModel.furigana.collectAsStateWithLifecycle()
+    val displaySentences = remember(state.sentences, furigana, japanese) {
+        if (!japanese || furigana) state.sentences else state.sentences.map { it.copy(readings = emptyList()) }
+    }
     val lineHeight by viewModel.lineHeight.collectAsStateWithLifecycle()
     val paragraphSpacing by viewModel.paragraphSpacing.collectAsStateWithLifecycle()
     val wordSpacing by viewModel.wordSpacing.collectAsStateWithLifecycle()
     val autoTts by viewModel.autoTts.collectAsStateWithLifecycle()
-    val autoTranslate by viewModel.autoTranslate.collectAsStateWithLifecycle()
     val playback = viewModel.playerState.collectAsStateWithLifecycle()
     // 播放进度只驱动音频控件，正文只关心当前课程是否在播放队列。
     val activeLessonId by remember(playback) { derivedStateOf { playback.value.entry?.lessonId } }
-    val speaker = rememberSpeaker(viewModel.language)
+    var editor by remember(state.lesson?.id) { mutableStateOf<WordEdit?>(null) }
     // 中日韩/泰文的字形几乎占满整个字身，色块要按它们量高度，否则字头会被切掉。
     val fullHeightGlyphs = remember(viewModel.language) {
         usesFullHeightGlyphs(viewModel.language)
@@ -317,15 +335,37 @@ fun ReaderScreen(
     val audioActive = state.lesson != null && activeLessonId == state.lesson?.id
     val navigationInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     // 底栏 74dp + 上下各 10dp；播放时额外预留音量行及其下边距。
-    val controlsHeight = navigationInset + 94.dp + if (audioActive) 34.dp + LqSpace.xs else 0.dp
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val completed = remember(state.lesson, revision) { state.lesson?.let(viewModel::completed) == true }
+    val atEnd = state.sentences.isNotEmpty() && when (state.mode) {
+        ReaderMode.Page -> state.pageBreaks.isNotEmpty() && state.page == state.pageBreaks.lastIndex
+        ReaderMode.Sentence -> state.sentenceIndex == state.sentences.lastIndex
+        ReaderMode.Scroll -> scrollProgress == 1f
+    }
+    // 翻页时预留固定按钮高度，避免末页按钮改变分页结果。
+    val completionSpace = if (state.mode != ReaderMode.Sentence || atEnd) 56.dp else 0.dp
+    val controlsHeight = navigationInset + 94.dp + completionSpace + if (audioActive) 34.dp + LqSpace.xs else 0.dp
     val lessonTerms = remember(state.sentences) {
         state.sentences.asSequence().flatMap { it.tokens.asSequence() }
-            .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
+            .map { it.text.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
     }
     val linkedTerms = remember(lessonTerms, state.wordStates) {
         lessonTerms.filterTo(mutableSetOf()) { state.wordStates[it] is WordState.Lingq }
     }
     var reviewTerms by remember(state.lesson?.id, viewModel.language) { mutableStateOf<Set<String>?>(null) }
+    reviewTerms?.let { terms ->
+        val close = {
+            viewModel.refreshWordStates()
+            reviewTerms = null
+        }
+        BackHandler(onBack = close)
+        com.inputa.next.feature.review.ReviewScreen(
+            onBack = close,
+            lessonTerms = terms,
+            viewModel = hiltViewModel(key = "lesson-review"),
+        )
+        return
+    }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
@@ -338,8 +378,9 @@ fun ReaderScreen(
         topBar = {
             ReaderTopBar(
                 title = state.lesson?.title.orEmpty(),
-                onNewWords = onOpenReview,
+                onNewWords = { reviewTerms = linkedTerms },
                 onSettings = { showSettings = true },
+                completed = completed,
                 onFinish = viewModel::finishLesson,
                 onOpenChat = onOpenChat,
                 onFullscreen = { immersive = true },
@@ -415,7 +456,7 @@ fun ReaderScreen(
 
                     else -> ReaderBody(
                         mode = state.mode,
-                        sentences = state.sentences,
+                        sentences = displaySentences,
                         page = state.page,
                         sentenceIndex = state.sentenceIndex,
                         wordStates = state.wordStates,
@@ -431,6 +472,10 @@ fun ReaderScreen(
                         onNext = viewModel::next,
                         onPageSelected = viewModel::setPage,
                         onPageBreaks = viewModel::setPageBreaks,
+                        onPageScroll = {
+                            viewModel.dismissSelection()
+                            viewModel.dismissSentence()
+                        },
                         translation = state.sentenceSheet,
                         onSentenceLongPress = { index, range, anchor ->
                             translationAnchor = anchor
@@ -467,6 +512,14 @@ fun ReaderScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
             ) {
+                if (atEnd) {
+                    PrimaryButton(
+                        label = if (completed) "Mark incomplete" else "Mark complete",
+                        onClick = viewModel::finishLesson,
+                        height = 48.dp,
+                        modifier = Modifier.padding(horizontal = LqSpace.xl, vertical = 4.dp),
+                    )
+                }
                 if (audioActive) {
                     Row(
                         modifier = Modifier
@@ -539,7 +592,7 @@ fun ReaderScreen(
             }
         }
 
-        state.selection?.let { selection ->
+        if (editor == null) state.selection?.let { selection ->
             val sentence = state.sentences.getOrNull(selection.sentenceIndex)
             val token = sentence?.tokens?.getOrNull(selection.tokenIndex)
             // 只有和当前 selection、当前视口都对得上的点击锚点才绘制；
@@ -560,9 +613,11 @@ fun ReaderScreen(
                         language = viewModel.language,
                         onPhrase = { phrase ->
                             translationAnchor = anchor
-                            viewModel.translateSentence(selection.sentenceIndex, phrase.tokens, phrase.highlights)
+                            viewModel.translateSentence(
+                                selection.sentenceIndex, phrase.tokens, phrase.highlights, phrase.dictionaryForm,
+                            )
                         },
-                        speaker = speaker,
+                        onListen = { viewModel.pronounceSentence(sentence) },
                         onPronounce = { viewModel.pronounce(token.text) },
                         onExplain = { viewModel.explainWord(token, sentence.text) },
                         meanings = state.meanings,
@@ -570,7 +625,11 @@ fun ReaderScreen(
                         machine = state.machine,
                         machineLoading = state.machineLoading,
                         meaningsCachedAt = state.meaningsCachedAt,
-                        translateEnabled = autoTranslate,
+                        target = state.target,
+                        note = state.note,
+                        links = state.links,
+                        onTranslate = viewModel::translateWord,
+                        onEdit = { editor = it },
                         currentLevel = wordLevel(token, state.wordStates),
                         onDismiss = { viewModel.dismissSelection() },
                         onState = { wordState -> viewModel.markWord(token, wordState) },
@@ -579,16 +638,36 @@ fun ReaderScreen(
             }
         }
 
+        // 键盘会改变阅读区高度，编辑器独立于词锚点和正文分页。
+        editor?.let { edit ->
+            WordEditor(
+                title = if (edit.target == null) localized("Word note")
+                    else localized("Link meaning") + " · " + languageBadge(edit.target),
+                initial = edit.initial,
+                allowEmpty = edit.target == null,
+                onDismiss = { editor = null },
+                onSave = { text ->
+                    if (edit.target == null) viewModel.saveNote(edit.source, text)
+                    else viewModel.linkMeaning(edit.source, edit.target, text)
+                    editor = null
+                },
+            )
+        }
+
         state.sentenceSheet?.let { sheet ->
             translationAnchor?.let { anchor ->
                 AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, viewModel::dismissSentence) {
-                    TranslationContent(sheet, viewModel::dismissSentence)
+                    TranslationContent(
+                        sheet, viewModel::dismissSentence, viewModel::explainPitch, viewModel::listenToSentence,
+                    )
                 }
             }
         }
 
         if (showSettings) {
             ReaderSettingsSheet(
+                furigana = if (japanese) furigana else null,
+                onFurigana = viewModel::setFurigana,
                 mode = state.mode,
                 fontSize = fontSize,
                 lineHeight = lineHeight,
@@ -617,27 +696,7 @@ fun ReaderScreen(
             )
         }
 
-        if (state.finished) {
-            LessonCompleteOverlay(
-                onBackToLesson = {
-                    viewModel.dismissFinished()
-                    onBack()
-                },
-                onKeepReading = viewModel::dismissFinished,
-            )
-        }
-        reviewTerms?.let { terms ->
-            val close = {
-                viewModel.refreshWordStates()
-                reviewTerms = null
-            }
-            BackHandler(onBack = close)
-            com.inputa.next.feature.review.ReviewScreen(
-                onBack = close,
-                lessonTerms = terms,
-                modifier = Modifier.fillMaxSize().background(LqColors.bg),
-            )
-        }
+
     }
     }
 }
@@ -669,6 +728,7 @@ private fun ReaderTopBar(
     title: String,
     onNewWords: () -> Unit,
     onSettings: () -> Unit,
+    completed: Boolean,
     onFinish: () -> Unit,
     onOpenChat: () -> Unit,
     onFullscreen: () -> Unit,
@@ -731,7 +791,7 @@ private fun ReaderTopBar(
                     )
                     ReaderMenuItem(
                         icon = LqIcons.Check,
-                        label = "Mark lesson complete",
+                        label = if (completed) "Mark incomplete" else "Mark lesson complete",
                         tint = LqColors.green,
                         onClick = {
                             menuOpen = false
@@ -783,6 +843,7 @@ private fun ReaderBody(
     onNext: () -> Unit,
     onPageSelected: (Int) -> Unit,
     onPageBreaks: (List<IntRange>) -> Unit,
+    onPageScroll: () -> Unit,
     translation: SentenceSheet?,
     onSentenceLongPress: (Int, IntRange?, Rect) -> Unit,
     onToken: (Int, Int, Rect) -> Unit,
@@ -852,8 +913,8 @@ private fun ReaderBody(
             )
             val widthPx = with(density) { (maxWidth - LqSpace.xxl * 2).roundToPx() }
             val heightPx = with(density) { (maxHeight - LqSpace.lg - bottomPadding).roundToPx() }
-            val gapPx = with(density) { sentenceGap.toPx() }
-            val paragraphGapPx = with(density) { paragraphGap.toPx() }
+            val gapPx = with(density) { sentenceGap.roundToPx() }
+            val paragraphGapPx = with(density) { paragraphGap.roundToPx() }
             // 版面参数一变就重新量：分页结果必须和真实绘制高度一致。
             // 切页只跟排版有关；词状态只改颜色，不影响行高，别把它写进 key，
             // 否则每点一个新词都会整页重新量一遍，翻页器跟着闪。
@@ -864,6 +925,7 @@ private fun ReaderBody(
                     sentences = sentences,
                     wordStates = wordStates,
                     measurer = measurer,
+                    measurerDensity = density,
                     style = textStyle,
                     widthPx = widthPx,
                     heightPx = heightPx,
@@ -890,11 +952,19 @@ private fun ReaderBody(
                 modifier = Modifier.fillMaxSize(),
             ) { currentPage ->
                 val range = breaks.getOrNull(currentPage)
+                val scroll = rememberScrollState()
+                val dismissPopups by rememberUpdatedState(onPageScroll)
+                LaunchedEffect(scroll) {
+                    snapshotFlow { scroll.value }.collect { if (scroll.isScrollInProgress) dismissPopups() }
+                }
+                // 整句高于一屏时，先按完整高度绘制正文和色块，再由同一视口裁剪。
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = LqSpace.xxl)
-                        .padding(top = LqSpace.lg, bottom = bottomPadding),
+                        .padding(top = LqSpace.lg, bottom = bottomPadding)
+                        .clipToBounds()
+                        .verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(sentenceGap),
                 ) {
                     if (range != null) {
@@ -1171,37 +1241,37 @@ private fun chipRectsOf(
 }
 
 /**
- * 按真实排版高度切页：每页都不超过可视区域，翻页整页替换，页内不再滚动。
+ * 按真实排版高度切页。单句超过可视高度时独占一页，页内允许纵向滚动。
  * 宽高还没量出来时退回一句一页。
  */
 private fun measurePageBreaks(
     sentences: List<ReaderSentence>,
     wordStates: Map<String, WordState>,
     measurer: TextMeasurer,
+    measurerDensity: androidx.compose.ui.unit.Density,
     style: TextStyle,
     widthPx: Int,
     heightPx: Int,
-    gapPx: Float,
-    paragraphGapPx: Float,
+    gapPx: Int,
+    paragraphGapPx: Int,
     wordSpacing: Float,
 ): List<IntRange> {
     if (sentences.isEmpty()) return listOf(0..-1)
     if (widthPx <= 0 || heightPx <= 0) return sentences.indices.map { it..it }
     val pages = ArrayList<IntRange>()
     var pageStart = 0
-    var used = 0f
+    var used = 0
     sentences.forEachIndexed { index, sentence ->
         val measured = measurer.measure(
             text = renderSentence(sentence, wordStates, wordSpacing).text,
-            style = style,
+            style = if (sentence.readings.isEmpty()) style else style.copy(lineHeight = style.lineHeight * 1.4f),
             constraints = Constraints(maxWidth = widthPx),
         )
-        val height = measured.size.height.toFloat()
-        val gap = if (index == pageStart) {
-            if (sentence.paragraphStart) paragraphGapPx else 0f
-        } else {
-            gapPx + if (sentence.paragraphStart) paragraphGapPx else 0f
+        val rubyPadding = if (sentence.readings.isEmpty()) 0 else with(measurerDensity) {
+            (style.fontSize * 0.65f).roundToPx()
         }
+        val height = measured.size.height + rubyPadding + if (sentence.paragraphStart) paragraphGapPx else 0
+        val gap = if (index == pageStart) 0 else gapPx
         if (index > pageStart && used + gap + height > heightPx) {
             pages += pageStart until index
             pageStart = index
@@ -1338,11 +1408,18 @@ private fun SentenceText(
         text = rendered.text,
         color = LqColors.text,
         fontSize = fontSize.sp,
-        lineHeight = (fontSize * lineHeight).sp,
+        lineHeight = (fontSize * lineHeight * if (sentence.readings.isEmpty()) 1f else 1.4f).sp,
         onTextLayout = { layout = it },
         modifier = modifier
+            .padding(top = if (sentence.readings.isEmpty()) 0.dp else with(density) { (fontSize.sp * 0.65f).toDp() })
             .onGloballyPositioned { origin = it.positionInRoot() }
             .drawBehind {
+                val result = layout
+                if (result != null && sentence.readings.isNotEmpty()) {
+                    drawIntoCanvas { canvas ->
+                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, band.ascentPx)
+                    }
+                }
                 val radius = CornerRadius(cornerPx)
                 chipShapes.forEach { chip ->
                     chip.rects.forEach { rect ->
@@ -1846,6 +1923,8 @@ private fun ModeMenuItem(
 
 @Composable
 private fun ReaderSettingsSheet(
+    furigana: Boolean?,
+    onFurigana: (Boolean) -> Unit,
     mode: ReaderMode,
     fontSize: Float,
     lineHeight: Float,
@@ -1860,6 +1939,13 @@ private fun ReaderSettingsSheet(
 ) {
     val language = LocalAppLanguage.current
     LqBottomSheet(title = language.translate("Reading Settings"), onDismiss = onDismiss) {
+        if (furigana != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Furigana", modifier = Modifier.weight(1f), color = LqColors.text, fontSize = LqType.body)
+                Switch(checked = furigana, onCheckedChange = onFurigana)
+            }
+            Spacer(Modifier.height(LqSpace.lg))
+        }
         Text("Reading mode", color = LqColors.muted, fontSize = 12.sp)
         Spacer(Modifier.height(LqSpace.sm))
         Row(
@@ -2026,7 +2112,7 @@ private fun WordPopup(
     tokenIndex: Int,
     language: String,
     onPhrase: (ContextualPhrase) -> Unit,
-    speaker: Speaker,
+    onListen: () -> Unit,
     onPronounce: () -> Unit,
     onExplain: () -> Unit,
     meanings: List<Meaning>,
@@ -2034,11 +2120,16 @@ private fun WordPopup(
     machine: String?,
     machineLoading: Boolean,
     meaningsCachedAt: Long?,
-    translateEnabled: Boolean,
+    target: String?,
+    note: String,
+    links: List<LinkedWord>,
+    onTranslate: (String) -> Unit,
+    onEdit: (WordEdit) -> Unit,
     currentLevel: Int?,
     onDismiss: () -> Unit,
     onState: (WordState) -> Unit,
 ) {
+    val source = LinkedWord(language, token.text)
     AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2096,10 +2187,7 @@ private fun WordPopup(
             RawText(it, color = LqColors.muted, fontSize = 12.sp)
             Spacer(Modifier.height(LqSpace.sm))
         }
-        val lookup = remember(sentence, language, tokenIndex) {
-            runCatching { sentence.phraseAt(language, tokenIndex) }
-        }
-        val phrase = lookup.getOrNull()
+        val phrase = remember(sentence, language, tokenIndex) { sentence.phraseAt(language, tokenIndex) }
         if (phrase != null) {
             Spacer(Modifier.height(LqSpace.md))
             Text("Phrases in this sentence", color = LqColors.muted, fontSize = LqType.caption)
@@ -2117,20 +2205,58 @@ private fun WordPopup(
                     }
                 }
             }
-        } else {
-            Text(
-                if (lookup.isFailure) "Phrase lookup failed" else "No matching phrases",
-                color = LqColors.muted,
-                fontSize = LqType.caption,
-            )
         }
+        Spacer(Modifier.height(LqSpace.sm))
         MeaningList(
             meanings = meanings,
-            loading = meaningsLoading || machineLoading,
-            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+            loading = meaningsLoading,
+            inline = if (target == null) token.translation else null,
         )
+        Spacer(Modifier.height(LqSpace.md))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        ) {
+            translationTargets.filterNot { it == normalizeLanguage(language) }.forEach { code ->
+                val selected = target == code
+                LqChip(
+                    label = languageBadge(code),
+                    selected = selected,
+                    onClick = { onTranslate(code) },
+                    leading = if (selected) {
+                        { Icon(LqIcons.Check, null, tint = LqColors.bg, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                )
+            }
+        }
+        if (target != null) {
+            Spacer(Modifier.height(LqSpace.sm))
+            val result = machine ?: meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text
+            Column(
+                Modifier.fillMaxWidth().background(LqColors.surface, RoundedCornerShape(LqRadius.card))
+                    .padding(LqSpace.md),
+            ) {
+                RawText(languageBadge(target), color = LqColors.blue, fontSize = LqType.caption)
+                Spacer(Modifier.height(LqSpace.xs))
+                RawText(
+                    result ?: localized(if (machineLoading) "Looking up…" else "No translation available"),
+                    color = LqColors.textStrong, fontSize = LqType.body, fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+        LinkedWordDetails(note, links)
+        Spacer(Modifier.height(LqSpace.md))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+            if (target != null) {
+                WordAction("Link meaning", LqIcons.Link, Modifier.weight(1f)) {
+                    val initial = machine ?: meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text
+                    onEdit(WordEdit(source, target, initial.orEmpty()))
+                }
+            }
+            WordAction(if (note.isBlank()) "Add note" else "Edit note", LqIcons.Edit, Modifier.weight(1f)) {
+                onEdit(WordEdit(source, null, note))
+            }
+        }
         if (meaningsCachedAt != null && meanings.isNotEmpty()) {
             Spacer(Modifier.height(LqSpace.xs))
             Text(
@@ -2141,7 +2267,7 @@ private fun WordPopup(
         }
         Spacer(Modifier.height(LqSpace.lg))
         Button(
-            onClick = { speaker.speak(sentence.text) },
+            onClick = onListen,
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = LqRadius.pill,
             minWidth = 0.dp,
@@ -2169,6 +2295,49 @@ private fun WordPopup(
                 else -> WordState.Lingq(status)
             })
         }
+    }
+}
+
+private data class WordEdit(val source: LinkedWord, val target: String?, val initial: String)
+
+@Composable
+private fun WordAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        minWidth = 0.dp,
+        minHeight = 46.dp,
+        cornerRadius = LqRadius.card,
+        insideMargin = PaddingValues(horizontal = LqSpace.sm, vertical = LqSpace.sm),
+        colors = ButtonDefaults.buttonColors(color = LqColors.blueSoft),
+    ) {
+        Icon(icon, null, tint = LqColors.blue, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(LqSpace.sm))
+        Text(label, color = LqColors.blue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private val translationTargets = listOf("en", "zh", "es", "ja", "ko", "fr", "de", "it", "pt", "ru")
+
+@Composable
+private fun WordEditor(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    allowEmpty: Boolean = true,
+) {
+    var draft by rememberSaveable { mutableStateOf(initial) }
+    LqBottomSheet(title = title, onDismiss = onDismiss) {
+        TextField(
+            value = draft,
+            onValueChange = { draft = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = localized(if (allowEmpty) "Word note" else "Meaning"),
+            singleLine = !allowEmpty,
+        )
+        Spacer(Modifier.height(LqSpace.md))
+        PrimaryButton(label = "Save", enabled = allowEmpty || draft.isNotBlank(), onClick = { onSave(draft) })
     }
 }
 
@@ -2285,7 +2454,7 @@ private fun AnchoredReaderPopup(
                         .fillMaxWidth()
                         .animateContentSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = LqSpace.lg),
+                        .padding(horizontal = LqSpace.lg, vertical = LqSpace.lg),
                 ) {
                     content()
                 }
@@ -2338,14 +2507,14 @@ private fun MeaningList(meanings: List<Meaning>, loading: Boolean, inline: Strin
                 ) {
                     meaning.locale?.takeIf { it.isNotBlank() }?.let { locale ->
                         Text(
-                            text = locale.uppercase(),
+                            text = languageBadge(locale.substringBefore("-").lowercase()),
                             color = LqColors.faint,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.width(LqSpace.sm))
                     }
-                    RawText(meaning.text, color = LqColors.text, fontSize = 14.sp, lineHeight = 19.sp)
+                    RawText(meaning.text, modifier = Modifier.weight(1f), color = LqColors.text, fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
         }
@@ -2442,61 +2611,14 @@ private fun StatusIcon(
     }
 }
 
-@Composable
-private fun LessonCompleteOverlay(
-    onBackToLesson: () -> Unit,
-    onKeepReading: () -> Unit,
-) {
-    // 课程完成提示改用 Miuix 对话框：点遮罩仍然等于「继续阅读」。
-    OverlayDialog(
-        show = true,
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onKeepReading,
-        insideMargin = DpSize(LqSpace.xl, LqSpace.xl),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.greenSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.Check, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-            Text("Lesson Complete", color = LqColors.textStrong, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(
-                text = "Your reading progress and Inputa words are saved on this device.",
-                color = LqColors.muted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(LqSpace.xl))
-            PrimaryButton(label = "Back to lesson", onClick = onBackToLesson)
-            Spacer(Modifier.height(LqSpace.md))
-            Text(
-                text = "Keep reading",
-                color = LqColors.blue,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(LqRadius.pill))
-                    .clickable(onClick = onKeepReading)
-                    .padding(horizontal = LqSpace.lg, vertical = LqSpace.xs),
-            )
-        }
-    }
-}
-
-
 /** 长按句子后的底部面板：原文 + 整句译文。 */
 @Composable
-private fun TranslationContent(sheet: SentenceSheet, onDismiss: () -> Unit) {
+private fun TranslationContent(
+    sheet: SentenceSheet,
+    onDismiss: () -> Unit,
+    onPitch: () -> Unit,
+    onListen: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = if (sheet.tokens == null) "Sentence" else "Phrase",
@@ -2515,5 +2637,82 @@ private fun TranslationContent(sheet: SentenceSheet, onDismiss: () -> Unit) {
         sheet.loading -> Text("Translating…", color = LqColors.faint, fontSize = 15.sp)
         sheet.translation.isNullOrBlank() -> Text("No translation available", color = LqColors.faint, fontSize = 15.sp)
         else -> RawText(sheet.translation, color = LqColors.text, fontSize = 17.sp, lineHeight = 25.sp)
+    }
+    if (sheet.japanese) {
+        val context = LocalContext.current
+        val browserError = localized("No browser available. The sentence was copied.")
+        Spacer(Modifier.height(LqSpace.lg))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
+            WordAction(sheet.audioStatus ?: "Listen", LqIcons.Volume, Modifier.weight(1f), onListen)
+            WordAction("Pitch accent", LqIcons.Bot, Modifier.weight(1f), onPitch)
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        when {
+            sheet.pitchLoading -> Text("Looking up…", color = LqColors.muted)
+            sheet.pitchError != null -> Text(sheet.pitchError, color = LqColors.text, fontSize = LqType.body)
+            sheet.pitch != null -> {
+                Text("AI pitch estimate", color = LqColors.blue, fontSize = LqType.caption)
+                RawText(sheet.pitch, color = LqColors.text, fontSize = LqType.body)
+            }
+        }
+        SecondaryButton(
+            label = "Copy and open OJAD",
+            modifier = Modifier.fillMaxWidth(),
+            icon = LqIcons.Globe,
+            onClick = {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("Japanese", sheet.original))
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://gavo.t.u-tokyo.ac.jp/ojad/eng/phrasing/index"))
+                try {
+                    context.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, browserError, Toast.LENGTH_LONG).show()
+                }
+            },
+        )
+    }
+}
+
+// 读音使用原文偏移，映射到含词距的显示文本，保持点击范围和查询原文不变。
+private fun drawReadings(
+    canvas: android.graphics.Canvas,
+    layout: TextLayoutResult,
+    sentence: ReaderSentence,
+    rendered: RenderedSentence,
+    fontSize: Float,
+    ascent: Float,
+) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = LqColors.text.toArgb()
+        textAlign = Paint.Align.CENTER
+    }
+    fun offset(index: Int): Int {
+        val token = sentence.tokens.indexOfLast { it.start <= index }
+        if (token < 0) return index
+        val range = rendered.tokenRanges[token]
+        return if (range.isEmpty()) index else range.first + index - sentence.tokens[token].start
+    }
+    for (reading in sentence.readings) {
+        val first = offset(reading.start)
+        val last = offset(reading.end - 1)
+        if (first < 0 || last < first || last >= layout.layoutInput.text.length) continue
+        val startLine = layout.getLineForOffset(first)
+        val endLine = layout.getLineForOffset(last)
+        for (line in startLine..endLine) {
+            val start = maxOf(first, layout.getLineStart(line))
+            val end = minOf(last + 1, layout.getLineEnd(line))
+            if (start >= end) continue
+            val left = layout.getBoundingBox(start).left
+            val right = layout.getBoundingBox(end - 1).right
+            val from = (start - first) * reading.kana.length / (last - first + 1)
+            val to = (end - first) * reading.kana.length / (last - first + 1)
+            val kana = reading.kana.substring(from, to)
+            if (kana.isEmpty() || right <= left) continue
+            paint.textSize = fontSize * 0.46f
+            paint.textScaleX = 1f
+            paint.textScaleX = minOf(1f, (right - left) / paint.measureText(kana))
+            val baseline = layout.getLineBaseline(line) - ascent - fontSize * 0.1f
+            canvas.drawText(kana, (left + right) / 2, baseline, paint)
+        }
     }
 }

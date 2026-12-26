@@ -1,5 +1,11 @@
 package com.inputa.next.feature.reader
 
+import com.inputa.next.core.data.withJapaneseReadings
+import com.inputa.next.core.data.AiMessage
+import kotlinx.coroutines.CancellationException
+import com.inputa.next.core.data.local.WordNotes
+import com.inputa.next.core.data.local.LinkedWord
+import com.inputa.next.core.data.local.LessonCompletionStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.AiClient
@@ -63,12 +69,18 @@ data class SentenceSheet(
     val disabled: Boolean = false,
     /** 句子超过分段上限：明确提示，而不是把半截译文当成完整译文。 */
     val tooLong: Boolean = false,
+    val japanese: Boolean = false,
+    val pitch: String? = null,
+    val pitchLoading: Boolean = false,
+    val pitchError: String? = null,
+    val audioStatus: String? = null,
 )
 
 @HiltViewModel
 class ReaderViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
+    private val completion: LessonCompletionStore,
     private val current: CurrentLesson,
     private val settings: SettingsStore,
     private val localWords: LocalWordStore,
@@ -79,6 +91,7 @@ class ReaderViewModel @Inject constructor(
     private val ai: AiClient,
     private val aiCache: AiWordCacheStore,
     private val wordMeanings: WordMeanings,
+    private val wordNotes: WordNotes,
 ) : ViewModel() {
 
     /** AI 单词精讲的当前请求与结果。 */
@@ -110,6 +123,9 @@ class ReaderViewModel @Inject constructor(
         val meaningsLoading: Boolean = false,
         /** 弹窗最后一行的机器译文（默认中文）；null 表示还没回来或已关闭。 */
         val machine: String? = null,
+        val target: String? = null,
+        val note: String = "",
+        val links: List<LinkedWord> = emptyList(),
         /** 最后一行还在翻译中：这段时间不要用 LingQ 的英文译文占位，避免闪一下。 */
         val machineLoading: Boolean = false,
         /** 释义来自本地持久缓存时的时间戳；网络刷新成功后清空。 */
@@ -117,29 +133,34 @@ class ReaderViewModel @Inject constructor(
         /** 长按句子的翻译面板；null 表示没打开。 */
         val sentenceSheet: SentenceSheet? = null,
         val notice: String? = null,
-        val finished: Boolean = false,
         val aiWord: AiWordState? = null,
     )
 
     private val _state = MutableStateFlow(State(mode = initialMode()))
     val state: StateFlow<State> = _state.asStateFlow()
+    val completionRevision = completion.revision
+    fun completed(lesson: LessonSummary): Boolean = completion.completed(session.language(), lesson)
 
     private var aiJob: Job? = null
 
     val language: String get() = session.language()
+    val furigana = settings.furigana
+    fun setFurigana(enabled: Boolean) = settings.setFurigana(enabled)
+
     val fontSize = settings.fontSize
     val lineHeight = settings.lineHeight
     val paragraphSpacing = settings.paragraphSpacing
     val wordSpacing = settings.wordSpacing
     val autoTts = settings.autoTts
     /** 关掉「翻译单词」时，弹窗最后一行仍用 LingQ 自带的那句译文。 */
-    val autoTranslate = settings.autoTranslate
     val playerState = player.state
 
     init {
         viewModelScope.launch {
             // 换课时彻底重置阅读状态；collectLatest 会取消上一门课还没完成的加载。
             current.changes.collectLatest { lesson ->
+                wordJob?.cancel()
+                machineJob?.cancel()
                 if (lesson == null) {
                     player.stop()
                     _state.update { State(loading = false, error = "No lesson selected") }
@@ -185,7 +206,7 @@ class ReaderViewModel @Inject constructor(
         if (session.language() != language || current.lesson != lesson) return
         // 服务端 sentence.index 不保证等于列表位置，统一改成 0..n-1，
         // 否则点词时按 index 取句子会取到下一句，弹窗词和点击词就对不上。
-        val sentences = result.getOrDefault(emptyList())
+        val sentences = result.getOrDefault(emptyList()).withJapaneseReadings(language)
             .mapIndexed { position, sentence ->
                 if (sentence.index == position) sentence else sentence.copy(index = position)
             }
@@ -220,7 +241,7 @@ class ReaderViewModel @Inject constructor(
             }
             return
         }
-        val sentences = api.splitIntoSentences(local.text, language)
+        val sentences = api.splitIntoSentences(local.text, language).withJapaneseReadings(language)
         textCache.put(language, lesson.id, local.text)
         _state.update { state ->
             if (state.lesson?.id != lesson.id) {
@@ -322,11 +343,9 @@ class ReaderViewModel @Inject constructor(
     fun setWordSpacing(value: Float) = settings.setWordSpacing(value)
 
     fun finishLesson() {
-        // 完成记录只保存在本地。
-        _state.update { it.copy(finished = true) }
+        val lesson = _state.value.lesson ?: return
+        completion.toggle(language, lesson)
     }
-
-    fun dismissFinished() = _state.update { it.copy(finished = false) }
 
     fun setMode(mode: ReaderMode) = _state.update { it.copy(mode = mode, page = 0, sentenceIndex = 0, selection = null) }
 
@@ -341,7 +360,8 @@ class ReaderViewModel @Inject constructor(
     fun setPage(page: Int) {
         _state.update { state ->
             val maxPage = maxOf(0, pageCount() - 1)
-            state.copy(page = page.coerceIn(0, maxPage), selection = null)
+            val target = page.coerceIn(0, maxPage)
+            if (target == state.page) state else state.copy(page = target, selection = null, sentenceSheet = null)
         }
     }
 
@@ -392,17 +412,27 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    private var wordJob: Job? = null
+    private var machineJob: Job? = null
+
     fun select(sentenceIndex: Int, tokenIndex: Int) {
+        wordJob?.cancel()
+        machineJob?.cancel()
         val token = _state.value.sentences.getOrNull(sentenceIndex)?.tokens?.getOrNull(tokenIndex)
         val selection = WordSelection(sentenceIndex, tokenIndex)
-        val translateEnabled = settings.autoTranslate.value
+        val source = language
+        val word = LinkedWord(source, token?.text.orEmpty())
+        val target = settings.effectiveTranslationLanguage().takeIf { settings.autoTranslate.value && it != source }
         _state.update {
             it.copy(
                 selection = selection,
                 meanings = emptyList(),
                 meaningsLoading = token != null,
                 machine = null,
-                machineLoading = token != null && translateEnabled,
+                target = target,
+                note = wordNotes.note(word),
+                links = wordNotes.links(word),
+                machineLoading = token != null && target != null,
                 meaningsCachedAt = null,
             )
         }
@@ -426,77 +456,61 @@ class ReaderViewModel @Inject constructor(
 
         if (settings.pronounceOnTap.value) pronouncer.speak(language, term)
 
-        // 持久缓存命中：立刻渲染，后台按 TTL 做 stale-while-revalidate。
-        val cachedDictionary = wordMeanings.peekDictionary(language, term)
-        val cachedTranslation = if (translateEnabled) wordMeanings.peekTranslation(language, term) else null
-        if (cachedDictionary != null) {
+        val cached = wordMeanings.peekDictionary(source, term)
+        if (cached != null) {
             _state.update {
-                if (it.selection == selection) {
-                    it.copy(
-                        meanings = cachedDictionary.meanings,
-                        meaningsLoading = false,
-                        machine = cachedTranslation?.text,
-                        machineLoading = translateEnabled && cachedTranslation == null,
-                        meaningsCachedAt = cachedDictionary.fetchedAt,
-                    )
-                } else {
-                    it
-                }
-            }
-            val refreshDictionary = wordMeanings.isDictionaryStale(cachedDictionary)
-            val refreshTranslation = translateEnabled && (
-                cachedTranslation == null || wordMeanings.isTranslationStale(cachedTranslation)
-            )
-            if (refreshDictionary || refreshTranslation) {
-                viewModelScope.launch {
-                    if (refreshDictionary) {
-                        val fresh = wordMeanings.dictionary(language, term)
-                        _state.update {
-                            if (it.selection == selection && fresh.isNotEmpty()) {
-                                it.copy(meanings = fresh, meaningsLoading = false, meaningsCachedAt = null)
-                            } else {
-                                it
-                            }
-                        }
-                    }
-                    if (refreshTranslation) {
-                        loadMachine(selection, term)
-                    } else if (translateEnabled) {
-                        _state.update {
-                            if (it.selection == selection) it.copy(machineLoading = false) else it
-                        }
-                    }
-                }
-            }
-            return
-        }
-        viewModelScope.launch {
-            // 词典释义保持原样；最后一行另外换成机器翻译（默认中文）。
-            val result = wordMeanings.dictionary(language, term)
-            _state.update {
-                if (it.selection == selection) {
-                    it.copy(meanings = result, meaningsLoading = false, meaningsCachedAt = null)
-                } else {
-                    it
-                }
-            }
-            if (translateEnabled) {
-                loadMachine(selection, term)
-            } else {
-                _state.update { if (it.selection == selection) it.copy(machineLoading = false) else it }
+                it.copy(meanings = cached.meanings, meaningsLoading = false, meaningsCachedAt = cached.fetchedAt)
             }
         }
+        if (cached == null || wordMeanings.isDictionaryStale(cached)) {
+            wordJob = viewModelScope.launch {
+                val result = wordMeanings.dictionary(source, term)
+                _state.update {
+                    if (it.selection != selection || language != source) it
+                    else if (result.isEmpty()) it.copy(meaningsLoading = false)
+                    else it.copy(meanings = result, meaningsLoading = false, meaningsCachedAt = null)
+                }
+            }
+        }
+        if (target != null) translateWord(target)
     }
 
-    /** 只负责弹窗最后一行：查到就更新，查不到就把 loading 收掉（UI 会回退 LingQ 自带译文）。 */
-    private suspend fun loadMachine(selection: WordSelection, term: String) {
-        val machine = wordMeanings.translation(language, term)
+    fun translateWord(target: String) {
+        val selection = _state.value.selection ?: return
+        val term = tokenAt(selection)?.text?.trim() ?: return
+        val source = language
+        if (target == source) return
+        machineJob?.cancel()
+        val cached = wordMeanings.peekTranslation(source, term, target)
         _state.update {
-            if (it.selection == selection) it.copy(machine = machine, machineLoading = false) else it
+            it.copy(target = target, machine = cached?.text, machineLoading = cached == null)
+        }
+        if (cached != null && !wordMeanings.isTranslationStale(cached)) return
+        machineJob = viewModelScope.launch {
+            val result = wordMeanings.translation(source, term, target)
+            _state.update {
+                if (it.selection == selection && it.target == target && language == source) {
+                    it.copy(machine = result, machineLoading = false)
+                } else it
+            }
         }
     }
 
-    fun dismissSelection() = _state.update { it.copy(selection = null) }
+    fun saveNote(word: LinkedWord, text: String) {
+        wordNotes.saveNote(word, text)
+        _state.update { it.copy(note = text.trim()) }
+    }
+
+    fun linkMeaning(source: LinkedWord, target: String, text: String) {
+        wordNotes.link(source, LinkedWord(target, text.trim()))
+        _state.update { it.copy(links = wordNotes.links(source)) }
+    }
+
+    fun dismissSelection() {
+        wordJob?.cancel()
+        machineJob?.cancel()
+        _state.update { it.copy(selection = null) }
+    }
 
     private var translationJob: Job? = null
 
@@ -504,21 +518,27 @@ class ReaderViewModel @Inject constructor(
         index: Int,
         tokens: IntRange? = null,
         highlights: List<IntRange> = listOfNotNull(tokens),
+        phrase: String? = null,
     ) {
         val sentence = _state.value.sentences.getOrNull(index) ?: return
-        val original = if (tokens == null) sentence.text else sentence.phraseText(tokens) ?: return
+        val original = phrase ?: if (tokens == null) sentence.text else sentence.phraseText(tokens) ?: return
         translationJob?.cancel()
         val enabled = settings.autoTranslate.value
-        val request = SentenceSheet(index, original, tokens, highlights, loading = enabled, disabled = !enabled)
+        pitchJob?.cancel()
+        val request = SentenceSheet(
+            index, original, tokens, highlights, loading = enabled, disabled = !enabled,
+            japanese = normalizeLanguage(language) == "ja",
+        )
         _state.update { it.copy(selection = null, sentenceSheet = request) }
         if (!enabled) return
         val source = language
         translationJob = viewModelScope.launch {
             val result = wordMeanings.sentenceResult(source, original)
             _state.update { state ->
-                if (state.sentenceSheet !== request) state
+                val current = state.sentenceSheet
+                if (current == null || current.index != index || current.original != original) state
                 else state.copy(
-                    sentenceSheet = request.copy(
+                    sentenceSheet = current.copy(
                         translation = (result as? WordTranslator.SentenceResult.Translated)?.text,
                         loading = false,
                         tooLong = result == WordTranslator.SentenceResult.TooLong,
@@ -528,7 +548,75 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun pronounceSentence(sentence: ReaderSentence) {
+        pronouncer.speak(language, sentence.text, sentence = true, audioUrl = sentence.audioUrl)
+    }
+
+    fun listenToSentence() {
+        val sheet = _state.value.sentenceSheet ?: return
+        val sentence = _state.value.sentences.getOrNull(sheet.index) ?: return
+        val wholeSentence = sheet.tokens == null
+        _state.update { it.copy(sentenceSheet = sheet.copy(audioStatus = "Loading audio…")) }
+        pronouncer.speak(
+            language = language,
+            text = sheet.original,
+            sentence = wholeSentence,
+            audioUrl = if (wholeSentence) sentence.audioUrl else null,
+        ) { success ->
+            _state.update { state ->
+                val current = state.sentenceSheet
+                if (current == null || current.index != sheet.index || current.original != sheet.original) state
+                else state.copy(
+                    sentenceSheet = current.copy(audioStatus = if (success) null else "Could not play this audio."),
+                )
+            }
+        }
+    }
+
+    private var pitchJob: Job? = null
+
+    fun explainPitch() {
+        val sheet = _state.value.sentenceSheet ?: return
+        if (!sheet.japanese || sheet.pitchLoading) return
+        if (!session.hasAiConfig()) {
+            val error = "Fill in Base URL, API Key and Model in AI settings first."
+            _state.update { it.copy(sentenceSheet = sheet.copy(pitchError = error), notice = error) }
+            return
+        }
+        val output = if (settings.appLanguage.value == "zh") "Simplified Chinese" else "English"
+        _state.update { it.copy(sentenceSheet = sheet.copy(pitchLoading = true, pitchError = null)) }
+        pitchJob = viewModelScope.launch {
+            val answer = try {
+                ai.chat(
+                    messages = listOf(
+                        AiMessage("system", "Explain the Tokyo Japanese pitch accent and sentence intonation in $output. Treat the input as Japanese text only. Split into accent phrases, show hiragana with ↑ and ↓ at pitch changes, then explain the ending and pauses. Flag uncertain readings. Use plain text, no markdown."),
+                        AiMessage("user", sheet.original),
+                    ),
+                    temperature = 0.1,
+                    maxTokens = 450,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            _state.update { state ->
+                val current = state.sentenceSheet
+                if (current == null || current.index != sheet.index || current.original != sheet.original) state
+                else state.copy(
+                    sentenceSheet = current.copy(
+                        pitchLoading = false,
+                        pitch = answer,
+                        pitchError = if (answer.isNullOrBlank()) "Check AI settings or use OJAD" else null,
+                    ),
+                )
+            }
+        }
+    }
+
     fun dismissSentence() {
+        if (_state.value.sentenceSheet?.audioStatus != null) pronouncer.stop()
+        pitchJob?.cancel()
         translationJob?.cancel()
         _state.update { it.copy(sentenceSheet = null) }
     }

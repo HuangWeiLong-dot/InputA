@@ -1159,6 +1159,8 @@ class LingqApi @Inject constructor(
                 index = obj.int("index", "sentenceIndex", "sentence_index") ?: position,
                 text = text,
                 tokens = buildWordTokens(text, apiTokens, language),
+                audioUrl = obj.string("audioUrl", "audio_url", "audio", "ttsAudioUrl", "tts_audio_url")?.asAudioUrl()
+                    ?: obj.obj("audio", "tts")?.let { findAudioUrl(it, 0) },
                 paragraphStart = obj.bool("startParagraph", "start_paragraph", "isParagraphStart") ?: false,
             )
         }
@@ -1414,10 +1416,10 @@ class LingqApi @Inject constructor(
      * 请求必须带该语言真实可用的 `app_name` + `voice`；写死 `android` 会被
      * 服务端拒绝（`["TTS is not available."]`），所以先读 supported-voices。
      */
-    suspend fun ttsAudioUrl(language: String, text: String): String? {
+    suspend fun ttsAudioUrl(language: String, text: String, sentence: Boolean = false): String? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
-        val type = ttsType(trimmed)
+        val type = if (sentence) "sentence" else ttsType(trimmed)
         val options = loadTtsVoices(language)
         val preferred = preferredTtsVoice[language]
         val ordered = buildList {
@@ -1461,6 +1463,12 @@ class LingqApi @Inject constructor(
         if (root == null) {
             Log.w(TAG, "tts '$text' failed: ${result.exceptionOrNull()?.message}")
             return null
+        }
+        // LingQ 首次生成整句时可能只返回 requested，稍后再取一次生成结果。
+        if (type == "sentence" && root is JsonObject && root["requested"] != null && root["generated"] == null) {
+            kotlinx.coroutines.delay(600)
+            val generated = getJson("api/v3/$language/tts/", params, timeoutMs = 3_500)
+            return generated?.let { findAudioUrl(it, depth = 0) }
         }
         val url = findAudioUrl(root, depth = 0)
         if (url == null) {

@@ -1,7 +1,7 @@
 package com.inputa.next.feature.review
 
 import com.inputa.next.core.design.headerOffset
-import com.inputa.next.core.design.LqIconButton
+import com.inputa.next.core.design.LinkedWordDetails
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,6 +50,7 @@ import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
+import com.inputa.next.core.design.SecondaryButton
 import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
@@ -72,6 +73,7 @@ fun ReviewScreen(
     val appLanguage = com.inputa.next.core.design.LocalAppLanguage.current
 
 
+    LaunchedEffect(lessonTerms) { viewModel.load(lessonTerms) }
     LaunchedEffect(state.notice) {
         val message = state.notice
         if (message != null) {
@@ -87,17 +89,7 @@ fun ReviewScreen(
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            PageHeader(
-                title = localized("Review"),
-                actions = if (!state.done && state.cards.isNotEmpty()) {
-                    {
-                        LqIconButton(
-                            LqIcons.SkipForward, localized("Skip"), viewModel::skip,
-                            size = 48.dp, background = Color.Transparent,
-                        )
-                    }
-                } else null,
-            )
+            PageHeader(title = localized("Review"))
         },
     ) { padding ->
         Column(
@@ -124,7 +116,7 @@ fun ReviewScreen(
                             animationSpec = tween(320),
                             label = "Review flip",
                         )
-                        Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = LqSpace.xl)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "${state.index + 1} / ${state.cards.size}",
@@ -148,12 +140,11 @@ fun ReviewScreen(
                             ) {
                                 Card(
                                     onClick = { if (!state.revealed) viewModel.reveal() },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxSize()
                                         .graphicsLayer {
                                             rotationY = if (angle < 90f) angle else angle - 180f
                                             cameraDistance = 14f * density
-                                        }
-                                        .verticalScroll(scrollState),
+                                        },
                                     cornerRadius = 28.dp,
                                     insideMargin = PaddingValues(
                                         horizontal = LqSpace.xl,
@@ -161,55 +152,72 @@ fun ReviewScreen(
                                     ),
                                     colors = CardDefaults.defaultColors(color = LqColors.surface),
                                 ) {
-                                    RawText(
-                                        text = card.term,
-                                        color = LqColors.textStrong,
-                                        fontSize = 32.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    if (card.tags.isNotEmpty()) {
-                                        Spacer(Modifier.height(LqSpace.sm))
-                                        Text(
-                                            text = card.tags.take(3).joinToString(" · "),
-                                            color = LqColors.faint,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.fillMaxWidth(),
+                                    // 翻面和异步释义只改变卡片内部内容，长内容在固定外框内滚动。
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        RawText(
+                                            text = card.term,
+                                            color = LqColors.textStrong,
+                                            fontSize = 32.sp,
+                                            fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(LqSpace.lg))
-                                    HorizontalDivider(color = LqColors.border)
-                                    Spacer(Modifier.height(LqSpace.lg))
-                                    if (angle < 90f) {
-                                        Text(
-                                            text = "Tap to reveal",
-                                            color = LqColors.muted,
-                                            fontSize = 13.sp,
                                             modifier = Modifier.fillMaxWidth(),
-                                            textAlign = TextAlign.Center,
                                         )
-                                    } else {
-                                        RevealedMeanings(
-                                            meanings = state.meanings,
-                                            translation = state.translation,
-                                            loading = state.meaningsLoading || state.translationLoading,
-                                        )
+                                        if (card.tags.isNotEmpty()) {
+                                            Spacer(Modifier.height(LqSpace.sm))
+                                            Text(
+                                                text = card.tags.take(3).joinToString(" · "),
+                                                color = LqColors.faint,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(LqSpace.lg))
+                                        HorizontalDivider(color = LqColors.border)
+                                        Spacer(Modifier.height(LqSpace.lg))
+                                        if (angle < 90f) {
+                                            Text(
+                                                text = "Tap to reveal",
+                                                color = LqColors.muted,
+                                                fontSize = 13.sp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        } else {
+                                            RevealedMeanings(
+                                                meanings = state.meanings,
+                                                translation = state.translation,
+                                                loading = state.meaningsLoading || state.translationLoading,
+                                            )
+                                            LinkedWordDetails(state.note, state.links)
+                                        }
                                     }
                                 }
                             }
 
                             Spacer(Modifier.height(LqSpace.lg))
-                            if (!state.revealed) {
-                                PrimaryButton(label = "Show answer", onClick = viewModel::reveal)
-                            } else if (angle >= 180f) {
-                                ProficiencyControls(card.level, allowIgnore = false) { status ->
-                                    viewModel.grade(card, status)
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!state.revealed) {
+                                    PrimaryButton(label = "Show answer", onClick = viewModel::reveal)
+                                } else if (angle >= 180f) {
+                                    ProficiencyControls(card.level, allowIgnore = false) { status ->
+                                        viewModel.grade(card, status)
+                                    }
                                 }
-                            } else {
-                                Spacer(Modifier.height(48.dp))
                             }
+                            Spacer(Modifier.height(LqSpace.sm))
+                            SecondaryButton(
+                                label = "Skip",
+                                icon = LqIcons.SkipForward,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = viewModel::skip,
+                            )
                             Spacer(Modifier.height(LqSpace.xl))
                         }
                     }
@@ -277,7 +285,8 @@ private fun DoneState(lesson: Boolean, reviewed: Int, onBack: () -> Unit, onAgai
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = LqSpace.xxl),
+            .padding(horizontal = LqSpace.xxl)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

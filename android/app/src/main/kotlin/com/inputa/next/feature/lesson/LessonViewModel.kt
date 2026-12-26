@@ -1,5 +1,6 @@
 package com.inputa.next.feature.lesson
 
+import com.inputa.next.core.data.local.LessonCompletionStore
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -32,6 +33,7 @@ import javax.inject.Inject
 class LessonViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
+    private val completion: LessonCompletionStore,
     private val current: CurrentLesson,
     private val playlist: PlaylistStore,
     private val localWords: LocalWordStore,
@@ -52,6 +54,8 @@ class LessonViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+    val completionRevision = completion.revision
+    fun completed(lesson: LessonSummary): Boolean = completion.completed(session.language(), lesson)
 
     private val language: String get() = session.language()
 
@@ -281,17 +285,8 @@ class LessonViewModel @Inject constructor(
     }
 
     fun markComplete() {
-        _state.update { state ->
-            val detail = state.detail
-            state.copy(
-                notice = "Lesson marked complete",
-                detail = if (detail != null) {
-                    detail.copy(lesson = detail.lesson.copy(isCompleted = true))
-                } else {
-                    detail
-                },
-            )
-        }
+        val lesson = currentLessonSummary() ?: return
+        completion.toggle(language, lesson)
     }
 
     fun consumeNotice() = _state.update { it.copy(notice = null) }

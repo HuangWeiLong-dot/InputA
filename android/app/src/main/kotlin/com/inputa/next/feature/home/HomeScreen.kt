@@ -92,6 +92,10 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playback by viewModel.playerState.collectAsStateWithLifecycle()
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val continueLessons = remember(state.continueLessons, state.languageCode, revision) {
+        state.continueLessons.map { it.copy(isCompleted = viewModel.completed(it)) }
+    }
     val uiLanguage = LocalAppLanguage.current
     var openShelf by remember(state.languageCode) { mutableStateOf<String?>(null) }
     val dailyGoal by viewModel.dailyGoal.collectAsStateWithLifecycle()
@@ -168,7 +172,7 @@ fun HomeScreen(
                     }
                 }
 
-                courseShelf("Continue Studying", state.continueLessons, onOpenLesson, onExplore)
+                courseShelf("Continue Studying", continueLessons, onOpenLesson, onExplore)
                 if (state.storiesError != null) {
                     item(key = "mini-stories-error") {
                         LqQuietSectionHeader(title = "Mini Stories")

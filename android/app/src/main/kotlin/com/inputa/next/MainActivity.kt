@@ -249,7 +249,6 @@ private fun Shell(
     val editor: LessonEditorViewModel = hiltViewModel()
     val review: ReviewViewModel = hiltViewModel()
     fun openReview() {
-        review.load()
         onScreen(Screen.Review)
     }
     // 统计页下钻到词库时携带的筛选条件；从底栏直接进词库时清空，沿用词库自己的筛选。
@@ -383,7 +382,6 @@ private fun Shell(
                                     chatOpenSetup = true
                                     onScreen(Screen.Chat)
                                 },
-                                onOpenReview = ::openReview,
                             )
 
                             Screen.Stats -> StatsScreen(

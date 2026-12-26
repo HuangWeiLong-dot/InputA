@@ -27,11 +27,12 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 ## Features
 
 - **Sign in** with a LingQ username/email and password, or paste an existing API token.
-- **Home** — known/learning/ignored word counts, daily goal, Continue Studying, Picked For You grouped by level, saved lessons, language and profile switching.
+- **Home** — local word counts, the last lesson with audio controls, Continue Studying, LingQ Mini Stories and Guided Courses by level.
 - **Android navigation** — tap the avatar for profile details and the language below Home to switch languages. Use system Back to return. Explore and Vocabulary hide search and filters as you scroll down and restore them when you reverse direction. Pull down to refresh Home or Explore.
 - **Explore** — shelf browsing, search, level filtering, and provider filters (LingQ, Netflix, TED, …), all from LingQ's library. Tap See all to open a group. The All courses page loads more as you scroll.
 - **Lesson preview and course view** — cover, description, word totals, audio duration, lesson list, bookmark, playlist, and review entry points.
 - **Reader** — Page, Sentence, and Scroll modes; tap any word for dictionary meanings, pronunciation, status changes, and an AI explanation; real layout-based page breaks; adjustable font size, line height, word spacing, and paragraph spacing; lesson audio with seek and auto-TTS.
+  The word popup supports notes, selectable translation languages and linked meanings across languages. The reader offers a reversible completion action at the end of a lesson.
 - **Vocabulary and review** — a local word list with search and All / Inputa / Known / Ignored filters, status editing, meanings on demand, and self-graded flashcard review.
 - **Stats** — known words, learning words, words read, daily goal progress, and words learned today, computed from your local records.
 - **Playlist** — a device-local audio queue with the built-in player.
