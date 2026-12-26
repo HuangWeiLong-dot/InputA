@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pause, Play, Plus, Trash2, X } from 'lucide-react'
+import { AlertCircle, Pause, Play, Plus, Trash2, X } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
 import { formatTime, useLessonAudio } from '../../app/useLessonAudio'
 import { EmptyState, LoadingState } from '../../components/Feedback'
@@ -33,7 +33,7 @@ export function LessonsPage() {
 
 function LessonLibrary({ language }: { language: string }) {
   const { t } = useI18n()
-  const { api, token } = useAuth()
+  const { api, token, languages } = useAuth()
   const queryClient = useQueryClient()
   const audio = useLessonAudio(api, language)
 
@@ -149,6 +149,10 @@ function LessonLibrary({ language }: { language: string }) {
 
   const canSave = lessonTitle.trim().length > 0 && lessonBody.trim().length > 0
 
+  function languageLabel(code: string) {
+    return languages.find((item) => item.code === code)?.name ?? code
+  }
+
   return (
     <div className="page-stack lessons-page">
       <div className="page-heading">
@@ -156,8 +160,10 @@ function LessonLibrary({ language }: { language: string }) {
         <Link className="button primary" to="/import">{t('importLesson')}</Link>
       </div>
 
-      <section>
-        <div className="section-heading"><h2>{t('playlistTitle')}</h2><span className="muted">{items.length}</span></div>
+      <section className="lessons-section">
+        <div className="section-heading">
+          <div className="lessons-section-title"><h2>{t('playlistTitle')}</h2><span className="lessons-section-count">{items.length}</span></div>
+        </div>
         {nowPlaying && (
           <div className="now-playing-card">
             <div className="now-playing-title"><span className="eyebrow">{t('nowPlaying')}</span><strong>{nowPlaying.lesson.title}</strong></div>
@@ -179,7 +185,13 @@ function LessonLibrary({ language }: { language: string }) {
             </div>
           </div>
         )}
-        {audio.notice && <p className="muted">{audio.notice}</p>}
+        {audio.notice && (
+          <div className="lessons-notice" role="status">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span className="lessons-notice-text">{audio.notice}</span>
+            <button className="icon-button" onClick={audio.clearNotice} aria-label={t('dismiss')}><X size={15} /></button>
+          </div>
+        )}
         {playlist.isLoading ? <LoadingState /> : items.length ? (
           <ul className="word-list lesson-list">
             {items.map((item, index) => (
@@ -203,17 +215,23 @@ function LessonLibrary({ language }: { language: string }) {
               </li>
             ))}
           </ul>
-        ) : <EmptyState title={t('playlistEmpty')} />}
+        ) : (
+          <EmptyState
+            title={t('playlistEmpty')}
+            action={<Link className="button secondary" to="/explore">{t('lessonsFindAction')}</Link>}
+          />
+        )}
       </section>
 
-      <section>
-        <div className="section-heading"><h2>{t('localLessonsTitle')}</h2></div>
-        <p className="settings-hint">{t('localLessonsHint')}</p>
-        <div className="button-row">
-          <button className="button primary" onClick={startNewLesson}><Plus size={16} />{t('newLocalLesson')}</button>
+      <section className="lessons-section">
+        <div className="section-heading">
+          <div className="lessons-section-title"><h2>{t('localLessonsTitle')}</h2><span className="lessons-section-count">{localLessons.data?.length ?? 0}</span></div>
+          <button className="button secondary small" onClick={startNewLesson}><Plus size={15} />{t('newLocalLesson')}</button>
         </div>
+        <p className="settings-hint">{t('localLessonsHint')}</p>
         {editorOpen && (
-          <form className="local-lesson-editor settings-section" onSubmit={(event) => void submitLesson(event)}>
+          <form className="local-lesson-editor" onSubmit={(event) => void submitLesson(event)}>
+            <h3>{editingId === null ? t('newLocalLesson') : t('editLocalLesson')}</h3>
             <label>
               <span>{t('localLessonTitle')}</span>
               <input value={lessonTitle} onChange={(event) => setLessonTitle(event.target.value)} placeholder={t('localLessonTitlePlaceholder')} />
@@ -222,7 +240,7 @@ function LessonLibrary({ language }: { language: string }) {
               <span>{t('localLessonBody')}</span>
               <textarea rows={8} value={lessonBody} onChange={(event) => setLessonBody(event.target.value)} placeholder={t('localLessonBodyPlaceholder')} />
             </label>
-            <div className="button-row">
+            <div className="button-row lesson-editor-actions">
               <button className="button primary" type="submit" disabled={!canSave}>{t('saveLocalLesson')}</button>
               <button className="button secondary" type="button" onClick={() => { setEditorOpen(false); setEditingId(null) }}>{t('cancel')}</button>
             </div>
@@ -242,11 +260,18 @@ function LessonLibrary({ language }: { language: string }) {
               </li>
             ))}
           </ul>
-        ) : <EmptyState title={t('localLessonsEmpty')} />}
+        ) : (
+          <EmptyState
+            title={t('localLessonsEmpty')}
+            action={<button className="button secondary" onClick={startNewLesson}>{t('localLessonsEmptyAction')}</button>}
+          />
+        )}
       </section>
 
-      <section>
-        <div className="section-heading"><h2>{t('importHistoryTitle')}</h2></div>
+      <section className="lessons-section">
+        <div className="section-heading">
+          <div className="lessons-section-title"><h2>{t('importHistoryTitle')}</h2><span className="lessons-section-count">{history.data?.length ?? 0}</span></div>
+        </div>
         {history.isLoading ? <LoadingState /> : history.data?.length ? (
           <ul className="word-list lesson-list">
             {history.data.map((record) => (
@@ -259,13 +284,18 @@ function LessonLibrary({ language }: { language: string }) {
                   </Link>
                 </div>
                 <div className="lesson-row-actions">
-                  <span className="muted">{record.language}</span>
+                  <span className="muted">{languageLabel(record.language)}</span>
                   <button className="icon-button" onClick={() => void removeHistory(record.id)} aria-label={t('removeImportRecord')}><X size={16} /></button>
                 </div>
               </li>
             ))}
           </ul>
-        ) : <EmptyState title={t('importHistoryEmpty')} />}
+        ) : (
+          <EmptyState
+            title={t('importHistoryEmpty')}
+            action={<Link className="button secondary" to="/import">{t('importHistoryEmptyAction')}</Link>}
+          />
+        )}
       </section>
     </div>
   )

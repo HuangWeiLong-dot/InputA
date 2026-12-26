@@ -450,3 +450,38 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .import-page .button-row .field { flex: 1 1 220px; min-width: 0; }
 .import-page input { min-width: 0; }
 .import-page textarea { line-height: 1.6; }
+
+/* #167 Lessons page layout */
+.lessons-page { gap: 1.25rem; }
+.lessons-section { display: grid; gap: 1rem; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.lessons-section > .section-heading { flex-wrap: wrap; margin-bottom: 0; }
+.lessons-section-title { display: inline-flex; align-items: center; gap: .55rem; min-width: 0; }
+.lessons-section-title h2 { margin: 0; }
+.lessons-section-count { display: inline-flex; min-width: 1.5rem; justify-content: center; padding: .18rem .45rem; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: .7rem; font-variant-numeric: tabular-nums; }
+.lessons-section .button.small { min-height: 36px; }
+.lessons-section .empty-state { min-height: 0; padding: 1.35rem 1rem; gap: .65rem; }
+.lessons-section .empty-state h3 { font-size: 1rem; }
+.lessons-section .now-playing-card { margin-bottom: 0; background: var(--surface-2); }
+.lessons-section .word-list { background: transparent; }
+.lessons-notice { display: flex; align-items: center; gap: .55rem; padding: .65rem .75rem; color: var(--text); background: var(--yellow-soft); border: 1px solid rgba(232, 196, 92, .25); border-radius: 10px; font-size: .82rem; line-height: 1.4; }
+.lessons-notice > svg { flex: 0 0 auto; color: var(--yellow); }
+.lessons-notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lessons-notice .icon-button { width: 30px; height: 30px; }
+.lesson-row-main { overflow-wrap: anywhere; }
+.lesson-row-actions .text-button { padding: .35rem .5rem; border-radius: 8px; }
+.lesson-row-actions .text-button:hover { background: var(--surface-3); }
+.local-lesson-editor { display: grid; gap: 1rem; margin-top: 0; padding: 1rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+.local-lesson-editor h3 { margin: 0; font-size: .95rem; }
+.local-lesson-editor label { font-weight: 600; }
+.lesson-editor-actions { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .lessons-page { gap: 1rem; }
+  .lessons-section { padding: 1rem; }
+  .lesson-row { align-items: flex-start; }
+  .lesson-row-main { flex: 1 1 100%; }
+  .lesson-row-actions { width: 100%; margin-left: 0; justify-content: flex-end; gap: .25rem; }
+  .lesson-row-actions .icon-button { width: 44px; height: 44px; }
+  .lesson-row-actions .text-button { min-height: 44px; padding: .45rem .75rem; }
+  .lesson-editor-actions { flex-direction: column-reverse; }
+  .lesson-editor-actions .button { width: 100%; }
+}
