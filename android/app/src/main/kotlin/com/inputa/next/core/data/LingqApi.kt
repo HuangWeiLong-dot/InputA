@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -222,13 +223,46 @@ class LingqApi @Inject constructor(
     // 课程列表
     // -----------------------------------------------------------------------
 
-    /** 书架/推荐课程。 */
-    suspend fun shelves(language: String, level: Int? = null): List<LessonSummary> {
-        val root = getJson(
-            "api/v3/$language/shelves/",
-            mapOf("suppress" to "true", "level" to level?.toString()),
-        )
-        return root.toLessons(level)
+    suspend fun homeShelves(language: String): HomeShelves =
+        getJson("api/v3/$language/shelves/", mapOf("page" to "1", "page_size" to "24")).homeShelves()
+
+    /** 标签页和分页地址只允许访问当前语言的 LingQ API。 */
+    private suspend fun shelfItems(language: String, apiUrl: String, courses: Boolean): List<LessonSummary> {
+        val base = BASE_URL.toHttpUrl()
+        val visited = mutableSetOf<String>()
+        val rows = mutableListOf<Pair<LessonSummary, Int?>>()
+        var url = base.resolve(apiUrl) ?: throw ApiException(400, "Invalid API address")
+        while (visited.size < 10 && visited.add(url.toString())) {
+            if (url.scheme != base.scheme || url.host != base.host || url.port != base.port ||
+                url.username.isNotEmpty() || url.password.isNotEmpty() ||
+                (!url.encodedPath.startsWith("/api/v3/$language/") &&
+                    !url.encodedPath.startsWith("/api/v2/$language/"))
+            ) throw ApiException(400, "Invalid API address")
+            val path = url.encodedPath.removePrefix("/") + url.encodedQuery?.let { "?$it" }.orEmpty()
+            val root = getJson(path, followRedirects = false)
+            rows += root.shelfItems(courses)
+            val next = (root as? JsonObject)?.string("next")?.takeIf { it.isNotBlank() } ?: break
+            url = url.resolve(next) ?: throw ApiException(400, "Invalid API address")
+        }
+        return rows.inShelfOrder()
+    }
+
+    suspend fun miniStories(language: String, shelves: HomeShelves): List<LessonSummary> {
+        val items = shelves.storyUrl?.let { shelfItems(language, it, courses = false) } ?: shelves.stories
+        val stories = items.filterNot { it.isCourse }
+        if (stories.isNotEmpty()) return stories.inStoryOrder()
+        val course = items.singleOrNull { it.isCourse } ?: return emptyList()
+        return courseDetail(language, course).lessons.inStoryOrder()
+    }
+
+    suspend fun guidedCourses(language: String, level: Int, shelves: HomeShelves): List<LessonSummary> {
+        val tab = shelves.guidedUrls[level]
+        val courses = if (tab != null) {
+            shelfItems(language, tab, courses = true)
+        } else {
+            shelves.guided.filter { it.level == level }
+        }
+        return courses.filter { it.isCourse }.map { it.copy(level = level) }
     }
 
     suspend fun searchLessons(
@@ -329,21 +363,11 @@ class LingqApi @Inject constructor(
         return fallback.filter { it.isTaken || it.isCompleted }
     }
 
-    /** 推荐、普通搜索和书架都遵守同一等级，取消时停止后续请求。 */
-    suspend fun pickedForYou(language: String, level: Int? = null): List<LessonSummary> {
-        val pageSize = if (level == null) 20 else 40
-        for (sort in listOf("recommended", null)) {
-            val lessons = try {
-                searchLessons(language, level = level, sortBy = sort, pageSize = pageSize)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: ApiException) {
-                continue
-            }
-            if (lessons.isNotEmpty()) return lessons
-        }
-        return shelves(language, level)
-    }
+    private suspend fun loadShelves(language: String, level: Int?): JsonElement =
+        getJson(
+            "api/v3/$language/shelves/",
+            mapOf("suppress" to "true", "level" to level?.toString()),
+        )
 
     /**
      * 资料库按书架分组。shelves 接口可能返回
@@ -351,10 +375,7 @@ class LingqApi @Inject constructor(
      * 两种都兼容，解析不出分组时归到一个 “Lessons” 书架。
      */
     suspend fun shelfSections(language: String, level: Int? = null): List<ShelfSection> {
-        val root = getJson(
-            "api/v3/$language/shelves/",
-            mapOf("suppress" to "true", "level" to level?.toString()),
-        )
+        val root = loadShelves(language, level)
         val grouped = root.collectObjects { obj ->
             obj.string("title", "name") != null &&
                 obj.array("lessons", "items", "contents") != null
@@ -575,8 +596,11 @@ class LingqApi @Inject constructor(
 
     /** 课程音频直链：部分列表接口不带 audioUrl，打开课程时按 id 再读一次。 */
     suspend fun lessonAudioUrl(language: String, lessonId: Int): String? {
-        val root = runCatching { getJson("api/v3/$language/lessons/$lessonId/") }.getOrNull()
-            ?: return null
+        val root = try {
+            getJson("api/v3/$language/lessons/$lessonId/")
+        } catch (_: ApiException) {
+            return null
+        }
         val obj = unwrapSingle(root) ?: return null
         return obj.string("audioUrl", "audio_url")
             ?: obj.obj("audio")?.string("url", "audioUrl", "audio_url")
@@ -1529,6 +1553,7 @@ class LingqApi @Inject constructor(
         path: String,
         params: Map<String, String?> = emptyMap(),
         timeoutMs: Long? = null,
+        followRedirects: Boolean = true,
     ): JsonElement = withContext(Dispatchers.IO) {
         val token = session.token() ?: throw ApiException(401, "Your session expired. Sign in again.")
         val base = (BASE_URL + path).toHttpUrlOrNull()
@@ -1544,7 +1569,8 @@ class LingqApi @Inject constructor(
             .get()
             .build()
         try {
-            val call = client.newCall(request)
+            val transport = if (followRedirects) client else client.newBuilder().followRedirects(false).build()
+            val call = transport.newCall(request)
             if (timeoutMs != null) {
                 call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
             }

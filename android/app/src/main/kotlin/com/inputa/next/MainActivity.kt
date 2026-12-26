@@ -331,9 +331,7 @@ private fun Shell(
                                             onScreen(Screen.Stats)
                                         },
                                         onExplore = { onTab(NextTab.Explore) },
-                                        onOpenVocabulary = { onTab(NextTab.Vocabulary) },
                                         // #75：Saved 已并入底栏 Lessons；首页 View All 直接切到该页。
-                                        onOpenSaved = { onTab(NextTab.Playlist) },
                                     )
 
                                     NextTab.Explore -> ExploreScreen(

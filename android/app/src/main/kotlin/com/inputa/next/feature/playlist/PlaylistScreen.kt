@@ -51,7 +51,6 @@ import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LessonCounts
 import com.inputa.next.core.design.LessonKind
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqQuietSectionHeader
 import com.inputa.next.core.design.LqRadius
@@ -545,7 +544,7 @@ private fun BookmarkLessonRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            LessonMetadata(lesson.level, lesson.durationSec, stats)
+            LessonMetadata(lesson.durationSec, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -582,7 +581,7 @@ private fun CustomLessonRow(
             )
             Spacer(Modifier.height(LqSpace.xs))
             Text(formatDay(lesson.updatedAt), color = LqColors.faint, fontSize = 11.sp)
-            LessonMetadata(null, null, stats)
+            LessonMetadata(null, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         LqIconButton(
@@ -696,7 +695,7 @@ private fun PlaylistRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            LessonMetadata(entry.level, entry.durationSec, stats)
+            LessonMetadata(entry.durationSec, stats)
         }
         Spacer(Modifier.width(LqSpace.xs))
         // 行内操作：播放/暂停 + 从队列移除，两个 48dp 按钮相邻便于识别。
@@ -751,12 +750,10 @@ private fun formatMs(milliseconds: Int): String {
 }
 
 @Composable
-private fun LessonMetadata(level: Int?, duration: Int?, stats: LessonWordStats?) {
-    val hasLevel = level != null && level in 1..6
+private fun LessonMetadata(duration: Int?, stats: LessonWordStats?) {
     val hasDuration = duration != null && duration > 0
-    if (hasLevel || hasDuration || stats != null) {
+    if (hasDuration || stats != null) {
         Spacer(Modifier.height(LqSpace.xs))
-        if (hasLevel) LqLevelBadge(level, compact = true)
         if (hasDuration) DurationLabel(duration)
         if (stats != null) {
             RawText(

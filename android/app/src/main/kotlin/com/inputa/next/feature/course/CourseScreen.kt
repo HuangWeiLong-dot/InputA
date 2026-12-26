@@ -328,7 +328,6 @@ private fun CourseLessonRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            LqLevelBadge(lesson.level, compact = true)
             DurationLabel(lesson.durationSec)
             LessonCounts(lesson.localStats)
         }

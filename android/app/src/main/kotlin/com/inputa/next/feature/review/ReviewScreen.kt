@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.Meaning
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqProgressBar
 import com.inputa.next.core.design.LqSpace
@@ -133,7 +132,6 @@ fun ReviewScreen(
                                     fontSize = 12.sp,
                                     modifier = Modifier.weight(1f),
                                 )
-                                LqLevelBadge(level = card.level)
                             }
                             Spacer(Modifier.height(LqSpace.sm))
                             LqProgressBar(

@@ -52,7 +52,6 @@ import com.inputa.next.core.design.LocalAppLanguage
 import com.inputa.next.core.design.LqChip
 import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqIcons
-import com.inputa.next.core.design.LqLevelBadge
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSectionHeader
 import com.inputa.next.core.design.LqSpace
@@ -169,8 +168,6 @@ private fun ImportSuccess(
             fontSize = 15.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Spacer(Modifier.height(LqSpace.md))
-        LqLevelBadge(level = lesson.level)
         Spacer(Modifier.height(LqSpace.md))
         Text(
             text = "It now appears under Lessons → Imported.",
