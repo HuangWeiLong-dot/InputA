@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,8 +182,8 @@ fun CourseScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(lessons, key = { _, lesson -> lesson.id }) { index, lesson ->
-                        CourseLessonRow(index, lesson, onClick = { onOpenLesson(lesson) })
+                    items(lessons, key = { it.id }) { lesson ->
+                        CourseLessonRow(lesson, onClick = { onOpenLesson(lesson) })
                     }
                 }
             }
@@ -194,7 +193,6 @@ fun CourseScreen(
 
 @Composable
 private fun CourseLessonRow(
-    index: Int,
     lesson: LessonSummary,
     onClick: () -> Unit,
 ) {
@@ -209,13 +207,6 @@ private fun CourseLessonRow(
                     title = lesson.title,
                     level = lesson.level,
                     modifier = Modifier.fillMaxSize(),
-                )
-                RawText(
-                    (index + 1).toString(), color = Color.White, fontSize = LqType.caption,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomStart)
-                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(topEnd = LqRadius.cover))
-                        .padding(horizontal = LqSpace.sm, vertical = LqSpace.xs),
                 )
             }
         },

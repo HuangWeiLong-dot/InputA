@@ -604,22 +604,46 @@ internal fun String.absoluteUrl(): String? {
     }
 }
 
-/** 优先使用完整的显式顺序，其次按合集给出的 ID 列表，最后保留接口分页顺序。 */
+/** 合集里可能只有课时 ID，补查的分页记录会带上完整的课序。 */
+internal fun JsonObject.lessonPosition(): Int? =
+    int("position", "order", "sortOrder", "sort_order", "lessonOrder", "lesson_order",
+        "courseOrder", "course_order", "collectionOrder", "collection_order", "rank")
+
+private val lessonNumber = Regex(
+    """(?i)^(?:(?:lesson|unit|part|chapter|episode)\s*)?(?:第\s*)?(\d+)(?=\D|$)|[-–—:：#]\s*(\d+)\s*$""",
+)
+
 internal fun List<JsonObject>.courseLessons(entries: List<JsonElement>): List<LessonSummary> {
-    val rows = mapNotNull { row ->
-        val lesson = row.toLessonSummary() ?: return@mapNotNull null
-        val position = row.int("position", "order", "sortOrder", "sort_order", "lessonOrder", "lesson_order")
-        lesson to position
-    }.distinctBy { it.first.id }
-    if (rows.all { it.second != null }) return rows.sortedBy { it.second }.map { it.first }
-    val byId = rows.associate { it.first.id to it.first }
+    val lessons = linkedMapOf<Int, LessonSummary>()
+    val positions = mutableMapOf<Int, Int>()
+    for (row in this) {
+        val lesson = row.toLessonSummary() ?: continue
+        lessons.putIfAbsent(lesson.id, lesson)
+        row.lessonPosition()?.let { positions.putIfAbsent(lesson.id, it) }
+    }
+    // 只接受完整且无重复的课序，避免把空值或通用排名当成第一课。
+    if (positions.size == lessons.size && positions.values.toSet().size == lessons.size) {
+        return lessons.values.sortedBy { positions.getValue(it.id) }
+    }
     val ids = entries.mapNotNull { entry ->
         when (entry) {
             is JsonPrimitive -> entry.content.toIntOrNull()
-            is JsonObject -> entry.int("contentId", "content_id", "lessonId", "lesson_id", "id", "pk")
+            is JsonObject -> entry.contentId() ?: entry.int("id", "pk")
             else -> null
         }
+    }.distinct()
+    val ordered = ids.mapNotNull(lessons::get)
+    if (ordered.size == lessons.size && entries.any { it is JsonPrimitive }) return ordered
+
+    // 搜索结果可能按热度返回。只有整组标题都带不同的课号时才按数字排序。
+    val numbered = lessons.values.mapNotNull { lesson ->
+        val match = lessonNumber.find(lesson.title) ?: return@mapNotNull null
+        val number = match.groupValues[1].ifEmpty { match.groupValues[2] }.toIntOrNull()
+        number?.let { it to lesson }
     }
-    val ordered = ids.mapNotNull(byId::get)
-    return (ordered + byId.values).distinctBy { it.id }
+    if (numbered.size == lessons.size && numbered.map { it.first }.toSet().size == lessons.size) {
+        return numbered.sortedBy { it.first }.map { it.second }
+    }
+    val listed = ids.toSet()
+    return ordered + lessons.values.filterNot { it.id in listed }
 }
