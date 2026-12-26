@@ -8,7 +8,7 @@ import com.inputa.next.core.data.LessonSummary
 import com.inputa.next.core.data.LessonTextCache
 import com.inputa.next.core.data.LingqApi
 import com.inputa.next.core.data.SessionStore
-import com.inputa.next.core.data.computeLessonWordStats
+import com.inputa.next.core.data.countLessonTerms
 import com.inputa.next.core.data.local.BookmarkStore
 import com.inputa.next.core.data.local.LocalWordStore
 import com.inputa.next.core.data.local.PlaylistStore
@@ -244,13 +244,32 @@ class CourseViewModel @Inject constructor(
     private suspend fun withLocalCounts(detail: CourseDetail, language: String): CourseDetail {
         val records = withContext(Dispatchers.IO) { localWords.load(language) }
         return withContext(Dispatchers.Default) {
-            detail.copy(
-                lessons = detail.lessons.map { lesson ->
-                    val text = textCache.get(language, lesson.id) ?: return@map lesson
-                    val stats = computeLessonWordStats(api, text, language, records)
-                    lesson.copy(newWordsCount = stats.newWords, localStats = stats)
-                },
-            )
+            val allTerms = mutableListOf<String>()
+            var complete = detail.lessons.isNotEmpty()
+            val lessons = detail.lessons.map { item ->
+                val lesson = item.copy(
+                    collectionId = item.collectionId ?: detail.id,
+                    collectionTitle = item.collectionTitle ?: detail.title,
+                )
+                val text = textCache.get(language, lesson.id)
+                if (text == null) {
+                    complete = false
+                    return@map lesson
+                }
+                val terms = api.tokenizeWords(text, language).map { it.text }
+                if (terms.isEmpty()) {
+                    complete = false
+                    return@map lesson
+                }
+                allTerms.addAll(terms)
+                val stats = countLessonTerms(terms, records)
+                lesson.copy(newWordsCount = stats.newWords, localStats = stats)
+            }
+            // 跨课时去重，只有每一课都有正文才展示整门课程的本机统计。
+            val aggregate = if (complete) {
+                countLessonTerms(allTerms, records)
+            } else null
+            detail.copy(lessons = lessons, localStats = aggregate)
         }
     }
 

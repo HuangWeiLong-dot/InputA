@@ -481,7 +481,14 @@ class LingqApi @Inject constructor(
         val lessonObject = optionalLessonObject(path)
         val info = optionalLessonObject("${path}info/")
         val resolvedId = lessonObject?.contentId() ?: info?.contentId() ?: lessonId
-        val summary = (lessonObject?.toLessonSummary() ?: fallback).copy(id = resolvedId, isCourse = false)
+        val parsed = lessonObject?.toLessonSummary() ?: fallback
+        val summary = parsed.copy(
+            id = resolvedId,
+            isCourse = false,
+            collectionId = parsed.collectionId ?: info?.int("collectionId", "collection_id") ?: fallback.collectionId,
+            collectionTitle = parsed.collectionTitle ?: info?.string("collectionTitle", "collection_title")
+                ?: fallback.collectionTitle,
+        )
         val text = inlineLessonText(lessonObject) ?: inlineLessonText(info) ?: try {
             lessonText(language, resolvedId)
         } catch (_: ApiException) {
@@ -491,6 +498,7 @@ class LingqApi @Inject constructor(
             lesson = summary,
             description = lessonObject?.string("description") ?: info?.string("description"),
             text = text,
+            tags = lessonObject?.overviewTags().orEmpty().ifEmpty { info?.overviewTags().orEmpty() },
             totalWords = info?.int("totalWords", "total_words", "wordCount", "word_count")
                 ?: lessonObject?.int("wordCount", "word_count"),
             uniqueWords = info?.int("uniqueWords", "unique_words", "uniqueWordCount"),
@@ -557,8 +565,21 @@ class LingqApi @Inject constructor(
             imageUrl = obj?.string("imageUrl", "image_url") ?: course.imageUrl,
             level = obj?.int("level") ?: course.level,
             lessons = lessons,
+            totalWords = obj?.int("totalWords", "total_words", "wordCount", "word_count"),
+            uniqueWords = obj?.int("uniqueWords", "unique_words", "uniqueWordCount", "unique_word_count"),
+            newWords = obj?.int("newWordsCount", "new_words_count", "newWords", "new_words"),
+            tags = obj?.overviewTags().orEmpty(),
         )
     }
+
+    private fun JsonObject.overviewTags(): List<String> =
+        array("tags", "gTags")?.mapNotNull { tag ->
+            when (tag) {
+                is JsonObject -> tag.string("name", "title", "label")
+                is JsonPrimitive -> tag.content.takeIf { tag.isString }
+                else -> null
+            }?.trim()?.takeIf { it.isNotBlank() }
+        }?.distinct().orEmpty()
 
     private suspend fun searchCollectionLessons(language: String, collectionId: Int): List<JsonObject> {
         val lessons = mutableListOf<JsonObject>()

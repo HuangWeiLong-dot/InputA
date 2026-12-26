@@ -174,6 +174,9 @@ private val ZH: Map<String, String> = mapOf(
     "Read Again" to "再读一遍",
     "Total Words" to "总词数",
     "Unique Words" to "独立词数",
+    "Course overview" to "课程概览",
+    "LingQ word counts" to "LingQ 提供的词数",
+    "On-device word counts" to "本机统计的词数",
     "New Words" to "生词数",
     "Counted on this device from the lesson text" to "按本机词库和课程正文计算",
     "LingQ server numbers; this lesson's text is not on this device yet" to
