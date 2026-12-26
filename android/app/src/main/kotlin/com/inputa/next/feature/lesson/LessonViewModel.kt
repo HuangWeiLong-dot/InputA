@@ -134,7 +134,7 @@ class LessonViewModel @Inject constructor(
                     totalWords = resolved.stats.total,
                     uniqueWords = resolved.stats.unique,
                     newWords = resolved.stats.newWords,
-                    lesson = loaded.lesson.copy(newWordsCount = resolved.stats.newWords),
+                    lesson = loaded.lesson.copy(newWordsCount = resolved.stats.newWords, localStats = resolved.stats),
                     wordCountSource = WordCountSource.Local,
                 )
             } else {
@@ -159,7 +159,7 @@ class LessonViewModel @Inject constructor(
             val stats = cachedText?.let { statsFor("text-cache", lesson.id, it, records) }
             if (cachedText != null && stats != null) {
                 detail = LessonDetail(
-                    lesson = lesson.copy(newWordsCount = stats.newWords),
+                    lesson = lesson.copy(newWordsCount = stats.newWords, localStats = stats),
                     description = null,
                     text = cachedText,
                     totalWords = stats.total,

@@ -127,6 +127,7 @@ private val ZH: Map<String, String> = mapOf(
     "Words Read" to "已读词数",
     "Hrs Listened" to "收听时长",
     "Daily Goal" to "每日目标",
+    "Learned today" to "今日学习",
     "Loading your stats…" to "正在加载统计…",
     "Your local learning progress" to "你的本机学习进度",
     "Overview" to "概览",
@@ -173,6 +174,9 @@ private val ZH: Map<String, String> = mapOf(
     "Read Again" to "再读一遍",
     "Total Words" to "总词数",
     "Unique Words" to "独立词数",
+    "Course overview" to "课程概览",
+    "LingQ word counts" to "LingQ 提供的词数",
+    "On-device word counts" to "本机统计的词数",
     "New Words" to "生词数",
     "Counted on this device from the lesson text" to "按本机词库和课程正文计算",
     "LingQ server numbers; this lesson's text is not on this device yet" to
@@ -263,6 +267,8 @@ private val ZH: Map<String, String> = mapOf(
     // 发现
     "What interests you?" to "你对什么感兴趣？",
     "All resources" to "全部来源",
+    "All courses" to "全部课程",
+    "Could not load lessons" to "无法加载课程",
     "Loading library…" to "正在加载资料库…",
     "Searching…" to "正在搜索…",
     "We could not find any lessons!" to "没有找到任何课程！",
@@ -274,12 +280,7 @@ private val ZH: Map<String, String> = mapOf(
     "Pull to refresh" to "下拉刷新",
     "Release to refresh" to "松开刷新",
     "Refreshing…" to "正在刷新…",
-    // 发现：排序 TalkBack 语义
     "No matching lessons" to "没有符合条件的课程",
-    "Sort by title" to "按标题排序",
-    "Ascending" to "升序",
-    "Descending" to "降序",
-    "Unavailable for these lessons" to "当前课程无法按序号排序",
 
     // 收藏
     "No saved lessons" to "还没有收藏课程",
@@ -577,6 +578,10 @@ private val ZH: Map<String, String> = mapOf(
     "Lesson not found." to "课程不存在。",
     "No lessons returned" to "没有返回课程",
     "Lesson" to "单课",
+    "Guided Courses" to "引导课程",
+    "Mini Stories" to "迷你故事",
+    "Courses" to "课程合集",
+    "No matching courses" to "没有符合条件的课程合集",
     "Collection" to "合集",
     "Course" to "课程",
     "Title" to "标题",
@@ -759,6 +764,7 @@ fun RawText(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     style: TextStyle = LocalTextStyle.current,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     androidx.compose.material3.Text(
         text = text,
@@ -777,5 +783,6 @@ fun RawText(
         maxLines = maxLines,
         minLines = minLines,
         style = style,
+        onTextLayout = onTextLayout,
     )
 }

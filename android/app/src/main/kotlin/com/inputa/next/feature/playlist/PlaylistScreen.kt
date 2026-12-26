@@ -1,5 +1,7 @@
 package com.inputa.next.feature.playlist
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
@@ -92,7 +94,9 @@ fun PlaylistScreen(
         viewModel.refreshCounts(bookmarks, items, custom, imported)
     }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
@@ -108,6 +112,7 @@ fun PlaylistScreen(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize(),
             contentPadding = PaddingValues(

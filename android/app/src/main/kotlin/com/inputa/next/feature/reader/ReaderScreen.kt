@@ -188,6 +188,7 @@ fun ReaderScreen(
     val appLanguage = LocalAppLanguage.current
     var showSettings by remember { mutableStateOf(false) }
     var immersive by remember { mutableStateOf(false) }
+    BackHandler(enabled = immersive) { immersive = false }
     // 播放前只请求一次通知权限：拒绝后不再打扰，音频照常播放，只是通知栏不展示。
     var notificationPermissionAsked by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -329,6 +330,7 @@ fun ReaderScreen(
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
     PageScaffold(
+        scrollOffset = 0.dp,
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -337,7 +339,6 @@ fun ReaderScreen(
             ReaderTopBar(
                 title = state.lesson?.title.orEmpty(),
                 onNewWords = onOpenReview,
-                onBack = onBack,
                 onSettings = { showSettings = true },
                 onFinish = viewModel::finishLesson,
                 onOpenChat = onOpenChat,
@@ -667,14 +668,13 @@ private fun ReaderSkeleton() {
 private fun ReaderTopBar(
     title: String,
     onNewWords: () -> Unit,
-    onBack: () -> Unit,
     onSettings: () -> Unit,
     onFinish: () -> Unit,
     onOpenChat: () -> Unit,
     onFullscreen: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    PageHeader(title = title, onBack = onBack) {
+    PageHeader(title = title, singleLine = true) {
         Box {
             IconButton(
                 onClick = { menuOpen = true },
