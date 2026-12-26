@@ -1,5 +1,6 @@
 package com.inputa.next.feature.imports
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.core.design.localized
@@ -69,7 +70,6 @@ import com.inputa.next.feature.settings.SheetToggle
  */
 @Composable
 fun ImportScreen(
-    onBack: () -> Unit,
     onImported: (LessonSummary) -> Unit,
     modifier: Modifier = Modifier,
     onImportRecorded: (LessonSummary) -> Unit = {},
@@ -92,13 +92,14 @@ fun ImportScreen(
         onDispose { viewModel.stopTtsPlayback() }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         topBar = {
             PageHeader(
                 title = localized("Import Lesson"),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -106,7 +107,7 @@ fun ImportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = LqSpace.xl)
                 .padding(bottom = LqSpace.xxxl),
         ) {

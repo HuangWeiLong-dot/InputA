@@ -1,5 +1,7 @@
 package com.inputa.next.feature.lesson
 
+import androidx.compose.foundation.layout.heightIn
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import android.widget.Toast
@@ -68,7 +70,6 @@ import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 /** 课程预览：封面、标题、词数统计、Start Lesson。 */
 @Composable
 fun LessonPreviewScreen(
-    onBack: () -> Unit,
     onStart: () -> Unit,
     onOpenReview: () -> Unit,
     onOpenChat: () -> Unit,
@@ -95,32 +96,35 @@ fun LessonPreviewScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
-        topBar = { PageHeader(title = localized("Lesson preview"), onBack = onBack) },
+        topBar = { PageHeader(title = localized("Lesson preview")) },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().background(LqColors.bg)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = padding.calculateTopPadding(), bottom = 120.dp),
+                    .verticalScroll(scrollState)
+                    .padding(bottom = 120.dp),
             ) {
-                Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                // 封面从屏幕顶部开始，只有标题区需要避开悬浮顶栏。
+                Box(modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp)) {
                     RemoteImage(
                         url = lesson?.imageUrl,
                         title = lesson?.title.orEmpty(),
                         level = lesson?.level,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.matchParentSize(),
                     )
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .matchParentSize()
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color.Black.copy(alpha = 0.45f),
+                                        Color.Black.copy(alpha = 0.60f),
                                         Color.Transparent,
                                         Color.Transparent,
                                         LqColors.bg,
@@ -132,7 +136,7 @@ fun LessonPreviewScreen(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(horizontal = LqSpace.xl)
-                            .padding(bottom = LqSpace.md),
+                            .padding(top = padding.calculateTopPadding() + LqSpace.md, bottom = LqSpace.md),
                     ) {
                         // 课程还没到时给角标一个同尺寸的占位，避免先出现问号再跳成等级。
                         if (lesson == null) {

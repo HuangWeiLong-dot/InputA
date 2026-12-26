@@ -1,7 +1,6 @@
 package com.inputa.next.core.data.local
 
 import android.content.Context
-import com.inputa.next.core.data.LessonSort
 import com.inputa.next.core.data.SpeechEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -107,13 +106,6 @@ class SettingsStore @Inject constructor(
             if (appLanguage.value == "zh") "zh" else "en"
         }
 
-    /** 首页/资料库带序号课程的正序或倒序。 */
-    private val _lessonSort = MutableStateFlow(
-        runCatching { LessonSort.valueOf(prefs.getString(KEY_SORT, null).orEmpty()) }
-            .getOrDefault(LessonSort.Ascending),
-    )
-    val lessonSort = _lessonSort.asStateFlow()
-
     /** 导入页上次用过的等级，下次打开直接沿用。 */
     private val _importLevel = MutableStateFlow(prefs.getInt(KEY_IMPORT_LEVEL, 2).coerceIn(1, 6))
     val importLevel = _importLevel.asStateFlow()
@@ -132,17 +124,6 @@ class SettingsStore @Inject constructor(
         val normalized = title.trim()
         prefs.edit().putString(KEY_IMPORT_COLLECTION, normalized).apply()
         _importCollection.value = normalized
-    }
-
-    fun setLessonSort(value: LessonSort) {
-        prefs.edit().putString(KEY_SORT, value.name).apply()
-        _lessonSort.value = value
-    }
-
-    fun toggleLessonSort() {
-        setLessonSort(
-            if (_lessonSort.value == LessonSort.Ascending) LessonSort.Descending else LessonSort.Ascending,
-        )
     }
 
     /** 每日目标词数。 */
@@ -296,7 +277,6 @@ class SettingsStore @Inject constructor(
         const val KEY_AI_EXPLAIN_LANGUAGE = "ai_explain_language"
         const val KEY_AI_DEFINITION_ONLY = "ai_definition_only"
         const val KEY_TRANSLATION_LANGUAGE = "translation_language"
-        const val KEY_SORT = "lesson_sort"
         const val KEY_IMPORT_LEVEL = "import_level"
         const val KEY_IMPORT_COLLECTION = "import_collection"
         const val KEY_DAILY_GOAL = "daily_goal"

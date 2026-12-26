@@ -1,16 +1,18 @@
 package com.inputa.next.feature.vocabulary
 
+import com.inputa.next.core.design.SearchPageScaffold
+import com.inputa.next.core.design.headerOffset
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.inputa.next.core.design.LocalHeaderProfile
 import com.inputa.next.core.design.PageHeader
-import com.inputa.next.core.design.PageScaffold
 import com.inputa.next.feature.reader.ProficiencyControls
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -34,8 +36,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,16 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +66,6 @@ import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqLoading
 import com.inputa.next.core.design.LqQuietRailItem
-import com.inputa.next.core.design.LqQuietSearchField
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.LqType
@@ -87,7 +80,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import com.inputa.next.core.design.LqBottomSheet
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -121,85 +113,75 @@ fun VocabularyScreen(
         }
     }
 
-    PageScaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = LqColors.bg,
+    val listState = rememberLazyListState()
+    val filterKey = state.filter to state.query
+    var previousFilter by remember { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (previousFilter != filterKey) listState.requestScrollToItem(0)
+        previousFilter = filterKey
+    }
+    SearchPageScaffold(
+        modifier = modifier,
+        scrollOffset = listState.headerOffset(),
+        query = state.query,
+        placeholder = "Search your vocabulary",
+        onQuery = viewModel::setQuery,
+        onSubmit = {},
         topBar = {
             PageHeader(
                 title = localized("Vocabulary"),
                 subtitle = localized("All ${state.total ?: state.cards.size} terms"),
-                actions = {
-                    if (state.cards.isNotEmpty()) {
-                        ReviewButton(onClick = onOpenReview)
-                    }
-                },
+                actions = if (state.cards.isNotEmpty()) {
+                    { VocabularyMenu(onOpenReview) }
+                } else null,
             )
         },
-    ) { padding ->
+        filters = {
+            VocabFilterRail(selected = state.filter, onFilter = viewModel::setFilter)
+        },
+    ) { top ->
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+            val hasWords = !state.loading && cards.isNotEmpty()
+            Box(
+                modifier = Modifier.fillMaxSize().padding(top = if (hasWords) 0.dp else top),
+                contentAlignment = Alignment.Center,
             ) {
-                // Quiet Library 搜索框：全宽 14dp 圆角柔和面，整块可点聚焦，聚焦才有蓝边与返回拦截。
-                LqQuietSearchField(
-                    value = state.query,
-                    onValueChange = viewModel::setQuery,
-                    placeholder = "Search your vocabulary",
-                    onSubmit = {},
-                    modifier = Modifier.padding(horizontal = LqSpace.xl),
-                )
-                Spacer(Modifier.height(LqSpace.md))
+                when {
+                    state.loading -> LqLoading(label = "Loading vocabulary…")
 
-                // 裸文字刻度轨：All / Inputa / Known / Ignored，选中 = 蓝字 + 短蓝线。
-                VocabFilterRail(
-                    selected = state.filter,
-                    onFilter = viewModel::setFilter,
-                )
+                    state.error != null && state.cards.isEmpty() -> LqErrorState(
+                        message = state.error.orEmpty(),
+                        onRetry = viewModel::load,
+                    )
 
-                Spacer(Modifier.height(LqSpace.md))
+                    cards.isEmpty() -> LqEmptyState(
+                        title = if (state.cards.isEmpty()) "No Inputa words yet" else "No matching terms",
+                        message = if (state.cards.isEmpty()) {
+                            "Tap a blue word in the Reader to save it here."
+                        } else {
+                            "Try a different filter or search term."
+                        },
+                        icon = LqIcons.Bookmarked,
+                        actionHeight = 48.dp,
+                    )
 
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        state.loading -> LqLoading(label = "Loading vocabulary…")
-
-                        state.error != null && state.cards.isEmpty() -> LqErrorState(
-                            message = state.error.orEmpty(),
-                            onRetry = viewModel::load,
-                        )
-
-                        cards.isEmpty() -> LqEmptyState(
-                            title = if (state.cards.isEmpty()) "No Inputa words yet" else "No matching terms",
-                            message = if (state.cards.isEmpty()) {
-                                "Tap a blue word in the Reader to save it here."
-                            } else {
-                                "Try a different filter or search term."
-                            },
-                            icon = LqIcons.Bookmarked,
-                            actionHeight = 48.dp,
-                        )
-
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = LqSpace.xl,
-                                end = LqSpace.xl,
-                                top = LqSpace.xs,
-                                bottom = 120.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(LqSpace.xs),
-                        ) {
-                            items(cards, key = { it.id }) { card ->
-                                VocabRow(
-                                    card = card,
-                                    onSpeak = { speaker.speak(card.term) },
-                                    onClick = { viewModel.select(card) },
-                                )
-                            }
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = LqSpace.xl,
+                            end = LqSpace.xl,
+                            top = top,
+                            bottom = 120.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(LqSpace.xs),
+                    ) {
+                        items(cards, key = { it.id }) { card ->
+                            VocabRow(
+                                card = card,
+                                onSpeak = { speaker.speak(card.term) },
+                                onClick = { viewModel.select(card) },
+                            )
                         }
                     }
                 }
@@ -222,49 +204,34 @@ fun VocabularyScreen(
     }
 }
 
-/**
- * 复习入口：与 Explore 顶栏工具同一套透明 48dp 触感，但保留可见的 Cards 图标 + Review 文字，
- * 不改成纯图标按钮；按下才有 surfaceHigh 圆底与 0.94 缩放。
- */
 @Composable
-private fun ReviewButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val haptics = LocalHapticFeedback.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = tween(100),
-        label = "reviewScale",
-    )
-    val background by animateColorAsState(
-        targetValue = if (pressed) LqColors.surfaceHigh else Color.Transparent,
-        animationSpec = tween(100),
-        label = "reviewBackground",
-    )
-    Row(
-        modifier = modifier
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+private fun VocabularyMenu(onOpenReview: () -> Unit) {
+    val settings = LocalHeaderProfile.current.settings
+    var open by remember { mutableStateOf(false) }
+    Box {
+        LqIconButton(
+            LqIcons.MoreHorizontal, localized("More"), { open = true },
+            size = 48.dp, background = Color.Transparent,
+        )
+        OverlayListPopup(
+            show = open,
+            alignment = PopupPositionProvider.Align.End,
+            enableWindowDim = false,
+            onDismissRequest = { open = false },
+        ) {
+            ListPopupColumn {
+                BasicComponent(title = localized("Review"), onClick = {
+                    open = false
+                    onOpenReview()
+                })
+                if (settings != null) {
+                    BasicComponent(title = localized("Settings"), onClick = {
+                        open = false
+                        settings()
+                    })
+                }
             }
-            .clip(RoundedCornerShape(LqRadius.pill))
-            .background(background)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    onClick()
-                },
-            )
-            .padding(horizontal = LqSpace.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(LqIcons.Cards, contentDescription = localized("Review"), tint = LqColors.blue, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -306,7 +273,7 @@ private fun VocabFilterRail(
                     .selectableGroup(),
                 state = listState,
                 horizontalArrangement = Arrangement.spacedBy(LqSpace.xs),
-                contentPadding = PaddingValues(horizontal = LqSpace.xl),
+                contentPadding = PaddingValues(horizontal = LqSpace.sm),
             ) {
                 items(options, key = { it.name }) { filter ->
                     LqQuietRailItem(
@@ -336,7 +303,7 @@ private fun BoxScope.ScrollEdgeFade(listState: LazyListState) {
                 .fillMaxHeight()
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, LqColors.bg),
+                        colors = listOf(Color.Transparent, LqColors.surface),
                     ),
                 ),
         )

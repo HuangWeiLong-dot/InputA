@@ -1,5 +1,7 @@
 package com.inputa.next.feature.review
 
+import com.inputa.next.core.design.headerOffset
+import com.inputa.next.core.design.LqIconButton
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.animation.core.animateFloatAsState
@@ -78,22 +80,23 @@ fun ReviewScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             PageHeader(
                 title = localized("Review"),
-                onBack = onBack,
-                actions = {
-                    if (!state.done && state.cards.isNotEmpty()) {
-                        TextButton(
-                            text = localized("Skip"),
-                            onClick = viewModel::skip,
+                actions = if (!state.done && state.cards.isNotEmpty()) {
+                    {
+                        LqIconButton(
+                            LqIcons.SkipForward, localized("Skip"), viewModel::skip,
+                            size = 48.dp, background = Color.Transparent,
                         )
                     }
-                },
+                } else null,
             )
         },
     ) { padding ->
@@ -108,9 +111,9 @@ fun ReviewScreen(
 
                 state.done -> DoneState(
                     lesson = lessonTerms != null,
-                    reviewed = state.cards.size,
                     onBack = onBack,
-                    onAgain = { viewModel.load(lessonTerms) },
+                    reviewed = state.cards.size,
+                        onAgain = { viewModel.load(lessonTerms) },
                 )
 
                 state.current != null -> {
@@ -150,7 +153,7 @@ fun ReviewScreen(
                                             rotationY = if (angle < 90f) angle else angle - 180f
                                             cameraDistance = 14f * density
                                         }
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(scrollState),
                                     cornerRadius = 28.dp,
                                     insideMargin = PaddingValues(
                                         horizontal = LqSpace.xl,

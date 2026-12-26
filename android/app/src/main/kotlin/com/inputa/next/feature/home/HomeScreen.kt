@@ -1,5 +1,6 @@
 package com.inputa.next.feature.home
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
@@ -97,22 +98,20 @@ fun HomeScreen(
     val guidedLevel = state.guidedLevel
     val guided = state.guidedCourses.filter { it.level == guidedLevel }
 
-    // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
-    LaunchedEffect(Unit) {
-        val hasData = state.continueLessons.isNotEmpty() || state.miniStories.isNotEmpty() || state.guidedCourses.isNotEmpty()
-        viewModel.load(refresh = hasData)
-    }
+    LaunchedEffect(Unit) { viewModel.onEnterHome() }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
-        topBar = { PageHeader(title = localized("Home")) },
+        topBar = { PageHeader(title = localized("Home"), showLanguage = true) },
     ) { padding ->
         PullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { viewModel.load(refresh = true) },
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = LqSpace.md),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding() + LqSpace.md),
             color = LqColors.blue,
             refreshTexts = remember(uiLanguage) {
                 listOf(
@@ -129,6 +128,7 @@ fun HomeScreen(
             ),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = LqSpace.xl,

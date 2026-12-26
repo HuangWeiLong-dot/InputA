@@ -1,5 +1,6 @@
 package com.inputa.next.feature.lessons
 
+import com.inputa.next.core.design.headerOffset
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +39,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 自定义课程编辑器：本机新建 / 编辑 / 删除，保存后返回课程页。 */
 @Composable
 fun LessonEditorScreen(
-    onBack: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LessonEditorViewModel = hiltViewModel(),
@@ -49,14 +49,15 @@ fun LessonEditorScreen(
         if (state.done) onDone()
     }
 
+    val scrollState = rememberScrollState()
     PageScaffold(
+        scrollOffset = scrollState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             PageHeader(
                 title = localized(if (state.lessonId == null) "New lesson" else "Edit lesson"),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -64,7 +65,7 @@ fun LessonEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = LqSpace.xl),
         ) {
             EditorLabel("Title")

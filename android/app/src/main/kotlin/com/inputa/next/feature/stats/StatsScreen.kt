@@ -1,5 +1,7 @@
 package com.inputa.next.feature.stats
 
+import com.inputa.next.core.design.headerOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.foundation.background
@@ -71,7 +73,6 @@ private val KnownHeroGlassBorder = Color.White.copy(alpha = 0.10f)
  */
 @Composable
 fun StatsScreen(
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenWordLibrary: (VocabFilter) -> Unit = {},
     viewModel: StatsViewModel = hiltViewModel(),
@@ -80,7 +81,9 @@ fun StatsScreen(
 
     LaunchedEffect(Unit) { viewModel.load() }
 
+    val listState = rememberLazyListState()
     PageScaffold(
+        scrollOffset = listState.headerOffset(),
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -88,7 +91,6 @@ fun StatsScreen(
             PageHeader(
                 title = localized("Stats"),
                 subtitle = localized("Your local learning progress"),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -120,6 +122,7 @@ fun StatsScreen(
             )
 
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize(),
                 contentPadding = PaddingValues(
