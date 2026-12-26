@@ -1,5 +1,10 @@
 package com.inputa.next.feature.reader
 
+import com.inputa.next.core.design.LinkedWordDetails
+import com.inputa.next.core.design.languageBadge
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import com.inputa.next.core.data.local.LinkedWord
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import android.Manifest
@@ -152,7 +157,6 @@ import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Slider
 import com.inputa.next.core.design.LqBottomSheet
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 
 /**
@@ -165,7 +169,6 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 fun ReaderScreen(
     onBack: () -> Unit,
     onOpenChat: () -> Unit,
-    onOpenReview: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ReaderViewModel = hiltViewModel(),
 ) {
@@ -175,7 +178,6 @@ fun ReaderScreen(
     val paragraphSpacing by viewModel.paragraphSpacing.collectAsStateWithLifecycle()
     val wordSpacing by viewModel.wordSpacing.collectAsStateWithLifecycle()
     val autoTts by viewModel.autoTts.collectAsStateWithLifecycle()
-    val autoTranslate by viewModel.autoTranslate.collectAsStateWithLifecycle()
     val playback = viewModel.playerState.collectAsStateWithLifecycle()
     // 播放进度只驱动音频控件，正文只关心当前课程是否在播放队列。
     val activeLessonId by remember(playback) { derivedStateOf { playback.value.entry?.lessonId } }
@@ -316,15 +318,37 @@ fun ReaderScreen(
     val audioActive = state.lesson != null && activeLessonId == state.lesson?.id
     val navigationInset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     // 底栏 74dp + 上下各 10dp；播放时额外预留音量行及其下边距。
-    val controlsHeight = navigationInset + 94.dp + if (audioActive) 34.dp + LqSpace.xs else 0.dp
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val completed = remember(state.lesson, revision) { state.lesson?.let(viewModel::completed) == true }
+    val atEnd = state.sentences.isNotEmpty() && when (state.mode) {
+        ReaderMode.Page -> state.pageBreaks.isNotEmpty() && state.page == state.pageBreaks.lastIndex
+        ReaderMode.Sentence -> state.sentenceIndex == state.sentences.lastIndex
+        ReaderMode.Scroll -> scrollProgress == 1f
+    }
+    // 翻页时预留固定按钮高度，避免末页按钮改变分页结果。
+    val completionSpace = if (state.mode != ReaderMode.Sentence || atEnd) 56.dp else 0.dp
+    val controlsHeight = navigationInset + 94.dp + completionSpace + if (audioActive) 34.dp + LqSpace.xs else 0.dp
     val lessonTerms = remember(state.sentences) {
         state.sentences.asSequence().flatMap { it.tokens.asSequence() }
-            .map { it.text.lowercase() }.filter { it.isNotBlank() }.toSet()
+            .map { it.text.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
     }
     val linkedTerms = remember(lessonTerms, state.wordStates) {
         lessonTerms.filterTo(mutableSetOf()) { state.wordStates[it] is WordState.Lingq }
     }
     var reviewTerms by remember(state.lesson?.id, viewModel.language) { mutableStateOf<Set<String>?>(null) }
+    reviewTerms?.let { terms ->
+        val close = {
+            viewModel.refreshWordStates()
+            reviewTerms = null
+        }
+        BackHandler(onBack = close)
+        com.inputa.next.feature.review.ReviewScreen(
+            onBack = close,
+            lessonTerms = terms,
+            viewModel = hiltViewModel(key = "lesson-review"),
+        )
+        return
+    }
 
     // Miuix 的底部面板和弹出菜单都要挂在 Miuix Scaffold 的 MiuixPopupHost 下，
     // 这里只补一层宿主；阅读器自身的布局、沉浸式和分页逻辑都留在下面的 Box 里。
@@ -336,9 +360,10 @@ fun ReaderScreen(
         topBar = {
             ReaderTopBar(
                 title = state.lesson?.title.orEmpty(),
-                onNewWords = onOpenReview,
+                onNewWords = { reviewTerms = linkedTerms },
                 onBack = onBack,
                 onSettings = { showSettings = true },
+                completed = completed,
                 onFinish = viewModel::finishLesson,
                 onOpenChat = onOpenChat,
                 onFullscreen = { immersive = true },
@@ -466,6 +491,14 @@ fun ReaderScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
             ) {
+                if (atEnd) {
+                    PrimaryButton(
+                        label = if (completed) "Mark incomplete" else "Mark complete",
+                        onClick = viewModel::finishLesson,
+                        height = 48.dp,
+                        modifier = Modifier.padding(horizontal = LqSpace.xl, vertical = 4.dp),
+                    )
+                }
                 if (audioActive) {
                     Row(
                         modifier = Modifier
@@ -559,7 +592,9 @@ fun ReaderScreen(
                         language = viewModel.language,
                         onPhrase = { phrase ->
                             translationAnchor = anchor
-                            viewModel.translateSentence(selection.sentenceIndex, phrase.tokens, phrase.highlights)
+                            viewModel.translateSentence(
+                                selection.sentenceIndex, phrase.tokens, phrase.highlights, phrase.dictionaryForm,
+                            )
                         },
                         speaker = speaker,
                         onPronounce = { viewModel.pronounce(token.text) },
@@ -569,7 +604,12 @@ fun ReaderScreen(
                         machine = state.machine,
                         machineLoading = state.machineLoading,
                         meaningsCachedAt = state.meaningsCachedAt,
-                        translateEnabled = autoTranslate,
+                        target = state.target,
+                        note = state.note,
+                        links = state.links,
+                        onTranslate = viewModel::translateWord,
+                        onSaveNote = viewModel::saveNote,
+                        onLink = viewModel::linkMeaning,
                         currentLevel = wordLevel(token, state.wordStates),
                         onDismiss = { viewModel.dismissSelection() },
                         onState = { wordState -> viewModel.markWord(token, wordState) },
@@ -616,27 +656,7 @@ fun ReaderScreen(
             )
         }
 
-        if (state.finished) {
-            LessonCompleteOverlay(
-                onBackToLesson = {
-                    viewModel.dismissFinished()
-                    onBack()
-                },
-                onKeepReading = viewModel::dismissFinished,
-            )
-        }
-        reviewTerms?.let { terms ->
-            val close = {
-                viewModel.refreshWordStates()
-                reviewTerms = null
-            }
-            BackHandler(onBack = close)
-            com.inputa.next.feature.review.ReviewScreen(
-                onBack = close,
-                lessonTerms = terms,
-                modifier = Modifier.fillMaxSize().background(LqColors.bg),
-            )
-        }
+
     }
     }
 }
@@ -669,6 +689,7 @@ private fun ReaderTopBar(
     onNewWords: () -> Unit,
     onBack: () -> Unit,
     onSettings: () -> Unit,
+    completed: Boolean,
     onFinish: () -> Unit,
     onOpenChat: () -> Unit,
     onFullscreen: () -> Unit,
@@ -731,7 +752,7 @@ private fun ReaderTopBar(
                     )
                     ReaderMenuItem(
                         icon = LqIcons.Check,
-                        label = "Mark lesson complete",
+                        label = if (completed) "Mark incomplete" else "Mark lesson complete",
                         tint = LqColors.green,
                         onClick = {
                             menuOpen = false
@@ -2034,11 +2055,18 @@ private fun WordPopup(
     machine: String?,
     machineLoading: Boolean,
     meaningsCachedAt: Long?,
-    translateEnabled: Boolean,
+    target: String?,
+    note: String,
+    links: List<LinkedWord>,
+    onTranslate: (String) -> Unit,
+    onSaveNote: (String) -> Unit,
+    onLink: (String) -> Unit,
     currentLevel: Int?,
     onDismiss: () -> Unit,
     onState: (WordState) -> Unit,
 ) {
+    var editing by remember { mutableStateOf(false) }
+    var linking by remember { mutableStateOf(false) }
     AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2096,10 +2124,7 @@ private fun WordPopup(
             RawText(it, color = LqColors.muted, fontSize = 12.sp)
             Spacer(Modifier.height(LqSpace.sm))
         }
-        val lookup = remember(sentence, language, tokenIndex) {
-            runCatching { sentence.phraseAt(language, tokenIndex) }
-        }
-        val phrase = lookup.getOrNull()
+        val phrase = remember(sentence, language, tokenIndex) { sentence.phraseAt(language, tokenIndex) }
         if (phrase != null) {
             Spacer(Modifier.height(LqSpace.md))
             Text("Phrases in this sentence", color = LqColors.muted, fontSize = LqType.caption)
@@ -2117,20 +2142,37 @@ private fun WordPopup(
                     }
                 }
             }
-        } else {
-            Text(
-                if (lookup.isFailure) "Phrase lookup failed" else "No matching phrases",
-                color = LqColors.muted,
-                fontSize = LqType.caption,
-            )
         }
+        Spacer(Modifier.height(LqSpace.sm))
         MeaningList(
             meanings = meanings,
-            loading = meaningsLoading || machineLoading,
-            // 翻译中先空着，避免先闪一行英文；翻译结束后有译文用译文，
-            // 没有（目标语言与学习语言相同、或翻译失败）就回退 LingQ 自带的那句。
-            inline = if (translateEnabled && machineLoading) null else (machine ?: token.translation),
+            loading = meaningsLoading,
+            inline = if (target == null) token.translation else null,
         )
+        Spacer(Modifier.height(LqSpace.md))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+        ) {
+            translationTargets.filterNot { it == language }.forEach { code ->
+                LqChip(languageBadge(code), target == code, onClick = { onTranslate(code) })
+            }
+        }
+        if (target != null) {
+            Spacer(Modifier.height(LqSpace.sm))
+            val result = machine ?: meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RawText(languageBadge(target), color = LqColors.blue, fontSize = LqType.caption)
+                Spacer(Modifier.width(LqSpace.sm))
+                RawText(
+                    result ?: localized(if (machineLoading) "Looking up…" else "No translation available"),
+                    modifier = Modifier.weight(1f), color = LqColors.text, fontSize = LqType.body,
+                )
+                TextButton(text = localized("Link meaning"), onClick = { linking = true })
+            }
+        }
+        LinkedWordDetails(note, links)
+        TextButton(text = localized(if (note.isBlank()) "Add note" else "Edit note"), onClick = { editing = true })
         if (meaningsCachedAt != null && meanings.isNotEmpty()) {
             Spacer(Modifier.height(LqSpace.xs))
             Text(
@@ -2169,6 +2211,47 @@ private fun WordPopup(
                 else -> WordState.Lingq(status)
             })
         }
+    }
+    if (editing) {
+        WordEditor(
+            title = localized("Word note"),
+            initial = note,
+            onDismiss = { editing = false },
+            onSave = { onSaveNote(it); editing = false },
+        )
+    }
+    if (linking && target != null) {
+        WordEditor(
+            title = localized("Link meaning") + " · " + languageBadge(target),
+            initial = machine ?: meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text.orEmpty(),
+            onDismiss = { linking = false },
+            onSave = { onLink(it); linking = false },
+            allowEmpty = false,
+        )
+    }
+}
+
+private val translationTargets = listOf("en", "zh", "es", "ja", "ko", "fr", "de", "it", "pt", "ru")
+
+@Composable
+private fun WordEditor(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    allowEmpty: Boolean = true,
+) {
+    var draft by rememberSaveable { mutableStateOf(initial) }
+    LqBottomSheet(title = title, onDismiss = onDismiss) {
+        TextField(
+            value = draft,
+            onValueChange = { draft = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = localized(if (allowEmpty) "Word note" else "Meaning"),
+            singleLine = !allowEmpty,
+        )
+        Spacer(Modifier.height(LqSpace.md))
+        PrimaryButton(label = "Save", enabled = allowEmpty || draft.isNotBlank(), onClick = { onSave(draft) })
     }
 }
 
@@ -2285,7 +2368,7 @@ private fun AnchoredReaderPopup(
                         .fillMaxWidth()
                         .animateContentSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = LqSpace.lg),
+                        .padding(horizontal = LqSpace.lg, vertical = LqSpace.lg),
                 ) {
                     content()
                 }
@@ -2338,14 +2421,14 @@ private fun MeaningList(meanings: List<Meaning>, loading: Boolean, inline: Strin
                 ) {
                     meaning.locale?.takeIf { it.isNotBlank() }?.let { locale ->
                         Text(
-                            text = locale.uppercase(),
+                            text = languageBadge(locale.substringBefore("-").lowercase()),
                             color = LqColors.faint,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.width(LqSpace.sm))
                     }
-                    RawText(meaning.text, color = LqColors.text, fontSize = 14.sp, lineHeight = 19.sp)
+                    RawText(meaning.text, modifier = Modifier.weight(1f), color = LqColors.text, fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
         }
@@ -2441,58 +2524,6 @@ private fun StatusIcon(
         Icon(icon, contentDescription = localized(description), tint = tint, modifier = Modifier.size(18.dp))
     }
 }
-
-@Composable
-private fun LessonCompleteOverlay(
-    onBackToLesson: () -> Unit,
-    onKeepReading: () -> Unit,
-) {
-    // 课程完成提示改用 Miuix 对话框：点遮罩仍然等于「继续阅读」。
-    OverlayDialog(
-        show = true,
-        backgroundColor = LqColors.surface,
-        onDismissRequest = onKeepReading,
-        insideMargin = DpSize(LqSpace.xl, LqSpace.xl),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.greenSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LqIcons.Check, contentDescription = null, tint = LqColors.green, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.height(LqSpace.lg))
-            Text("Lesson Complete", color = LqColors.textStrong, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(
-                text = "Your reading progress and Inputa words are saved on this device.",
-                color = LqColors.muted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(LqSpace.xl))
-            PrimaryButton(label = "Back to lesson", onClick = onBackToLesson)
-            Spacer(Modifier.height(LqSpace.md))
-            Text(
-                text = "Keep reading",
-                color = LqColors.blue,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(LqRadius.pill))
-                    .clickable(onClick = onKeepReading)
-                    .padding(horizontal = LqSpace.lg, vertical = LqSpace.xs),
-            )
-        }
-    }
-}
-
 
 /** 长按句子后的底部面板：原文 + 整句译文。 */
 @Composable

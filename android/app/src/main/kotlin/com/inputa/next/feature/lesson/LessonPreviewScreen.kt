@@ -1,5 +1,6 @@
 package com.inputa.next.feature.lesson
 
+import androidx.compose.runtime.remember
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import android.widget.Toast
@@ -76,7 +77,10 @@ fun LessonPreviewScreen(
     viewModel: LessonViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val lesson: LessonSummary? = state.detail?.lesson ?: state.selected
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val lesson = remember(state.detail, state.selected, revision) {
+        (state.detail?.lesson ?: state.selected)?.let { it.copy(isCompleted = viewModel.completed(it)) }
+    }
     val detail = state.detail
     // 词数来源：本机分词（绿点）还是 LingQ 服务端（黄点）。
     // 服务端数字只在本机还读不到正文时出现，必须标注出来，不能装作是算出来的。
@@ -270,7 +274,7 @@ fun LessonPreviewScreen(
                         )
                         LessonAction(
                             icon = LqIcons.Check,
-                            label = "Complete",
+                            label = if (lesson?.isCompleted == true) "Mark incomplete" else "Complete",
                             active = lesson?.isCompleted == true,
                             modifier = Modifier.weight(1f),
                             onClick = viewModel::markComplete,

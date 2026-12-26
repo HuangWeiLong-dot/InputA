@@ -1,5 +1,6 @@
 package com.inputa.next.feature.course
 
+import com.inputa.next.core.data.local.LessonCompletionStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.CourseDetail
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withContext
 class CourseViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
+    private val completion: LessonCompletionStore,
     private val current: CurrentCourse,
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
@@ -54,6 +56,8 @@ class CourseViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+    val completionRevision = completion.revision
+    fun completed(lesson: LessonSummary): Boolean = completion.completed(session.language(), lesson)
     private var loadJob: Job? = null
     private var generation = 0L
     private val detailCache = object : LinkedHashMap<String, CachedDetail>(8, 0.75f, true) {

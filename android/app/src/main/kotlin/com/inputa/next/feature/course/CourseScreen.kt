@@ -1,5 +1,6 @@
 package com.inputa.next.feature.course
 
+import androidx.compose.runtime.remember
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import android.widget.Toast
@@ -73,7 +74,10 @@ fun CourseScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val detail = state.detail
     val course = state.course
-    val lessons = detail?.lessons.orEmpty()
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val lessons = remember(detail, revision) {
+        detail?.lessons.orEmpty().map { it.copy(isCompleted = viewModel.completed(it)) }
+    }
     val startLesson = lessons.firstOrNull { !it.isCompleted } ?: lessons.firstOrNull()
     val totalSeconds = lessons.sumOf { it.durationSec ?: 0 }
     val context = LocalContext.current

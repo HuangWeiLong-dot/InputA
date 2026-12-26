@@ -99,6 +99,10 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lessonSort by viewModel.lessonSort.collectAsStateWithLifecycle()
+    val revision by viewModel.completionRevision.collectAsStateWithLifecycle()
+    val continueLessons = remember(state.continueLessons, state.languageCode, revision) {
+        state.continueLessons.map { it.copy(isCompleted = viewModel.completed(it)) }
+    }
     val uiLanguage = LocalAppLanguage.current
 
     // 从阅读器返回时重新取一次，Known Words/LingQs 会立即反映刚做的词状态变更。
@@ -183,7 +187,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(LqSpace.md),
                             contentPadding = PaddingValues(end = LqSpace.xl),
                         ) {
-                            items(state.continueLessons, key = { it.displayKey }) { lesson ->
+                            items(continueLessons, key = { it.displayKey }) { lesson ->
                                 ContinueCard(lesson = lesson, onClick = { onOpenLesson(lesson) })
                             }
                         }

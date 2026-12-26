@@ -1,5 +1,7 @@
 package com.inputa.next.feature.review
 
+import com.inputa.next.core.data.local.WordNotes
+import com.inputa.next.core.data.local.LinkedWord
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.Meaning
@@ -21,6 +23,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
     private val wordMeanings: WordMeanings,
+    private val wordNotes: WordNotes,
     private val session: SessionStore,
     private val localWords: LocalWordStore,
     private val settings: SettingsStore,
@@ -33,6 +36,8 @@ class ReviewViewModel @Inject constructor(
         val index: Int = 0,
         val revealed: Boolean = false,
         val meanings: List<Meaning> = emptyList(),
+        val note: String = "",
+        val links: List<LinkedWord> = emptyList(),
         val meaningsLoading: Boolean = false,
         /** 词卡最后一行的机器译文，单独渲染，不受 meanings 的条数上限影响。 */
         val translation: String? = null,
@@ -89,6 +94,8 @@ class ReviewViewModel @Inject constructor(
         _state.update {
             it.copy(
                 revealed = true,
+                note = wordNotes.note(LinkedWord(language, card.term)),
+                links = wordNotes.links(LinkedWord(language, card.term)),
                 meanings = cachedDictionary?.meanings.orEmpty(),
                 meaningsLoading = cachedDictionary == null,
                 translation = cachedTranslation?.text,

@@ -155,6 +155,14 @@ private val ZH: Map<String, String> = mapOf(
     "Saved" to "已收藏",
     "In Playlist" to "已加入列表",
     "Complete" to "完成",
+    "Mark incomplete" to "标为未完成",
+    "Mark complete" to "标为完成",
+    "Word note" to "单词笔记",
+    "Add note" to "添加笔记",
+    "Edit note" to "编辑笔记",
+    "Linked meanings" to "关联释义",
+    "Link meaning" to "关联释义",
+    "Meaning" to "释义",
     "Review" to "复习",
     "Lesson Description" to "课程简介",
     "Study Tools" to "学习工具",
@@ -215,14 +223,13 @@ private val ZH: Map<String, String> = mapOf(
     "No translation available" to "暂无释义",
     "Sentence" to "句子",
     "Translating…" to "正在翻译…",
-    "Translation language" to "释义语言",
     "LingQ dictionary entries stay as they are; the last line of the popup is translated into this language." to
         "LingQ 的词典释义保持原样，只有弹窗最后一行会翻译成这种语言。",
     "Translation" to "翻译",
     "Translate tapped words and long-pressed sentences into the language above." to
         "点选的单词和长按的句子都会翻译成上面选的语言。",
-    "Translation also runs when you open a vocabulary card or reveal a review card. The selected text is sent to Youdao (dict.youdao.com) or Bing (cn.bing.com); turn it off to keep text on the device. AI explanations send the word and its sentence to the AI endpoint you configured in AI settings." to
-        "打开词库卡片或翻开复习卡时也会翻译。选中的文本会发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）；关闭后文本只留在本机。AI 解释会把单词和所在句子发送到你在 AI 设置里填写的接口。",
+    "Automatic translation covers vocabulary and review cards too. Choosing a language in the word popup requests a translation even when automatic translation is off. Translation sends the selected text to Youdao (dict.youdao.com) or Bing (cn.bing.com). AI explanations send the word and sentence to your configured AI endpoint." to
+        "自动翻译也适用于词库和复习卡片。即使关闭自动翻译，在单词弹窗里选择语言仍会发起翻译。翻译会将所选文本发送到有道词典（dict.youdao.com）或 Bing（cn.bing.com）。AI 解释会将单词和所在句子发送到你配置的 AI 接口。",
     "Definition only" to "仅释义",
     "Ask for the meaning alone instead of grammar, usage and examples." to
         "只请求单词释义，不生成语法、用法和例句。",

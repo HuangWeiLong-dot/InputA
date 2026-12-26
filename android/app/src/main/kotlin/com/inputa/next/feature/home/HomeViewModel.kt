@@ -1,5 +1,6 @@
 package com.inputa.next.feature.home
 
+import com.inputa.next.core.data.local.LessonCompletionStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.inputa.next.core.data.CurrentCourse
@@ -39,6 +40,7 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val api: LingqApi,
     private val session: SessionStore,
+    private val completion: LessonCompletionStore,
     private val localWords: LocalWordStore,
     private val textCache: LessonTextCache,
     private val settings: SettingsStore,
@@ -80,6 +82,9 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(State(languageCode = session.language(), languageLevel = session.courseLevel(session.language())))
     val state: StateFlow<State> = _state.asStateFlow()
     private var loadJob: Job? = null
+
+    val completionRevision = completion.revision
+    fun completed(lesson: LessonSummary): Boolean = completion.completed(state.value.languageCode, lesson)
 
     val lessonSort = settings.lessonSort
 

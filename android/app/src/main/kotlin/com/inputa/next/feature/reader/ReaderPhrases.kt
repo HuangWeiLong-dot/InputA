@@ -21,17 +21,20 @@ private fun pattern(expression: String, form: String? = null) =
 private val phrasePatterns = mapOf(
     "en" to listOf(
         pattern("""\b(?:in front of|as well as|according to|because of|in spite of|take care of|give up|find out|get up)\b"""),
+        pattern("""\b(?<head>pick(?:s|ed|ing)?) (?:up|(?:(?:the|an?|this|that) [\p{L}]+|it|them) (?<tail>up))\b""", "pick up"),
         pattern("""\b(?<head>turn(?:s|ed|ing)?) (?:down|(?:(?:the|an?|this|that) [\p{L}]+|it|them) (?<tail>down))\b""", "turn down"),
         pattern("""\b(?<head>look(?:s|ed|ing)?) (?:up|(?:(?:the|an?|this|that) [\p{L}]+|it|them) (?<tail>up))\b""", "look up"),
         pattern("""\b(?:look|looks|looked|looking) (?:after|forward to)\b"""),
     ),
     "de" to listOf(
+        pattern("""\b(?<head>ruf(?:e|st|t|en)|rief(?:st|en|t)?) (?:\p{L}+ ){0,6}(?<tail>an)(?=\s*(?:[,.;!?]|$))""", "anrufen"),
         pattern("""\b(?<head>steh(?:e|st|t|en)|stand(?:est|et|en)?) (?:\p{L}+ ){0,4}(?<tail>auf)(?=\s*(?:[,.;!?]|$))""", "aufstehen"),
     ),
     "fr" to listOf(
         pattern("""\b(?:s['’]en est rendu compte|me suis rendu compte|se rend compte|se rendre compte)\b""", "se rendre compte"),
     ),
     "es" to listOf(
+        pattern("""\b(?:por favor|por supuesto|de acuerdo|a veces|sin embargo|buenos días|muchas gracias|tener que|a pesar de|al lado de|en lugar de|darse cuenta de)\b"""),
         pattern("""\bse (?:lo|la|los|las) (?:dije|dijo|dijeron|digo|dice|dicen)\b""", "decir"),
     ),
     "ja" to listOf(
@@ -47,12 +50,11 @@ private val phrasePatterns = mapOf(
 )
 
 internal fun ReaderSentence.phraseAt(language: String, index: Int): ContextualPhrase? {
-    val clicked = tokens[index]
-    require(clicked.start >= 0 && clicked.end in (clicked.start + 1)..text.length)
+    val clicked = tokens.getOrNull(index) ?: return null
+    if (clicked.start < 0 || clicked.end <= clicked.start || clicked.end > text.length) return null
     val rules = phrasePatterns[language.lowercase().substringBefore('-').substringBefore('_')] ?: return null
     fun overlaps(range: IntRange) = clicked.start <= range.last && clicked.end > range.first
 
-    var misaligned = false
     for (rule in rules) {
         for (match in rule.expression.findAll(text)) {
             val separable = "(?<tail>" in rule.expression.pattern
@@ -65,25 +67,17 @@ internal fun ReaderSentence.phraseAt(language: String, index: Int): ContextualPh
             val first = tokens.indexOfFirst { it.end > match.range.first && it.start <= match.range.last }
             val last = tokens.indexOfLast { it.end > match.range.first && it.start <= match.range.last }
             if (first < 0 || last < first) continue
-            // 保证高亮与原文边界一致，避免把服务端粗粒度 token 一起带入翻译。
-            if (tokens[first].start != match.range.first || tokens[last].end != match.range.last + 1) {
-                misaligned = true
-                continue
-            }
+            // 有些服务端词块跨过短语边界，译文仍精确截取匹配文本。
             val display = if (head != null && tail != null) "${head.value} … ${tail.value}" else match.value
             val parts = if (head != null && tail != null) listOf(head.range, tail.range) else listOf(match.range)
             val highlights = parts.mapNotNull { part ->
-                val start = tokens.indexOfFirst { it.start == part.first }
-                val end = tokens.indexOfLast { it.end == part.last + 1 }
+                val start = tokens.indexOfFirst { it.end > part.first && it.start <= part.last }
+                val end = tokens.indexOfLast { it.end > part.first && it.start <= part.last }
                 if (start < 0 || end < start) null else start..end
             }
-            if (highlights.size != parts.size) {
-                misaligned = true
-                continue
-            }
+            if (highlights.size != parts.size) continue
             return ContextualPhrase(first..last, highlights, display, rule.dictionaryForm ?: match.value)
         }
     }
-    check(!misaligned)
     return null
 }

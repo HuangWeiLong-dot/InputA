@@ -31,6 +31,7 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 - **Explore** — shelf browsing, search, level filtering, and provider filters (LingQ, Netflix, TED, …), all from LingQ's library.
 - **Lesson preview and course view** — cover, description, word totals, audio duration, lesson list, bookmark, playlist, and review entry points.
 - **Reader** — Page, Sentence, and Scroll modes; tap any word for dictionary meanings, pronunciation, status changes, and an AI explanation; real layout-based page breaks; adjustable font size, line height, word spacing, and paragraph spacing; lesson audio with seek and auto-TTS.
+  The word popup supports notes, selectable translation languages and linked meanings across languages. The reader offers a reversible completion action at the end of a lesson.
 - **Vocabulary and review** — a local word list with search and All / Inputa / Known / Ignored filters, status editing, meanings on demand, and self-graded flashcard review.
 - **Stats** — known words, learning words, words read, daily goal progress, and words learned today, computed from your local records.
 - **Playlist** — a device-local audio queue with the built-in player.

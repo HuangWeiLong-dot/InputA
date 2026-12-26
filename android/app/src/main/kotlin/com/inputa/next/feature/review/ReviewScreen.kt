@@ -1,5 +1,6 @@
 package com.inputa.next.feature.review
 
+import com.inputa.next.core.design.LinkedWordDetails
 import com.inputa.next.core.design.PageHeader
 import com.inputa.next.core.design.PageScaffold
 import androidx.compose.animation.core.animateFloatAsState
@@ -75,6 +76,7 @@ fun ReviewScreen(
     val appLanguage = com.inputa.next.core.design.LocalAppLanguage.current
 
 
+    LaunchedEffect(lessonTerms) { viewModel.load(lessonTerms) }
     LaunchedEffect(state.notice) {
         val message = state.notice
         if (message != null) {
@@ -88,18 +90,7 @@ fun ReviewScreen(
         containerColor = LqColors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            PageHeader(
-                title = localized("Review"),
-                onBack = onBack,
-                actions = {
-                    if (!state.done && state.cards.isNotEmpty()) {
-                        TextButton(
-                            text = localized("Skip"),
-                            onClick = viewModel::skip,
-                        )
-                    }
-                },
-            )
+            PageHeader(title = localized("Review"))
         },
     ) { padding ->
         Column(
@@ -126,7 +117,7 @@ fun ReviewScreen(
                             animationSpec = tween(320),
                             label = "Review flip",
                         )
-                        Column(modifier = Modifier.padding(horizontal = LqSpace.xl)) {
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = LqSpace.xl)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "${state.index + 1} / ${state.cards.size}",
@@ -135,6 +126,7 @@ fun ReviewScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 LqLevelBadge(level = card.level)
+                                TextButton(text = localized("Skip"), onClick = viewModel::skip)
                             }
                             Spacer(Modifier.height(LqSpace.sm))
                             LqProgressBar(
@@ -199,6 +191,7 @@ fun ReviewScreen(
                                             translation = state.translation,
                                             loading = state.meaningsLoading || state.translationLoading,
                                         )
+                                        LinkedWordDetails(state.note, state.links)
                                     }
                                 }
                             }
@@ -280,7 +273,8 @@ private fun DoneState(lesson: Boolean, reviewed: Int, onBack: () -> Unit, onAgai
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = LqSpace.xxl),
+            .padding(horizontal = LqSpace.xxl)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
