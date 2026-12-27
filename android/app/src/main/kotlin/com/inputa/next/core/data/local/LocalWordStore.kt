@@ -33,6 +33,7 @@ class LocalWordStore @Inject constructor(
         }.getOrDefault(emptyMap())
     }
 
+    @Synchronized
     fun put(language: String, term: String, status: Int) {
         val key = term.trim().lowercase()
         if (key.isEmpty()) return
@@ -41,7 +42,20 @@ class LocalWordStore @Inject constructor(
         next[key] = status
         write(language, next)
         // 只有状态真正变化才算今天学到的词，重复点同一个词不重复计数。
-        if (previous != status) recordToday(language, key)
+        if (previous != status) recordToday(language, setOf(key))
+    }
+
+    /** 翻页时批量补齐新词，已有记录始终优先。 */
+    @Synchronized
+    fun markNewKnown(language: String, terms: Set<String>): Set<String> {
+        if (terms.isEmpty()) return emptySet()
+        val next = load(language).toMutableMap()
+        val added = terms.filterTo(mutableSetOf()) { it.isNotBlank() && it !in next }
+        if (added.isEmpty()) return emptySet()
+        added.forEach { next[it] = 0 }
+        write(language, next)
+        recordToday(language, added)
+        return added
     }
 
     /** 今天在这个语言下产生过状态变化的去重词数，用于每日目标进度。 */
@@ -54,7 +68,7 @@ class LocalWordStore @Inject constructor(
         }.getOrDefault(0)
     }
 
-    private fun recordToday(language: String, key: String) {
+    private fun recordToday(language: String, keys: Set<String>) {
         val today = LocalDate.now().toString()
         val current = prefs.getString(dailyKey(language), null)
         val json = runCatching { current?.let { JSONObject(it) } }.getOrNull()
@@ -65,16 +79,18 @@ class LocalWordStore @Inject constructor(
                 words.optString(index).takeIf { it.isNotBlank() }?.let(::add)
             }
         }
-        if (key in existing) return
+        val added = keys - existing
+        if (added.isEmpty()) return
         val next = JSONArray().apply {
             existing.sorted().forEach { word -> put(word) }
-            put(key)
+            added.forEach { put(it) }
         }
         prefs.edit()
             .putString(dailyKey(language), JSONObject().put("day", today).put("words", next).toString())
             .apply()
     }
 
+    @Synchronized
     fun remove(language: String, term: String) {
         val key = term.trim().lowercase()
         if (key.isEmpty()) return

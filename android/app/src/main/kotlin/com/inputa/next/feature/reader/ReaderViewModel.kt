@@ -52,6 +52,8 @@ sealed interface WordState {
     data class Lingq(val level: Int) : WordState
 }
 
+data class ReaderPage(val sentences: IntRange, val terms: Set<String>)
+
 data class WordSelection(
     val sentenceIndex: Int,
     val tokenIndex: Int,
@@ -115,7 +117,7 @@ class ReaderViewModel @Inject constructor(
         val mode: ReaderMode = ReaderMode.Page,
         val page: Int = 0,
         /** 按实测排版高度算出的每页句子区间；空表示还没测量，回退到 PAGE_SIZE。 */
-        val pageBreaks: List<IntRange> = emptyList(),
+        val pageBreaks: List<ReaderPage> = emptyList(),
         val sentenceIndex: Int = 0,
         val selection: WordSelection? = null,
         val wordStates: Map<String, WordState> = emptyMap(),
@@ -142,6 +144,8 @@ class ReaderViewModel @Inject constructor(
     fun completed(lesson: LessonSummary): Boolean = completion.completed(session.language(), lesson)
 
     private var aiJob: Job? = null
+    // 即使关闭了点词自动收录，主动查过的词也不应在翻页时自动标为已知。
+    private val clickedTerms = mutableSetOf<String>()
 
     val language: String get() = session.language()
     val furigana = settings.furigana
@@ -159,6 +163,7 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             // 换课时彻底重置阅读状态；collectLatest 会取消上一门课还没完成的加载。
             current.changes.collectLatest { lesson ->
+                clickedTerms.clear()
                 wordJob?.cancel()
                 machineJob?.cancel()
                 if (lesson == null) {
@@ -356,7 +361,21 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /** 分页器跟手滑动时回报当前页。 */
+    /** 仅在相邻的向前翻页完成后记录刚读完的词。进度条跳转直接使用 setPage。 */
+    fun settlePage(page: Int) {
+        val state = _state.value
+        if (state.mode != ReaderMode.Page || state.loading || page !in state.pageBreaks.indices) return
+        if (page == state.page + 1) {
+            val terms = state.pageBreaks[state.page].terms - clickedTerms - state.wordStates.keys
+            val added = localWords.markNewKnown(language, terms)
+            if (added.isNotEmpty()) {
+                _state.update { it.copy(wordStates = it.wordStates + added.associateWith { WordState.Known }) }
+            }
+        }
+        setPage(page)
+    }
+
+    /** 进度条跳转只改变位置。 */
     fun setPage(page: Int) {
         _state.update { state ->
             val maxPage = maxOf(0, pageCount() - 1)
@@ -369,7 +388,7 @@ class ReaderViewModel @Inject constructor(
      * 阅读器把实测好的分页结果交回来，翻页/进度都以此为准，
      * 这样一页正好铺满一屏，不会出现页内滚动。
      */
-    fun setPageBreaks(breaks: List<IntRange>) {
+    fun setPageBreaks(breaks: List<ReaderPage>) {
         _state.update { state ->
             if (state.pageBreaks == breaks) {
                 state
@@ -383,14 +402,14 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun next() {
+        if (_state.value.mode == ReaderMode.Page) {
+            settlePage(_state.value.page + 1)
+            return
+        }
         _state.update { state ->
             when (state.mode) {
                 ReaderMode.Scroll -> state
-                ReaderMode.Page -> {
-                    val maxPage = maxOf(0, pageCount() - 1)
-                    state.copy(page = (state.page + 1).coerceAtMost(maxPage), selection = null)
-                }
-
+                ReaderMode.Page -> state
                 ReaderMode.Sentence -> state.copy(
                     sentenceIndex = (state.sentenceIndex + 1).coerceAtMost((state.sentences.size - 1).coerceAtLeast(0)),
                     selection = null,
@@ -440,6 +459,7 @@ class ReaderViewModel @Inject constructor(
         val term = token.text.trim()
         if (term.isBlank()) return
         val wordKey = term.lowercase()
+        clickedTerms.add(wordKey)
 
         // 点开一个还没记录的新词就视为收录 1 级：蓝色块立即变黄。
         // 用户可以在 Word Popup 设置里关掉自动收录。
@@ -793,7 +813,7 @@ class ReaderViewModel @Inject constructor(
 
     fun pageSentences(page: Int): List<ReaderSentence> {
         val currentState = _state.value
-        val range = currentState.pageBreaks.getOrNull(page)
+        val range = currentState.pageBreaks.getOrNull(page)?.sentences
         return if (range != null) {
             currentState.sentences.subList(
                 range.first.coerceAtLeast(0),

@@ -388,6 +388,10 @@ fun ReaderScreen(
             )
         },
     ) { padding ->
+    val popupInsets = PaddingValues(
+        top = padding.calculateTopPadding() + if (immersive) 0.dp else 40.dp,
+        bottom = if (immersive) 0.dp else controlsHeight,
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -471,7 +475,7 @@ fun ReaderScreen(
                         bottomPadding = if (immersive) 24.dp else controlsHeight + LqSpace.md,
                         onPrevious = viewModel::previous,
                         onNext = viewModel::next,
-                        onPageSelected = viewModel::setPage,
+                        onPageSelected = viewModel::settlePage,
                         onPageBreaks = viewModel::setPageBreaks,
                         translation = state.sentenceSheet,
                         onSentenceLongPress = { index, range, anchor ->
@@ -604,6 +608,7 @@ fun ReaderScreen(
                         anchor = anchor,
                         readerOriginInRoot = readerOriginInRoot,
                         readerOriginInWindow = readerOriginInWindow,
+                        popupInsets = popupInsets,
                         token = token,
                         sentence = sentence,
                         tokenIndex = selection.tokenIndex,
@@ -653,7 +658,9 @@ fun ReaderScreen(
 
         state.sentenceSheet?.let { sheet ->
             translationAnchor?.let { anchor ->
-                AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, viewModel::dismissSentence) {
+                AnchoredReaderPopup(
+                    anchor, readerOriginInRoot, readerOriginInWindow, popupInsets, viewModel::dismissSentence,
+                ) {
                     TranslationContent(
                         sheet, viewModel::dismissSentence, viewModel::explainPitch, viewModel::listenToSentence,
                     )
@@ -839,7 +846,7 @@ private fun ReaderBody(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onPageSelected: (Int) -> Unit,
-    onPageBreaks: (List<IntRange>) -> Unit,
+    onPageBreaks: (List<ReaderPage>) -> Unit,
     translation: SentenceSheet?,
     onSentenceLongPress: (Int, IntRange?, Rect) -> Unit,
     onToken: (Int, Int, Rect) -> Unit,
@@ -936,7 +943,12 @@ private fun ReaderBody(
                 )
             }
             LaunchedEffect(breaks) {
-                onPageBreaks(breaks.map { it.first().sentenceIndex..it.last().sentenceIndex })
+                onPageBreaks(breaks.map { fragments ->
+                    ReaderPage(
+                        sentences = fragments.first().sentenceIndex..fragments.last().sentenceIndex,
+                        terms = fragments.flatMapTo(mutableSetOf()) { it.terms },
+                    )
+                })
             }
             val pagerState = rememberPagerState(
                 initialPage = page.coerceIn(0, breaks.lastIndex.coerceAtLeast(0)),
@@ -944,7 +956,7 @@ private fun ReaderBody(
             )
             // 手势翻页时把当前页同步回 ViewModel；外部页码变化时滚到对应页。
             LaunchedEffect(pagerState, breaks) {
-                snapshotFlow { pagerState.currentPage }.collect { index -> onPageSelected(index) }
+                snapshotFlow { pagerState.settledPage }.collect { index -> onPageSelected(index) }
             }
             LaunchedEffect(page, breaks) {
                 val target = page.coerceIn(0, breaks.lastIndex.coerceAtLeast(0))
@@ -1210,27 +1222,31 @@ private fun lineSpansOf(result: TextLayoutResult, range: IntRange): List<LineSpa
     return spans
 }
 
-/**
- * 算出字符区间的色块矩形（逐行）。
- *
- * 横向用排版盒（advance）而不是另找字体去量字形：排版盒来自**真正渲染这段文字**的
- * 同一个排版引擎，增删、字号、字重、字体回退全都已经算在里面。之前用 `Paint` 量
- * 字形边界，但 `Paint` 解析出的字体与 Compose 实际使用的系统字体不是同一套
- * （假名字宽差 20% 以上），色块于是整体左移、右边还盖住字。
- * 排版盒左右各加**同样**的留白，观感就是左右等宽。
- */
+/** 用排版盒确定每行宽度，用实际字形左右留白的差值校正视觉中心。 */
 private fun chipRectsOf(
     result: TextLayoutResult,
     range: IntRange,
     ascentPx: Float,
     descentPx: Float,
     padPx: Float,
+    paint: Paint,
 ): List<Rect> = lineSpansOf(result, range).map { span ->
     val baseline = result.getLineBaseline(span.line)
+    val start = maxOf(range.first, result.getLineStart(span.line))
+    val end = minOf(range.last + 1, result.getLineEnd(span.line, visibleEnd = true))
+    val width = span.right - span.left
+    val text = result.layoutInput.text.text
+    val advance = if (end > start) paint.measureText(text, start, end) else 0f
+    val shift = if (advance > 0f && width > 0f) {
+        val ink = android.graphics.Rect()
+        paint.getTextBounds(text, start, end, ink)
+        // 只按比例平移中心，使用 Compose 的字宽，避免系统字体回退改变色块大小。
+        if (ink.isEmpty) 0f else (ink.exactCenterX() / advance - 0.5f) * width
+    } else 0f
     Rect(
-        left = span.left - padPx,
+        left = span.left + shift - padPx,
         top = baseline - ascentPx,
-        right = span.right + padPx,
+        right = span.right + shift + padPx,
         bottom = baseline + descentPx,
     )
 }
@@ -1242,6 +1258,7 @@ private data class PageFragment(
     val top: Int,
     val height: Int,
     val rubyPadding: Int,
+    val terms: List<String>,
 )
 
 private fun measurePageBreaks(
@@ -1261,14 +1278,16 @@ private fun measurePageBreaks(
     var fragments = mutableListOf<PageFragment>()
     var used = 0
     sentences.forEachIndexed { index, sentence ->
+        val rendered = renderSentence(sentence, wordStates, wordSpacing)
         val measured = measurer.measure(
-            text = renderSentence(sentence, wordStates, wordSpacing).text,
+            text = rendered.text,
             style = if (sentence.readings.isEmpty()) style else style.copy(lineHeight = style.lineHeight * 1.4f),
             constraints = Constraints(maxWidth = widthPx),
         )
         val rubyPadding = if (sentence.readings.isEmpty()) 0 else with(measurerDensity) {
             (style.fontSize * 0.65f).roundToPx()
         }
+        var tokenIndex = 0
         var start = 0
         while (start < measured.lineCount) {
             val top = measured.getLineTop(start).roundToInt()
@@ -1289,7 +1308,18 @@ private fun measurePageBreaks(
             // 极小窗口也要推进一行，避免在同一行无限循环。
             if (end == start) end++
             val height = measured.getLineBottom(end - 1).roundToInt() - top
-            fragments.add(PageFragment(index, start until end, top, height, rubyPadding))
+            // 跨页词只归入最后一个字符所在的页，避免把后续正文提前记为已知。
+            val terms = mutableListOf<String>()
+            while (tokenIndex < rendered.tokenRanges.size) {
+                val range = rendered.tokenRanges[tokenIndex]
+                if (!range.isEmpty() && measured.getLineForOffset(range.last) >= end) break
+                if (!range.isEmpty()) {
+                    val term = sentence.tokens[tokenIndex].text.trim().lowercase()
+                    if (term.any { it.isLetterOrDigit() }) terms.add(term)
+                }
+                tokenIndex++
+            }
+            fragments.add(PageFragment(index, start until end, top, height, rubyPadding, terms))
             used += space + height
             start = end
             if (start < measured.lineCount) {
@@ -1395,6 +1425,12 @@ private fun SentenceText(
         ?.takeIf { it.sentenceIndex == sentence.index }
         ?.let { listOf(it.tokenIndex..it.tokenIndex) }
     val selectedRanges = selectedTokens.orEmpty().mapNotNull { rendered.characters(it) }
+    val glyphPaint = remember(fontSizePx) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = fontSizePx
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+    }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
     val chipShapes = remember(layout, rendered, band, padX) {
         val result = layout ?: return@remember emptyList<ChipShape>()
@@ -1405,6 +1441,7 @@ private fun SentenceText(
                 ascentPx = band.ascentPx,
                 descentPx = band.descentPx,
                 padPx = padX,
+                paint = glyphPaint,
             )
             if (rects.isEmpty()) null else ChipShape(highlight.color, highlight.dashed, rects)
         }
@@ -1420,6 +1457,7 @@ private fun SentenceText(
                 ascentPx = band.ascentPx,
                 descentPx = band.descentPx,
                 padPx = padX,
+                paint = glyphPaint,
             ) }
         }
     }
@@ -2145,6 +2183,7 @@ private fun WordPopup(
     anchor: Rect,
     readerOriginInRoot: Offset,
     readerOriginInWindow: Offset,
+    popupInsets: PaddingValues,
     token: ReaderToken,
     sentence: ReaderSentence,
     tokenIndex: Int,
@@ -2168,7 +2207,7 @@ private fun WordPopup(
     onState: (WordState) -> Unit,
 ) {
     val source = LinkedWord(language, token.text)
-    AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, onDismiss) {
+    AnchoredReaderPopup(anchor, readerOriginInRoot, readerOriginInWindow, popupInsets, onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -2384,6 +2423,7 @@ private fun AnchoredReaderPopup(
     anchor: Rect,
     readerOriginInRoot: Offset,
     readerOriginInWindow: Offset,
+    popupInsets: PaddingValues,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -2430,10 +2470,17 @@ private fun AnchoredReaderPopup(
             .coerceIn(0f, containerHeightPx)
         val leftLimitPx = safeLeftPx + horizontalMarginPx
         val rightLimitPx = safeRightPx - horizontalMarginPx
-        val topLimitPx = safeTopPx + verticalMarginPx
-        val bottomLimitPx = safeBottomPx - verticalMarginPx
-        val aboveSpacePx = (localAnchor.top - gapPx - topLimitPx).coerceAtLeast(0f)
-        val belowSpacePx = (bottomLimitPx - localAnchor.bottom - gapPx).coerceAtLeast(0f)
+        // 标题和进度条占用的高度来自页面实际布局，底部也要避开播放和翻页控件。
+        val topLimitPx = maxOf(safeTopPx, with(density) { popupInsets.calculateTopPadding().toPx() }) + verticalMarginPx
+        val bottomLimitPx = minOf(
+            safeBottomPx,
+            containerHeightPx - with(density) { popupInsets.calculateBottomPadding().toPx() },
+        ) - verticalMarginPx
+        if (bottomLimitPx <= topLimitPx) return@BoxWithConstraints
+        val aboveEdge = (localAnchor.top - gapPx).coerceIn(topLimitPx, bottomLimitPx)
+        val belowEdge = (localAnchor.bottom + gapPx).coerceIn(topLimitPx, bottomLimitPx)
+        val aboveSpacePx = aboveEdge - topLimitPx
+        val belowSpacePx = bottomLimitPx - belowEdge
 
         // 只由锚点和可用空间选边；异步释义变长时固定靠词的一侧，不再跨过正文跳位。
         val placeAbove = aboveSpacePx >= belowSpacePx
@@ -2454,8 +2501,8 @@ private fun AnchoredReaderPopup(
         val cardLeftPx = (tokenCenterX - cardWidthPx / 2f).coerceIn(leftLimitPx, maxLeftPx)
         val cardTopPx = when {
             fallback -> topLimitPx
-            placeAbove -> localAnchor.top - gapPx - maxHeightPx
-            else -> localAnchor.bottom + gapPx
+            placeAbove -> aboveEdge - maxHeightPx
+            else -> belowEdge
         }
         val cardWidthDp = with(density) { cardWidthPx.toDp() }
         val maxHeightDp = with(density) { maxHeightPx.toDp() }
@@ -2475,6 +2522,7 @@ private fun AnchoredReaderPopup(
                     .offset { IntOffset(cardLeftPx.roundToInt(), cardTopPx.roundToInt()) }
                     .width(cardWidthDp)
                     .height(maxHeightDp)
+                    .clipToBounds()
                     .wrapContentHeight(if (placeAbove) Alignment.Bottom else Alignment.Top)
                     .shadow(
                         elevation = 16.dp,

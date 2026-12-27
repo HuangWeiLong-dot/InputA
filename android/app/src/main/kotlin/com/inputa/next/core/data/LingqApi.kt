@@ -1210,7 +1210,27 @@ class LingqApi @Inject constructor(
      */
     private fun buildWordTokens(text: String, api: List<ApiToken>, language: String): List<ReaderToken> {
         val aligned = alignServerTokens(text, api)
-        return aligned.ifEmpty { tokenizeWords(text, language) }
+        if (aligned.isEmpty()) return tokenizeWords(text, language)
+        if (text.none { it in '0'..'9' }) return aligned
+
+        // 服务端有时只返回单词，跳过数字。只补未覆盖的数字，保留原词的偏移和释义。
+        val result = ArrayList<ReaderToken>(aligned.size)
+        var cursor = 0
+        for (token in aligned) {
+            appendNumbers(result, text, cursor, token.start)
+            result.add(token)
+            cursor = token.end
+        }
+        appendNumbers(result, text, cursor, text.length)
+        return result
+    }
+
+    private fun appendNumbers(tokens: MutableList<ReaderToken>, text: String, start: Int, end: Int) {
+        if (start >= end) return
+        for (match in numberRegex.findAll(text.substring(start, end))) {
+            val offset = start + match.range.first
+            tokens.add(localToken(match.value, offset))
+        }
     }
 
     private fun alignServerTokens(text: String, api: List<ApiToken>): List<ReaderToken> {
@@ -1265,6 +1285,7 @@ class LingqApi @Inject constructor(
         }
     }
 
+    private val numberRegex = Regex("[0-9]+")
     private val wordRegex = Regex("""[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*""")
 
     private val dictionaryLanguages = setOf("zh", "ja", "th", "ko", "lo", "km", "my", "yue")
@@ -1318,21 +1339,22 @@ class LingqApi @Inject constructor(
     private fun wordRegexTokens(text: String): List<ReaderToken> {
         val result = ArrayList<ReaderToken>()
         wordRegex.findAll(text).forEach { match ->
-            val value = match.value
-            result += ReaderToken(
-                text = value,
-                start = match.range.first,
-                end = match.range.last + 1,
-                isKnown = false,
-                isUnknown = false,
-                isIgnored = false,
-                wordId = null,
-                translation = null,
-                transliteration = null,
-            )
+            result += localToken(match.value, match.range.first)
         }
         return result
     }
+
+    private fun localToken(value: String, offset: Int) = ReaderToken(
+        text = value,
+        start = offset,
+        end = offset + value.length,
+        isKnown = false,
+        isUnknown = false,
+        isIgnored = false,
+        wordId = null,
+        translation = null,
+        transliteration = null,
+    )
 
     private fun assembleText(tokens: List<ApiToken>): String = buildString {
         tokens.forEachIndexed { index, token ->
