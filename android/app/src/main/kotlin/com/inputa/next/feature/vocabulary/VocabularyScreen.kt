@@ -75,7 +75,7 @@ import com.inputa.next.core.design.RawText
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import com.inputa.next.core.design.translate
-import com.inputa.next.core.util.rememberSpeaker
+import com.inputa.next.feature.reader.ProficiencyBadge
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -97,7 +97,6 @@ fun VocabularyScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val cards = viewModel.filtered()
-    val speaker = rememberSpeaker(viewModel.language)
     val context = LocalContext.current
     val appLanguage = LocalAppLanguage.current
 
@@ -181,7 +180,7 @@ fun VocabularyScreen(
                         items(cards, key = { it.id }) { card ->
                             VocabRow(
                                 card = card,
-                                onSpeak = { speaker.speak(card.term) },
+                                onSpeak = { viewModel.pronounce(card.term) },
                                 onClick = { viewModel.select(card) },
                             )
                         }
@@ -199,7 +198,7 @@ fun VocabularyScreen(
                     note = state.note,
                     links = state.links,
                     onDismiss = viewModel::dismissSelection,
-                    onSpeak = { speaker.speak(card.term) },
+                    onSpeak = { viewModel.pronounce(card.term) },
                     onStatus = viewModel::updateStatus,
                     onDelete = viewModel::deleteSelected,
                 )
@@ -334,24 +333,24 @@ private fun VocabRow(card: VocabCard, onSpeak: () -> Unit, onClick: () -> Unit) 
                 .heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val tint = levelColor(card.level)
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(tint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = when {
-                        card.status == 0 -> "✓"
-                        card.status == -1 -> "–"
-                        else -> card.level?.toString() ?: "–"
-                    },
-                    color = tint,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+            val level = card.level
+            if (level != null && level in 1..4) {
+                ProficiencyBadge(level, size = 28.dp)
+            } else {
+                val tint = if (card.status == 0) LqColors.green else LqColors.faint
+                Box(
+                    modifier = Modifier.size(28.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(tint.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (card.status == 0) "✓" else "–",
+                        color = tint,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             Spacer(Modifier.width(LqSpace.md))
             Column(modifier = Modifier.weight(1f)) {
@@ -540,11 +539,4 @@ private fun SheetNotice(label: String, loading: Boolean = false) {
             Text(label, color = LqColors.muted, fontSize = 13.sp)
         }
     }
-}
-
-private fun levelColor(level: Int?): Color = when {
-    level == null -> LqColors.faint
-    level <= 2 -> LqColors.blue
-    level <= 4 -> LqColors.yellow
-    else -> LqColors.green
 }

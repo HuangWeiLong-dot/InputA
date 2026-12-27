@@ -107,6 +107,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -472,10 +473,6 @@ fun ReaderScreen(
                         onNext = viewModel::next,
                         onPageSelected = viewModel::setPage,
                         onPageBreaks = viewModel::setPageBreaks,
-                        onPageScroll = {
-                            viewModel.dismissSelection()
-                            viewModel.dismissSentence()
-                        },
                         translation = state.sentenceSheet,
                         onSentenceLongPress = { index, range, anchor ->
                             translationAnchor = anchor
@@ -843,7 +840,6 @@ private fun ReaderBody(
     onNext: () -> Unit,
     onPageSelected: (Int) -> Unit,
     onPageBreaks: (List<IntRange>) -> Unit,
-    onPageScroll: () -> Unit,
     translation: SentenceSheet?,
     onSentenceLongPress: (Int, IntRange?, Rect) -> Unit,
     onToken: (Int, Int, Rect) -> Unit,
@@ -904,22 +900,27 @@ private fun ReaderBody(
             }
         }
 
-        ReaderMode.Page -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        ReaderMode.Page -> BoxWithConstraints(
+            modifier = Modifier.fillMaxSize()
+                .padding(horizontal = LqSpace.xxl)
+                .padding(top = LqSpace.lg, bottom = bottomPadding)
+                .clipToBounds(),
+        ) {
             val density = LocalDensity.current
             val measurer = rememberTextMeasurer()
             val textStyle = LocalTextStyle.current.copy(
                 fontSize = fontSize.sp,
                 lineHeight = (fontSize * lineHeight).sp,
             )
-            val widthPx = with(density) { (maxWidth - LqSpace.xxl * 2).roundToPx() }
-            val heightPx = with(density) { (maxHeight - LqSpace.lg - bottomPadding).roundToPx() }
+            val widthPx = constraints.maxWidth
+            val heightPx = constraints.maxHeight
             val gapPx = with(density) { sentenceGap.roundToPx() }
             val paragraphGapPx = with(density) { paragraphGap.roundToPx() }
             // 版面参数一变就重新量：分页结果必须和真实绘制高度一致。
             // 切页只跟排版有关；词状态只改颜色，不影响行高，别把它写进 key，
             // 否则每点一个新词都会整页重新量一遍，翻页器跟着闪。
             val breaks = remember(
-                sentences, fontSize, lineHeight, paragraphSpacing, wordSpacing, widthPx, heightPx,
+                sentences, textStyle, density, paragraphSpacing, wordSpacing, widthPx, heightPx,
             ) {
                 measurePageBreaks(
                     sentences = sentences,
@@ -934,7 +935,9 @@ private fun ReaderBody(
                     wordSpacing = wordSpacing,
                 )
             }
-            LaunchedEffect(breaks) { onPageBreaks(breaks) }
+            LaunchedEffect(breaks) {
+                onPageBreaks(breaks.map { it.first().sentenceIndex..it.last().sentenceIndex })
+            }
             val pagerState = rememberPagerState(
                 initialPage = page.coerceIn(0, breaks.lastIndex.coerceAtLeast(0)),
                 pageCount = { breaks.size.coerceAtLeast(1) },
@@ -951,41 +954,27 @@ private fun ReaderBody(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
             ) { currentPage ->
-                val range = breaks.getOrNull(currentPage)
-                val scroll = rememberScrollState()
-                val dismissPopups by rememberUpdatedState(onPageScroll)
-                LaunchedEffect(scroll) {
-                    snapshotFlow { scroll.value }.collect { if (scroll.isScrollInProgress) dismissPopups() }
-                }
-                // 整句高于一屏时，先按完整高度绘制正文和色块，再由同一视口裁剪。
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = LqSpace.xxl)
-                        .padding(top = LqSpace.lg, bottom = bottomPadding)
-                        .clipToBounds()
-                        .verticalScroll(scroll),
+                    modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(sentenceGap),
                 ) {
-                    if (range != null) {
-                        val end = (range.last + 1).coerceAtMost(sentences.size)
-                        sentences.subList(range.first.coerceAtLeast(0), end).forEach { sentence ->
-                            SentenceText(
-                                sentence = sentence,
-                                wordStates = wordStates,
-                                selection = selection,
-                                fontSize = fontSize,
-                                lineHeight = lineHeight,
-                                wordSpacing = wordSpacing,
-                                fullHeightGlyphs = fullHeightGlyphs,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = if (sentence.paragraphStart) paragraphGap else 0.dp),
-                                onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
-                                phraseRanges = translation?.takeIf { it.index == sentence.index }?.highlights,
-                                onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
-                            )
-                        }
+                    breaks.getOrNull(currentPage).orEmpty().forEach { fragment ->
+                        val sentence = sentences[fragment.sentenceIndex]
+                        SentenceText(
+                            fragment = fragment,
+                            sentence = sentence,
+                            wordStates = wordStates,
+                            selection = selection,
+                            fontSize = fontSize,
+                            lineHeight = lineHeight,
+                            wordSpacing = wordSpacing,
+                            fullHeightGlyphs = fullHeightGlyphs,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(top = if (fragment.lines.first == 0 && sentence.paragraphStart) paragraphGap else 0.dp),
+                            onToken = { tokenIndex, anchor -> onToken(sentence.index, tokenIndex, anchor) },
+                            phraseRanges = translation?.takeIf { it.index == sentence.index }?.highlights,
+                            onSentenceLongPress = { range, anchor -> onSentenceLongPress(sentence.index, range, anchor) },
+                        )
                     }
                 }
             }
@@ -1156,8 +1145,14 @@ private fun RenderedSentence.tokenAt(layout: TextLayoutResult, point: Offset): I
     return tokenRanges.indexOfFirst { offset in it }
 }
 
-private fun RenderedSentence.anchor(layout: TextLayoutResult, tokens: IntRange, origin: Offset): Rect {
+private fun RenderedSentence.anchor(
+    layout: TextLayoutResult,
+    tokens: IntRange,
+    origin: Offset,
+    visibleLines: IntRange?,
+): Rect {
     val spans = characters(tokens)?.let { lineSpansOf(layout, it) }.orEmpty()
+        .filter { visibleLines == null || it.line in visibleLines }
     if (spans.isEmpty()) return Rect(origin, origin)
     return Rect(
         left = origin.x + spans.minOf { it.left },
@@ -1240,10 +1235,15 @@ private fun chipRectsOf(
     )
 }
 
-/**
- * 按真实排版高度切页。单句超过可视高度时独占一页，页内允许纵向滚动。
- * 宽高还没量出来时退回一句一页。
- */
+// 以原句的排版行切页，保留词索引、字形位置和跨行振假名。
+private data class PageFragment(
+    val sentenceIndex: Int,
+    val lines: IntRange,
+    val top: Int,
+    val height: Int,
+    val rubyPadding: Int,
+)
+
 private fun measurePageBreaks(
     sentences: List<ReaderSentence>,
     wordStates: Map<String, WordState>,
@@ -1255,11 +1255,10 @@ private fun measurePageBreaks(
     gapPx: Int,
     paragraphGapPx: Int,
     wordSpacing: Float,
-): List<IntRange> {
-    if (sentences.isEmpty()) return listOf(0..-1)
-    if (widthPx <= 0 || heightPx <= 0) return sentences.indices.map { it..it }
-    val pages = ArrayList<IntRange>()
-    var pageStart = 0
+): List<List<PageFragment>> {
+    if (widthPx <= 0 || heightPx <= 0) return emptyList()
+    val pages = mutableListOf<List<PageFragment>>()
+    var fragments = mutableListOf<PageFragment>()
     var used = 0
     sentences.forEachIndexed { index, sentence ->
         val measured = measurer.measure(
@@ -1270,17 +1269,37 @@ private fun measurePageBreaks(
         val rubyPadding = if (sentence.readings.isEmpty()) 0 else with(measurerDensity) {
             (style.fontSize * 0.65f).roundToPx()
         }
-        val height = measured.size.height + rubyPadding + if (sentence.paragraphStart) paragraphGapPx else 0
-        val gap = if (index == pageStart) 0 else gapPx
-        if (index > pageStart && used + gap + height > heightPx) {
-            pages += pageStart until index
-            pageStart = index
-            used = height
-        } else {
-            used += gap + height
+        var start = 0
+        while (start < measured.lineCount) {
+            val top = measured.getLineTop(start).roundToInt()
+            val space = (if (fragments.isEmpty()) 0 else gapPx) +
+                (if (start == 0 && sentence.paragraphStart) paragraphGapPx else 0) + rubyPadding
+            var end = start
+            while (end < measured.lineCount &&
+                used + space + measured.getLineBottom(end).roundToInt() - top <= heightPx
+            ) {
+                end++
+            }
+            if (end == start && fragments.isNotEmpty()) {
+                pages.add(fragments)
+                fragments = mutableListOf()
+                used = 0
+                continue
+            }
+            // 极小窗口也要推进一行，避免在同一行无限循环。
+            if (end == start) end++
+            val height = measured.getLineBottom(end - 1).roundToInt() - top
+            fragments.add(PageFragment(index, start until end, top, height, rubyPadding))
+            used += space + height
+            start = end
+            if (start < measured.lineCount) {
+                pages.add(fragments)
+                fragments = mutableListOf()
+                used = 0
+            }
         }
     }
-    if (pageStart < sentences.size) pages += pageStart until sentences.size
+    if (fragments.isNotEmpty()) pages.add(fragments)
     return pages
 }
 
@@ -1323,6 +1342,7 @@ private fun measureGlyphBand(fullHeight: Boolean, fontSizePx: Float): GlyphBand 
 @Composable
 private fun SentenceText(
     sentence: ReaderSentence,
+    fragment: PageFragment? = null,
     wordStates: Map<String, WordState>,
     selection: WordSelection?,
     fontSize: Float,
@@ -1404,6 +1424,18 @@ private fun SentenceText(
         }
     }
 
+    val viewport = if (fragment == null) {
+        Modifier.padding(top = if (sentence.readings.isEmpty()) 0.dp else with(density) { (fontSize.sp * 0.65f).toDp() })
+    } else {
+        // 完整句子只排版一次，视口只展示本页分配到的行。文字、底色、点击坐标使用同一偏移。
+        Modifier.clipToBounds().layout { measurable, constraints ->
+            val text = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+            val height = (fragment.height + fragment.rubyPadding).coerceAtMost(constraints.maxHeight)
+            layout(text.width, height) {
+                text.place(0, fragment.rubyPadding - fragment.top)
+            }
+        }
+    }
     Text(
         text = rendered.text,
         color = LqColors.text,
@@ -1411,7 +1443,7 @@ private fun SentenceText(
         lineHeight = (fontSize * lineHeight * if (sentence.readings.isEmpty()) 1f else 1.4f).sp,
         onTextLayout = { layout = it },
         modifier = modifier
-            .padding(top = if (sentence.readings.isEmpty()) 0.dp else with(density) { (fontSize.sp * 0.65f).toDp() })
+            .then(viewport)
             .onGloballyPositioned { origin = it.positionInRoot() }
             .drawBehind {
                 val result = layout
@@ -1457,18 +1489,21 @@ private fun SentenceText(
                     }
                 }
             }
-            .pointerInput(rendered.text, sentence.index) {
+            .pointerInput(rendered.text, sentence.index, fragment) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val result = layout ?: return@awaitEachGesture
                     if (result.layoutInput.text.text != rendered.text.text) return@awaitEachGesture
+                    if (fragment != null && result.getLineForVerticalPosition(down.position.y) !in fragment.lines) {
+                        return@awaitEachGesture
+                    }
                     val first = rendered.tokenAt(result, down.position)
                     down.consume()
                     val completed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         val up = waitForUpOrCancellation()
                         if (up != null && first >= 0) {
                             up.consume()
-                            onTap(first, rendered.anchor(result, first..first, origin))
+                            onTap(first, rendered.anchor(result, first..first, origin, fragment?.lines))
                         }
                         true
                     }
@@ -1479,6 +1514,9 @@ private fun SentenceText(
                     try {
                         val released = drag(down.id) { change ->
                             change.consume()
+                            if (fragment != null && result.getLineForVerticalPosition(change.position.y) !in fragment.lines) {
+                                return@drag
+                            }
                             val last = rendered.tokenAt(result, change.position)
                             if (first >= 0 && last >= 0) {
                                 draggingRange = minOf(first, last)..maxOf(first, last)
@@ -1489,7 +1527,7 @@ private fun SentenceText(
                             val anchor = if (initial == null) {
                                 val point = origin + down.position
                                 Rect(point, point)
-                            } else rendered.anchor(result, range ?: initial, origin)
+                            } else rendered.anchor(result, range ?: initial, origin, fragment?.lines)
                             onHold(range, anchor)
                         }
                     } finally {
@@ -2136,7 +2174,7 @@ private fun WordPopup(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (currentLevel != null) {
-                LevelBadge(currentLevel)
+                ProficiencyBadge(currentLevel, size = 22.dp)
                 Spacer(Modifier.width(8.dp))
             }
             RawText(
@@ -2464,22 +2502,16 @@ private fun AnchoredReaderPopup(
 }
 
 
-/** 单词标题旁的熟练度徽章，对应 LingQ 的金色数字圆点。 */
+/** 单词弹窗与词库共用熟练度标记，第四档只保留数字和轮廓。 */
 @Composable
-private fun LevelBadge(level: Int) {
+internal fun ProficiencyBadge(level: Int, size: androidx.compose.ui.unit.Dp) {
+    val fill = WordChipYellows.getOrNull(level - 1) ?: Color.Transparent
     Box(
-        modifier = Modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(WordGold),
+        modifier = Modifier.size(size).clip(CircleShape).background(fill)
+            .border(1.dp, WordGold, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = level.toString(),
-            color = Color(0xFF2A2010),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Text(level.toString(), color = WordGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
