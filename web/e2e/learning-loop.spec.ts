@@ -380,3 +380,98 @@ test('previews safe article text and local files without loading embedded conten
   await expect(page.getByRole('button', { name: /^local$/i })).toBeVisible()
   expect(requests).toEqual(['https://example.org/article'])
 })
+
+
+async function signInLocalized(page: Page, zh: boolean) {
+  await page.goto('/login')
+  await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+  await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+  await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: zh ? '继续学习' : 'Continue learning', exact: true })).toBeVisible()
+}
+
+async function addLocalWords(page: Page, words: Array<[string, number]>) {
+  await page.evaluate(async (entries) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('inputa-web')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('words', 'readwrite')
+      for (const [term, status] of entries) {
+        tx.objectStore('words').put({ language: 'en', term, status, updatedAt: new Date().toISOString() })
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    db.close()
+  }, words)
+}
+
+for (const zh of [false, true]) {
+  test('refines Stats layout and interaction states ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang, dailyGoal: 5 })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await signInLocalized(page, zh)
+    await page.getByRole('link', { name: zh ? '统计' : 'Stats', exact: true }).click()
+
+    await expect(page.getByRole('heading', { name: zh ? '还没有学习记录' : 'No progress yet', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: zh ? '去找课程' : 'Find a lesson', exact: true })).toBeVisible()
+    await expect(page.locator('.stats-page .stat-card')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+    await addLocalWords(page, [['alpha', 0], ['beta', 0], ['gamma', 0]])
+    await page.reload()
+    await signInLocalized(page, zh)
+    await page.getByRole('link', { name: zh ? '统计' : 'Stats', exact: true }).click()
+    await expect(page.getByRole('progressbar', { name: zh ? '每日目标' : 'Daily goal', exact: true })).toHaveAttribute('aria-valuenow', '3')
+    await expect(page.getByText(zh ? '今日目标已达成' : 'Daily goal reached', { exact: true })).toHaveCount(0)
+    await expect(page.locator('.stats-page .stat-card').nth(0).locator('strong')).toContainText('3')
+
+    await addLocalWords(page, [['delta', 1], ['epsilon', -1]])
+    await page.reload()
+    await signInLocalized(page, zh)
+    await page.getByRole('link', { name: zh ? '统计' : 'Stats', exact: true }).click()
+    const progress = page.getByRole('progressbar', { name: zh ? '每日目标' : 'Daily goal', exact: true })
+    await expect(progress).toHaveAttribute('aria-valuenow', '5')
+    await expect(page.getByText(zh ? '今日目标已达成' : 'Daily goal reached', { exact: true })).toBeVisible()
+    await expect(page.locator('.stats-page .stat-card')).toHaveCount(3)
+    await expect(page.locator('.stats-page .stat-card').nth(0).locator('strong')).toContainText('3')
+    await expect(page.locator('.stats-page .stat-card').nth(1).locator('strong')).toContainText('1')
+    await expect(page.locator('.stats-page .stat-card').nth(2).locator('strong')).toContainText('1')
+
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 760 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect(await page.locator('.stats-page .stat-card').evaluateAll(cards => cards.every(card => card.scrollWidth <= card.clientWidth))).toBe(true)
+      if (width === 360) {
+        const tops = await page.locator('.stats-page .stat-card').evaluateAll(cards => cards.map(card => Math.round(card.getBoundingClientRect().top)))
+        expect(new Set(tops).size).toBe(3)
+      }
+    }
+  })
+}
+
+test('Stats offers a retry when local storage fails', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = indexedDB.open.bind(indexedDB)
+    const restore = window as unknown as { __restoreIndexedDB?: () => void }
+    restore.__restoreIndexedDB = () => {
+      indexedDB.open = original
+    }
+    indexedDB.open = () => {
+      throw new DOMException('Storage blocked for test', 'InvalidStateError')
+    }
+  })
+  await mockLingq(page)
+  await signIn(page)
+  await page.getByRole('link', { name: 'Stats', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not load your progress from this browser.')
+  await page.evaluate(() => {
+    (window as unknown as { __restoreIndexedDB?: () => void }).__restoreIndexedDB?.()
+  })
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'No progress yet', exact: true })).toBeVisible()
+})
