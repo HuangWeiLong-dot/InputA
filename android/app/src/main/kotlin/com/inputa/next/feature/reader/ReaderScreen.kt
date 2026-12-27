@@ -24,6 +24,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.compose.ui.text.style.TextGeometricTransform
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -921,6 +922,9 @@ private fun ReaderBody(
             val widthPx = constraints.maxWidth - 2 * with(density) { LqSpace.xxl.roundToPx() }
             val heightPx = constraints.maxHeight
             val adjacentGap = density.adjacentWordGap(fontSize, fullHeightGlyphs, wordSpacing)
+            val spaceScale = remember(density, fontSize, wordSpacing) {
+                density.spaceScale(fontSize, wordSpacing)
+            }
             val gapPx = with(density) { sentenceGap.roundToPx() }
             val paragraphGapPx = with(density) { paragraphGap.roundToPx() }
             // 版面参数一变就重新量：分页结果必须和真实绘制高度一致。
@@ -939,7 +943,7 @@ private fun ReaderBody(
                     heightPx = heightPx,
                     gapPx = gapPx,
                     paragraphGapPx = paragraphGapPx,
-                    wordSpacing = wordSpacing,
+                    spaceScale = spaceScale,
                     adjacentGap = adjacentGap,
                 )
             }
@@ -1056,7 +1060,7 @@ private data class TokenHighlight(
  * - 已掌握 / 已忽略＝不画标记。
  * 正文文字一律白色，不与色块同色 —— 同色会让字和底色糊在一起。
  */
-private val WordChipBlue = Color(0xFF223754)
+private val WordChipBlue = Color(0xFF254777)
 private val WordChipYellows = listOf(
     Color(0xFF675227), // LingQ 1
     Color(0xFF4B3A1C), // LingQ 2
@@ -1072,19 +1076,26 @@ private fun wordLevel(token: ReaderToken, wordStates: Map<String, WordState>): I
     return (local as? WordState.Lingq)?.level?.takeIf { it in 1..4 }
 }
 
-private const val CHIP_PADDING_EM = 0.09f
+private const val WORD_GAP_PER_SIDE_EM = 0.09f
 private val WordOutlineGap = 2.dp
 private val WordOutlineWidth = 2.dp
 
-// 无空格的相邻词各留一侧底色内边距，再给选中框留位。测量和显示共用同一词距。
+// 无空格的相邻词各留一侧间隔，再给选中框留位。测量和显示共用同一词距。
 private fun androidx.compose.ui.unit.Density.adjacentWordGap(
     fontSize: Float,
     fullHeightGlyphs: Boolean,
     wordSpacing: Float,
 ): Float {
     if (!fullHeightGlyphs) return wordSpacing
-    val padding = fontSize.sp.toDp() * (2f * CHIP_PADDING_EM)
+    val padding = fontSize.sp.toDp() * (2f * WORD_GAP_PER_SIDE_EM)
     return (padding + WordOutlineGap + WordOutlineWidth + wordSpacing.sp.toDp()).toSp().value
+}
+
+// 字距会把空格的部分宽度分到下一词的字符框。直接拉宽空格，保留原文和换行机会。
+private fun androidx.compose.ui.unit.Density.spaceScale(fontSize: Float, extra: Float): Float {
+    if (extra <= 0f) return 1f
+    val width = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = fontSize.sp.toPx() }.measureText(" ")
+    return if (width > 0f) 1f + extra.sp.toPx() / width else 1f
 }
 
 /**
@@ -1094,22 +1105,24 @@ private fun androidx.compose.ui.unit.Density.adjacentWordGap(
 private fun renderSentence(
     sentence: ReaderSentence,
     wordStates: Map<String, WordState>,
-    wordSpacing: Float,
+    spaceScale: Float,
     adjacentGap: Float,
 ): RenderedSentence {
     val builder = AnnotatedString.Builder()
     val tokenRanges = MutableList(sentence.tokens.size) { IntRange.EMPTY }
     val highlights = ArrayList<TokenHighlight>()
     var cursor = 0
-    // 只给词间空隙加 letterSpacing，词内部字符间距不受影响。
+    val spaceStyle = if (spaceScale > 1f) {
+        SpanStyle(textGeometricTransform = TextGeometricTransform(scaleX = spaceScale))
+    } else null
     fun appendGap(text: String) {
-        if (text.isEmpty()) return
-        if (wordSpacing > 0f) {
-            builder.pushStyle(SpanStyle(letterSpacing = wordSpacing.sp))
-            builder.append(text)
-            builder.pop()
-        } else {
-            builder.append(text)
+        val offset = builder.length
+        builder.append(text)
+        if (spaceStyle == null) return
+        text.forEachIndexed { index, char ->
+            if (char == ' ' || char == '\u00a0') {
+                builder.addStyle(spaceStyle, offset + index, offset + index + 1)
+            }
         }
     }
     sentence.tokens.forEachIndexed { index, token ->
@@ -1242,31 +1255,77 @@ private fun lineSpansOf(result: TextLayoutResult, range: IntRange): List<LineSpa
     return spans
 }
 
-/** 每行按可见字形收边，横向映射回 Compose 排版宽度，纵向以实际基线定位。 */
+/**
+ * 每行按词的墨迹中心取中位数，避免个别下伸字母或标点带偏整行。
+ * 使用全部词（包括已掌握的词），切换熟练度、选词时色块不会跳动。
+ */
+private fun lineChipTops(
+    layout: TextLayoutResult,
+    ranges: List<IntRange>,
+    band: GlyphBand,
+    fragment: PageFragment?,
+): Map<Int, Float> {
+    val text = layout.layoutInput.text.text
+    val inkByLine = mutableMapOf<Int, MutableList<android.graphics.Rect>>()
+    val visible = fragment?.lines ?: (0 until layout.lineCount)
+    for (range in ranges) {
+        if (range.isEmpty() || range.last >= text.length) continue
+        val first = maxOf(visible.first, layout.getLineForOffset(range.first))
+        val last = minOf(visible.last, layout.getLineForOffset(range.last))
+        for (line in first..last) {
+            val start = maxOf(range.first, layout.getLineStart(line))
+            val end = minOf(range.last + 1, layout.getLineEnd(line, visibleEnd = true))
+            if (end <= start) continue
+            val ink = android.graphics.Rect()
+            band.paint.getTextBounds(text, start, end, ink)
+            if (!ink.isEmpty) inkByLine.getOrPut(line) { mutableListOf() }.add(ink)
+        }
+    }
+    return inkByLine.mapValues { (line, words) ->
+        words.sortBy { it.exactCenterY() }
+        val center = (words[words.lastIndex / 2].exactCenterY() + words[words.size / 2].exactCenterY()) / 2f
+        // 为重音、下伸部预留空间。字形过高时，按整行外沿居中。
+        val upper = words.minOf { it.top }.toFloat()
+        val lower = words.maxOf { it.bottom }.toFloat()
+        val margin = band.paint.textSize * 0.06f
+        val minTop = lower + margin - band.heightPx
+        val maxTop = upper - margin
+        val offset = if (minTop <= maxTop) {
+            (center - band.heightPx / 2f).coerceIn(minTop, maxTop)
+        } else {
+            (upper + lower - band.heightPx) / 2f
+        }
+        (layout.getLineBaseline(line) + offset).roundToInt().toFloat()
+    }
+}
+
+/** 宽度跟随排版，整行共用同一基线和高度，避免大小写和下伸字母改变色块边缘。 */
 private fun chipRectsOf(
     result: TextLayoutResult,
     range: IntRange,
     fragment: PageFragment?,
-    padPx: Float,
-    paint: Paint,
+    band: GlyphBand,
+    tops: Map<Int, Float>,
 ): List<Rect> = lineSpansOf(result, range).mapNotNull { span ->
     if (fragment != null && span.line !in fragment.lines) return@mapNotNull null
-    val baseline = result.getLineBaseline(span.line) +
+    if (span.right <= span.left) return@mapNotNull null
+    val top = (tops[span.line] ?: return@mapNotNull null) +
         (if (fragment == null) 0 else fragment.rubyPadding - fragment.top)
     val start = maxOf(range.first, result.getLineStart(span.line))
     val end = minOf(range.last + 1, result.getLineEnd(span.line, visibleEnd = true))
-    if (end <= start || span.right <= span.left) return@mapNotNull null
+    if (end <= start) return@mapNotNull null
     val text = result.layoutInput.text.text
-    val ink = android.graphics.Rect()
-    paint.getTextBounds(text, start, end, ink)
-    val advance = paint.measureText(text, start, end)
-    if (ink.isEmpty || advance <= 0f) return@mapNotNull null
-    val scale = (span.right - span.left) / advance
+    val bounds = android.graphics.Rect()
+    band.paint.getTextBounds(text, start, end, bounds)
+    val advance = band.paint.measureText(text, start, end)
+    // 只扣除首尾字形自带的横向留白。词内间距由排版决定，纵向仍整行对齐。
+    val leftInset = if (bounds.isEmpty) 0f else bounds.left.toFloat()
+    val rightInset = if (bounds.isEmpty) 0f else advance - bounds.right
     Rect(
-        left = span.left + ink.left * scale - padPx,
-        top = baseline + ink.top - padPx,
-        right = span.left + ink.right * scale + padPx,
-        bottom = baseline + ink.bottom + padPx,
+        left = span.left + leftInset - band.padX,
+        top = top,
+        right = span.right - rightInset + band.padX,
+        bottom = top + band.heightPx,
     )
 }
 
@@ -1290,7 +1349,7 @@ private fun measurePageBreaks(
     heightPx: Int,
     gapPx: Int,
     paragraphGapPx: Int,
-    wordSpacing: Float,
+    spaceScale: Float,
     adjacentGap: Float,
 ): List<List<PageFragment>> {
     if (widthPx <= 0 || heightPx <= 0) return emptyList()
@@ -1298,7 +1357,7 @@ private fun measurePageBreaks(
     var fragments = mutableListOf<PageFragment>()
     var used = 0
     sentences.forEachIndexed { index, sentence ->
-        val rendered = renderSentence(sentence, wordStates, wordSpacing, adjacentGap)
+        val rendered = renderSentence(sentence, wordStates, spaceScale, adjacentGap)
         val measured = measurer.measure(
             text = rendered.text,
             style = if (sentence.readings.isEmpty()) style else style.copy(lineHeight = style.lineHeight * 1.4f),
@@ -1353,40 +1412,19 @@ private fun measurePageBreaks(
     return pages
 }
 
-/** 字形本身的光学上下沿：相对基线向上 [ascentPx]、向下 [descentPx]，单位 px。 */
-private class GlyphBand(val ascentPx: Float, val descentPx: Float)
+// 每个字号只计算一次。统一取整高度，避免不同行的基线小数造成一像素的高差。
+private class GlyphBand(fontSizePx: Float, fullHeight: Boolean) {
+    val heightPx = (fontSizePx * 1.25f).roundToInt().toFloat()
+    val padX = fontSizePx * if (fullHeight) WORD_GAP_PER_SIDE_EM else 0.065f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = fontSizePx
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+}
 
-/** 中日韩/泰文的字形几乎占满字身，需要用满格字来量色块高度。 */
 private fun usesFullHeightGlyphs(language: String): Boolean {
     val code = language.lowercase()
     return code.startsWith("yue") || code.startsWith("zh") || code.startsWith("ja") || code.startsWith("ko") || code.startsWith("th")
-}
-
-/**
- * 色块纵向的上下沿，与 LingQ 7 一致：以基线为锚，向上取字体 ascent、向下取 descent。
- *
- * 只量字形会太贴：Android 部分系统字体的 ascent 只到大写字头，色块上缘会顶住字母。
- * 所以这里给字体度量加了下限（拉丁 0.82em、满格文字 0.95em），上限 0.95em，
- * 既保证大写/汉字上方有 LingQ 那种呼吸位，又不会被过大的行盒撑开。
- */
-private const val BAND_ASCENT_MIN_LATIN = 0.82f
-private const val BAND_ASCENT_MIN_FULL = 0.95f
-private const val BAND_ASCENT_MAX = 0.95f
-private const val BAND_DESCENT_MIN = 0.24f
-private const val BAND_DESCENT_MAX = 0.31f
-
-private fun measureGlyphBand(fullHeight: Boolean, fontSizePx: Float): GlyphBand {
-    val metrics = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = fontSizePx
-        typeface = Typeface.DEFAULT
-    }.fontMetrics
-    val ascentMin = fontSizePx * if (fullHeight) BAND_ASCENT_MIN_FULL else BAND_ASCENT_MIN_LATIN
-    val ascent = (-metrics.ascent).coerceIn(ascentMin, fontSizePx * BAND_ASCENT_MAX)
-    val descent = metrics.descent.coerceIn(
-        fontSizePx * BAND_DESCENT_MIN,
-        fontSizePx * BAND_DESCENT_MAX,
-    )
-    return GlyphBand(ascentPx = ascent, descentPx = descent)
 }
 
 @Composable
@@ -1411,19 +1449,22 @@ private fun SentenceText(
     var origin by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val adjacentGap = density.adjacentWordGap(fontSize, fullHeightGlyphs, wordSpacing)
-    val rendered = remember(sentence, wordStates, wordSpacing, adjacentGap) {
-        renderSentence(sentence, wordStates, wordSpacing, adjacentGap)
+    val spaceScale = remember(density, fontSize, wordSpacing) {
+        density.spaceScale(fontSize, wordSpacing)
     }
-    // 色块高度跟着字形走，与行距、词距无关；圆角随色块大小一起缩放。
+    val rendered = remember(sentence, wordStates, spaceScale, adjacentGap) {
+        renderSentence(sentence, wordStates, spaceScale, adjacentGap)
+    }
+    // 色块高度跟着字号走，与行距、词距无关；圆角随色块大小一起缩放。
     val haptics = LocalHapticFeedback.current
     val fontSizePx = with(density) { fontSize.sp.toPx() }
     val band = remember(fullHeightGlyphs, fontSizePx) {
-        measureGlyphBand(fullHeightGlyphs, fontSizePx)
+        GlyphBand(fontSizePx, fullHeightGlyphs)
     }
     val cornerPx = remember(band, density) {
-        ((band.ascentPx + band.descentPx) * 0.15f).coerceIn(
+        (band.heightPx * 0.20f).coerceIn(
             with(density) { 2.dp.toPx() },
-            with(density) { 5.dp.toPx() },
+            with(density) { 6.dp.toPx() },
         )
     }
     // 4 档（LingQ 4）的中性虚线。
@@ -1433,8 +1474,6 @@ private fun SentenceText(
             with(density) { floatArrayOf(2.dp.toPx(), 2.dp.toPx()) },
         )
     }
-    // 从字形实际墨迹向四边等量扩展，不把字身自带的留白算进内边距。
-    val chipPadding = fontSizePx * CHIP_PADDING_EM
     val outlineGapPx = with(density) { WordOutlineGap.toPx() }
     val outlineWidthPx = with(density) { WordOutlineWidth.toPx() }
     var draggingRange by remember(sentence) { mutableStateOf<IntRange?>(null) }
@@ -1444,27 +1483,24 @@ private fun SentenceText(
         ?.takeIf { it.sentenceIndex == sentence.index }
         ?.let { listOf(it.tokenIndex..it.tokenIndex) }
     val selectedRanges = selectedTokens.orEmpty().mapNotNull { rendered.characters(it) }
-    val glyphPaint = remember(fontSizePx) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = fontSizePx
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }
+    val tops = remember(layout, rendered.tokenRanges, band, fragment) {
+        layout?.let { lineChipTops(it, rendered.tokenRanges, band, fragment) }.orEmpty()
     }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
-    val chipShapes = remember(layout, rendered, fragment, glyphPaint, chipPadding) {
+    val chipShapes = remember(layout, rendered, fragment, band, tops) {
         val result = layout ?: return@remember emptyList<ChipShape>()
         rendered.highlights.mapNotNull { highlight ->
             val rects = chipRectsOf(
                 result = result,
                 range = highlight.range,
                 fragment = fragment,
-                padPx = chipPadding,
-                paint = glyphPaint,
+                band = band,
+                tops = tops,
             )
             if (rects.isEmpty()) null else ChipShape(highlight.color, highlight.dashed, rects)
         }
     }
-    val selectionRects = remember(layout, selectedRanges, fragment, glyphPaint, chipPadding) {
+    val selectionRects = remember(layout, selectedRanges, fragment, band, tops) {
         val result = layout
         if (result == null) {
             emptyList()
@@ -1473,8 +1509,8 @@ private fun SentenceText(
                 result = result,
                 range = range,
                 fragment = fragment,
-                padPx = chipPadding,
-                paint = glyphPaint,
+                band = band,
+                tops = tops,
             ) }
         }
     }
@@ -1545,7 +1581,7 @@ private fun SentenceText(
                 val result = layout
                 if (result != null && sentence.readings.isNotEmpty()) {
                     drawIntoCanvas { canvas ->
-                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, band.ascentPx)
+                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, tops)
                     }
                 }
             }
@@ -2819,7 +2855,7 @@ private fun drawReadings(
     sentence: ReaderSentence,
     rendered: RenderedSentence,
     fontSize: Float,
-    ascent: Float,
+    tops: Map<Int, Float>,
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = LqColors.text.toArgb()
@@ -2850,7 +2886,8 @@ private fun drawReadings(
             paint.textSize = fontSize * 0.46f
             paint.textScaleX = 1f
             paint.textScaleX = minOf(1f, (right - left) / paint.measureText(kana))
-            val baseline = layout.getLineBaseline(line) - ascent - fontSize * 0.1f
+            val top = tops[line] ?: continue
+            val baseline = top - fontSize * 0.1f
             canvas.drawText(kana, (left + right) / 2, baseline, paint)
         }
     }
