@@ -75,6 +75,16 @@ private val ZH: Map<String, String> = mapOf(
     "Signing in…" to "正在登录…",
     "Sign in with token" to "用 Token 登录",
     "Sign in" to "登录",
+    "Last account" to "上次登录的账号",
+    "Forget" to "忘记账号",
+    "Continue without signing in" to "免登录进入",
+    "Guest" to "游客",
+    "Paste text or choose a file." to "请粘贴文本或选择文件。",
+    "Paste text or import a file. Your lesson is saved and split into words on this device." to
+        "粘贴文本或导入文件，课程将在本机保存和分词。",
+    "Saved on this device under Lessons → Custom lessons." to "已保存到本机的课程 → 自定义课程。",
+    "Search local lessons" to "搜索本机课程",
+    "No matching lessons" to "没有匹配的课程",
     "Token" to "令牌",
     "Send" to "发送",
     "For personal testing only. Connects directly to LingQ; your password is never stored." to

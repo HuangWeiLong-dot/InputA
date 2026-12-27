@@ -2589,7 +2589,7 @@ private fun MeaningList(meanings: List<Meaning>, loading: Boolean, inline: Strin
     var expanded by remember { mutableStateOf(false) }
     when {
         loading && entries.isEmpty() -> MeaningBox(localized("Looking up…"))
-        entries.isEmpty() -> MeaningBox(localized("No translation available"))
+        entries.isEmpty() -> Unit
         else -> Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             val canExpand = entries.size > 1
             Row(

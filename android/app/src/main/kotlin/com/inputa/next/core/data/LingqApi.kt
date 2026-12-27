@@ -90,7 +90,7 @@ class LingqApi @Inject constructor(
      *
      * 先打一个需要认证的 `GET api/v3/profiles/` 验证 token；2xx 才保存。
      */
-    suspend fun loginWithToken(rawToken: String): LoginResult = withContext(Dispatchers.IO) {
+    suspend fun loginWithToken(rawToken: String, rememberedName: String? = null): LoginResult = withContext(Dispatchers.IO) {
         val token = rawToken.trim().removePrefix("Token ").trim()
         if (token.isBlank()) return@withContext LoginResult.Error("Paste your LingQ token")
         val request = Request.Builder()
@@ -106,8 +106,12 @@ class LingqApi @Inject constructor(
                         if (response.code == 401) "Token is invalid or expired" else "Verification failed (HTTP ${response.code})",
                     )
                 }
-                session.save(token, "LingQ")
-                LoginResult.Success("LingQ")
+                val profile = runCatching {
+                    unwrapSingle(json.parseToJsonElement(response.body.string()))?.toProfile()
+                }.getOrNull()
+                val name = profile?.username?.takeIf { it.isNotBlank() } ?: rememberedName ?: "LingQ"
+                session.save(token, name)
+                LoginResult.Success(name)
             }
         } catch (cancellation: CancellationException) {
             throw cancellation

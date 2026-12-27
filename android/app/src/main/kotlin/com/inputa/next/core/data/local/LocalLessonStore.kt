@@ -27,6 +27,7 @@ data class LocalLesson(
     val language: String,
     val createdAt: Long,
     val updatedAt: Long,
+    val guest: Boolean = false,
 )
 
 /** 阅读器 / CurrentLesson 按 [LessonSummary] 走；负 id 是本机课程的标记。 */
@@ -57,18 +58,19 @@ fun LocalLesson.toLessonSummary() = LessonSummary(
 class LocalLessonStore @Inject constructor(
     @ApplicationContext context: Context,
     private val json: Json,
+    private val session: com.inputa.next.core.data.SessionStore,
 ) {
     private val prefs = context.getSharedPreferences("inputa_next_local_lessons", Context.MODE_PRIVATE)
 
     private val _items = MutableStateFlow(load())
     val items = _items.asStateFlow()
 
-    fun get(id: Int): LocalLesson? = _items.value.firstOrNull { it.id == id }
+    fun get(id: Int): LocalLesson? = _items.value.firstOrNull { it.id == id && it.guest == session.isGuest }
 
     /** Lessons 页等只展示活动语言下的本机课。 */
     fun forLanguage(language: String): List<LocalLesson> {
         val code = normalizeLanguage(language)
-        return _items.value.filter { normalizeLanguage(it.language) == code }
+        return _items.value.filter { it.guest == session.isGuest && normalizeLanguage(it.language) == code }
     }
 
     fun create(title: String, language: String, text: String): LocalLesson {
@@ -80,6 +82,7 @@ class LocalLessonStore @Inject constructor(
             language = language,
             createdAt = now,
             updatedAt = now,
+            guest = session.isGuest,
         )
         _items.value = _items.value + lesson
         persist()
@@ -115,6 +118,7 @@ class LocalLessonStore @Inject constructor(
                     put("language", lesson.language)
                     put("createdAt", lesson.createdAt)
                     put("updatedAt", lesson.updatedAt)
+                    put("guest", lesson.guest)
                 }
             },
         )
@@ -135,6 +139,7 @@ class LocalLessonStore @Inject constructor(
                     language = obj.string("language") ?: "en",
                     createdAt = obj.longValue("createdAt"),
                     updatedAt = obj.longValue("updatedAt"),
+                    guest = obj["guest"]?.toString() == "true",
                 )
             }
         }.getOrDefault(emptyList())

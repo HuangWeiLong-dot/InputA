@@ -73,7 +73,7 @@ fun LanguagePickerScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LevelSlider(
+            if (!viewModel.isGuest) LevelSlider(
                 level = state.languageLevel,
                 onLevel = viewModel::setLanguageLevel,
                 modifier = Modifier

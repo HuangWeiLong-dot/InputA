@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 @Singleton
 class WordMeanings @Inject constructor(
     private val api: LingqApi,
+    private val session: SessionStore,
     private val translator: WordTranslator,
     private val settings: SettingsStore,
     private val meaningCache: WordMeaningCacheStore,
@@ -36,7 +37,7 @@ class WordMeanings @Inject constructor(
 
     /** 同步读本地词典缓存；无命中返回 null。不触发网络。 */
     fun peekDictionary(language: String, term: String): WordMeaningCacheStore.DictionaryHit? =
-        meaningCache.getDictionary(language, term)
+        if (session.isGuest) null else meaningCache.getDictionary(language, term)
 
     /** 同步读本地译文缓存；无命中或关掉翻译开关时返回 null。 */
     fun peekTranslation(language: String, term: String): WordMeaningCacheStore.TranslationHit? {
@@ -58,6 +59,7 @@ class WordMeanings @Inject constructor(
         !hit.translation.hasSource || meaningCache.isStale(hit.fetchedAt)
 
     suspend fun dictionary(language: String, term: String): List<Meaning> {
+        if (session.isGuest) return emptyList()
         val cached = meaningCache.getDictionary(language, term)
         return try {
             val result = api.meanings(language, term)

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,6 +41,9 @@ import com.inputa.next.core.design.LqColors
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
+import com.inputa.next.core.design.RawText
+import com.inputa.next.core.design.SecondaryButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.inputa.next.core.design.Text
 import com.inputa.next.core.design.localized
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -62,6 +64,9 @@ fun LoginScreen(
     onToken: (String) -> Unit,
     onTokenMode: (Boolean) -> Unit,
     onSubmit: () -> Unit,
+    onRecent: () -> Unit,
+    onForget: () -> Unit,
+    onGuest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -79,7 +84,7 @@ fun LoginScreen(
                     .padding(horizontal = LqSpace.xxl, vertical = LqSpace.xxxl),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         painter = painterResource(R.drawable.ic_launcher_foreground),
                         contentDescription = null,
@@ -87,10 +92,32 @@ fun LoginScreen(
                             .clip(RoundedCornerShape(17.dp))
                             .background(colorResource(R.color.ic_launcher_background)),
                     )
-                    Spacer(Modifier.width(LqSpace.md))
+                    Spacer(Modifier.height(LqSpace.md))
                     Text("InputA", color = LqColors.textStrong, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(LqSpace.xxxl))
+                Spacer(Modifier.height(LqSpace.xl))
+                state.recentUsername?.let { name ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = LqRadius.card,
+                        colors = CardDefaults.defaultColors(color = LqColors.surface),
+                        insideMargin = PaddingValues(LqSpace.lg),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Last account", color = LqColors.muted, fontSize = 12.sp)
+                                RawText(name, color = LqColors.textStrong, fontWeight = FontWeight.Medium,
+                                    fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                            TextButton(text = localized("Forget"), onClick = onForget, enabled = !state.loading)
+                        }
+                        SecondaryButton(
+                            label = "Sign in", onClick = onRecent, modifier = Modifier.fillMaxWidth(),
+                            enabled = !state.loading,
+                        )
+                    }
+                    Spacer(Modifier.height(LqSpace.xl))
+                }
                 Text("Sign in to your LingQ account", color = LqColors.textStrong, fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(LqSpace.lg))
@@ -167,6 +194,13 @@ fun LoginScreen(
                         loading = state.loading,
                     )
                 }
+                Spacer(Modifier.height(LqSpace.lg))
+                SecondaryButton(
+                    label = "Continue without signing in",
+                    onClick = onGuest,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.loading,
+                )
                 Spacer(Modifier.height(LqSpace.lg))
                 Text(
                     text = "For personal testing only. Connects directly to LingQ; your password is never stored.",

@@ -30,8 +30,13 @@ class LessonCompletionStore @Inject constructor(@ApplicationContext context: Con
 data class LinkedWord(val language: String, val term: String)
 
 @Singleton
-class WordNotes @Inject constructor(@ApplicationContext context: Context) {
-    private val prefs = context.getSharedPreferences("inputa_next_word_notes", Context.MODE_PRIVATE)
+class WordNotes @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val session: com.inputa.next.core.data.SessionStore,
+) {
+    private val prefs get() = context.getSharedPreferences(
+        if (session.isGuest) "inputa_next_guest_word_notes" else "inputa_next_word_notes", Context.MODE_PRIVATE,
+    )
 
     private fun key(word: LinkedWord) =
         "${normalizeLanguage(word.language)}:${word.term.trim().lowercase()}"

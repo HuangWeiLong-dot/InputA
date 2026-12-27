@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 登录会话。token 只写入 EncryptedSharedPreferences，不落日志、不进仓库。
  *
  * LingQ 用的是 DRF Token（`Authorization: Token <token>`），长期有效；
- * 退出登录时连 token 一起清掉。
+ * 退出时移除活动会话，只保留一个加密的最近账号供用户主动重新验证。
  */
 @Singleton
 class SessionStore @Inject constructor(
@@ -39,6 +39,23 @@ class SessionStore @Inject constructor(
     fun username(): String? = prefs.getString(KEY_USERNAME, null)
 
     fun isLoggedIn(): Boolean = !token().isNullOrBlank()
+
+    private val _guest = MutableStateFlow(prefs.getBoolean(KEY_GUEST, false))
+    val guestChanges = _guest.asStateFlow()
+    val isGuest: Boolean get() = _guest.value
+
+    fun recentUsername(): String? = prefs.getString(KEY_RECENT_NAME, null) ?: username()
+
+    fun recentToken(): String? = prefs.getString(KEY_RECENT_TOKEN, null) ?: token()
+
+    fun forgetAccount() {
+        prefs.edit().remove(KEY_RECENT_NAME).remove(KEY_RECENT_TOKEN).apply()
+    }
+
+    fun enterGuest() {
+        prefs.edit().remove(KEY_TOKEN).remove(KEY_USERNAME).putBoolean(KEY_GUEST, true).apply()
+        _guest.value = true
+    }
 
     /** 用户手动选过的语言；null 表示还没选过，由 profile 决定。 */
     fun storedLanguage(): String? =
@@ -78,12 +95,27 @@ class SessionStore @Inject constructor(
     }
 
     fun save(token: String, username: String) {
-        prefs.edit().putString(KEY_TOKEN, token).putString(KEY_USERNAME, username).apply()
+        prefs.edit()
+            .putString(KEY_TOKEN, token)
+            .putString(KEY_USERNAME, username)
+            .putString(KEY_RECENT_TOKEN, token)
+            .putString(KEY_RECENT_NAME, username)
+            .remove(KEY_GUEST)
+            .apply()
+        _guest.value = false
     }
 
     fun clear() {
         suggestedLevels.clear()
-        prefs.edit().clear().apply()
+        val lastName = recentUsername()
+        val lastToken = recentToken()
+        prefs.edit().clear().apply {
+            if (!lastName.isNullOrBlank() && !lastToken.isNullOrBlank()) {
+                putString(KEY_RECENT_NAME, lastName)
+                putString(KEY_RECENT_TOKEN, lastToken)
+            }
+        }.apply()
+        _guest.value = false
         avatarDir().deleteRecursively()
         _language.value = normalizeLanguage(null)
     }
@@ -166,6 +198,9 @@ class SessionStore @Inject constructor(
 
     private companion object {
         const val KEY_TOKEN = "token"
+        const val KEY_GUEST = "guest"
+        const val KEY_RECENT_TOKEN = "recent_token"
+        const val KEY_RECENT_NAME = "recent_name"
         const val KEY_USERNAME = "username"
         const val KEY_DISPLAY_NAME = "display_name"
         const val KEY_AVATAR_PATH = "avatar_path"

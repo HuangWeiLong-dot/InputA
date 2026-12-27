@@ -18,9 +18,12 @@ import org.json.JSONObject
  */
 @Singleton
 class LocalWordStore @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
+    private val session: com.inputa.next.core.data.SessionStore,
 ) {
-    private val prefs = context.getSharedPreferences("inputa_next_words", Context.MODE_PRIVATE)
+    private val prefs get() = context.getSharedPreferences(
+        if (session.isGuest) "inputa_next_guest_words" else "inputa_next_words", Context.MODE_PRIVATE,
+    )
 
     /** key 统一为小写词形；只返回当前语言的记录。 */
     fun load(language: String): Map<String, Int> {

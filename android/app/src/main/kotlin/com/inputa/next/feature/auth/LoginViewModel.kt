@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val api: LingqApi,
+    private val session: com.inputa.next.core.data.SessionStore,
 ) : ViewModel() {
 
     data class State(
@@ -26,9 +27,10 @@ class LoginViewModel @Inject constructor(
         val loading: Boolean = false,
         val error: String? = null,
         val loggedIn: Boolean = false,
+        val recentUsername: String? = null,
     )
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(State(recentUsername = session.recentUsername()))
     val state: StateFlow<State> = _state.asStateFlow()
 
     fun setUsername(value: String) = _state.update { it.copy(username = value, error = null) }
@@ -39,11 +41,33 @@ class LoginViewModel @Inject constructor(
         _state.update { it.copy(tokenMode = enabled, error = null) }
     }
 
+    fun reset() {
+        _state.value = State(recentUsername = session.recentUsername())
+    }
+
+    fun enterGuest() {
+        if (_state.value.loading) return
+        session.enterGuest()
+        _state.value = State(loggedIn = true)
+    }
+
+    fun forgetAccount() {
+        if (_state.value.loading) return
+        session.forgetAccount()
+        _state.update { it.copy(recentUsername = null, error = null) }
+    }
+
+    fun signInRecent() {
+        if (_state.value.loading) return
+        val token = session.recentToken() ?: return
+        submitToken(token, session.recentUsername())
+    }
+
     fun submit() {
         val current = _state.value
         if (current.loading) return
         if (current.tokenMode) {
-            submitToken()
+            submitToken(current.token)
             return
         }
         if (current.username.isBlank() || current.password.isBlank()) {
@@ -54,7 +78,7 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = api.login(current.username, current.password)) {
                 is LoginResult.Success -> _state.update {
-                    it.copy(loading = false, loggedIn = true)
+                    State(loggedIn = true)
                 }
                 is LoginResult.Error -> _state.update {
                     it.copy(loading = false, error = result.message)
@@ -63,20 +87,24 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    private fun submitToken() {
-        val token = _state.value.token
+    private fun submitToken(token: String, rememberedName: String? = null) {
         if (token.isBlank()) {
             _state.update { it.copy(error = "Paste your LingQ token") }
             return
         }
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
-            when (val result = api.loginWithToken(token)) {
+            when (val result = api.loginWithToken(token, rememberedName)) {
                 is LoginResult.Success -> _state.update {
-                    it.copy(loading = false, loggedIn = true)
+                    State(loggedIn = true)
                 }
-                is LoginResult.Error -> _state.update {
-                    it.copy(loading = false, error = result.message)
+                is LoginResult.Error -> {
+                    if (rememberedName != null && result.message == "Token is invalid or expired") {
+                        session.forgetAccount()
+                    }
+                    _state.update {
+                        it.copy(loading = false, error = result.message, recentUsername = session.recentUsername())
+                    }
                 }
             }
         }
