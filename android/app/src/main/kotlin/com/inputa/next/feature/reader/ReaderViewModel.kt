@@ -19,6 +19,7 @@ import com.inputa.next.core.data.ReaderSentence
 import com.inputa.next.core.data.ReaderToken
 import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.WordMeanings
+import com.inputa.next.core.data.WordTranslation
 import com.inputa.next.core.data.WordTranslator
 import com.inputa.next.core.data.local.AiWordCacheStore
 import com.inputa.next.core.data.local.LocalLessonStore
@@ -124,7 +125,7 @@ class ReaderViewModel @Inject constructor(
         val meanings: List<Meaning> = emptyList(),
         val meaningsLoading: Boolean = false,
         /** 弹窗最后一行的机器译文（默认中文）；null 表示还没回来或已关闭。 */
-        val machine: String? = null,
+        val machine: WordTranslation? = null,
         val target: String? = null,
         val note: String = "",
         val links: List<LinkedWord> = emptyList(),
@@ -503,7 +504,7 @@ class ReaderViewModel @Inject constructor(
         machineJob?.cancel()
         val cached = wordMeanings.peekTranslation(source, term, target)
         _state.update {
-            it.copy(target = target, machine = cached?.text, machineLoading = cached == null)
+            it.copy(target = target, machine = cached?.translation, machineLoading = cached == null)
         }
         if (cached != null && !wordMeanings.isTranslationStale(cached)) return
         machineJob = viewModelScope.launch {

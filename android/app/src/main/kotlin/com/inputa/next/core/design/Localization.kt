@@ -227,9 +227,13 @@ private val ZH: Map<String, String> = mapOf(
     "No translation available" to "暂无释义",
     "Sentence" to "句子",
     "Translating…" to "正在翻译…",
-    "LingQ dictionary entries stay as they are; the last line of the popup is translated into this language." to
-        "LingQ 的词典释义保持原样，只有弹窗最后一行会翻译成这种语言。",
+    "LingQ meanings are shown separately. The translation section uses this language." to
+        "LingQ 释义单独显示，弹窗的翻译区使用此语言。",
     "Translation" to "翻译",
+    "Youdao" to "有道",
+    "Cached translation" to "缓存译文",
+    "Show all meanings" to "展开全部释义",
+    "Collapse" to "收起",
     "Translate tapped words and long-pressed sentences into the language above." to
         "点选的单词和长按的句子都会翻译成上面选的语言。",
     "Automatic translation covers vocabulary and review cards too. Choosing a language in the word popup requests a translation even when automatic translation is off. Translation sends the selected text to Youdao (dict.youdao.com) or Bing (cn.bing.com). AI explanations send the word and sentence to your configured AI endpoint." to

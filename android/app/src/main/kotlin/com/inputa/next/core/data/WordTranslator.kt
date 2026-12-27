@@ -15,6 +15,15 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+/** 原始译文分开保存，词库和复习仍可使用合并后的文本。 */
+data class WordTranslation(
+    val text: String,
+    val youdao: String? = null,
+    val bing: String? = null,
+) {
+    val hasSource: Boolean get() = youdao != null || bing != null
+}
+
 /**
  * 点词弹窗最后一行 / 长按句子 / 词卡详情的机器翻译。
  *
@@ -73,11 +82,7 @@ class WordTranslator @Inject constructor(
         data object Failed : SentenceResult
     }
 
-    /** 把 [text] 翻译成 [target]（`zh` / `en` / `ja` / `ko`）；失败返回 null。 */
-    suspend fun translate(text: String, target: String, source: String?): String? =
-        translateWord(text, target, source)
-
-    /** 同步窥探内存 / 持久译文缓存；无命中返回 null。 */
+    /** 兼容旧版无来源的单词缓存，读取时仍需后台重新查询来源。 */
     fun peekCached(text: String, target: String, source: String?): String? {
         val targetCode = normalize(target) ?: return null
         val sourceCode = normalize(source)
@@ -121,11 +126,11 @@ class WordTranslator @Inject constructor(
             SentenceResult.Translated(value)
         }
 
-    private suspend fun translateWord(
+    suspend fun translateWord(
         text: String,
         target: String,
         source: String?,
-    ): String? = withContext(Dispatchers.IO) {
+    ): WordTranslation? = withContext(Dispatchers.IO) {
         val targetCode = normalize(target) ?: return@withContext null
         val sourceCode = normalize(source)
         // 规范化空白后再做键，避免 " word " 与 "word" 各存一份；不做小写化，避免破坏大小写语义。
@@ -133,8 +138,6 @@ class WordTranslator @Inject constructor(
         if (input.isEmpty()) return@withContext null
         if (sourceCode == targetCode) return@withContext null
 
-        val key = cacheKey(KIND_WORD, sourceCode, targetCode, input)
-        cacheGet(key)?.let { return@withContext it }
 
         // 有道词库（ec/jc/kc）返回的永远是中文释义，只有目标语言是中文时才能用；
         // 目标语言是英/日/韩时必须只走 Bing，否则会拼出「中文；English」这种混合内容。
@@ -150,11 +153,10 @@ class WordTranslator @Inject constructor(
         } else {
             runCatching { bing(input, targetCode, sourceCode) }.getOrNull()
         }
-        val result = merge(dictionary, machine)
-
-        val value = result?.trim()?.takeIf { it.isNotEmpty() && !it.equals(input, ignoreCase = true) }
-        if (value != null) cachePut(key, value)
-        value
+        val youdao = dictionary?.trim()?.takeIf { it.isNotEmpty() && !it.equals(input, ignoreCase = true) }
+        val bing = machine?.trim()?.takeIf { it.isNotEmpty() && !it.equals(input, ignoreCase = true) }
+        val value = merge(youdao, bing) ?: return@withContext null
+        WordTranslation(value, youdao, bing)
     }
 
     private fun cacheKey(kind: Char, source: String?, target: String, input: String): String? {

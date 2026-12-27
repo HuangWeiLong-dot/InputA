@@ -145,6 +145,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inputa.next.core.data.Meaning
+import com.inputa.next.core.data.WordTranslation
 import com.inputa.next.core.data.ReaderSentence
 import com.inputa.next.core.data.ReaderToken
 import com.inputa.next.core.design.LqColors
@@ -2194,7 +2195,7 @@ private fun WordPopup(
     onExplain: () -> Unit,
     meanings: List<Meaning>,
     meaningsLoading: Boolean,
-    machine: String?,
+    machine: WordTranslation?,
     machineLoading: Boolean,
     meaningsCachedAt: Long?,
     target: String?,
@@ -2306,19 +2307,32 @@ private fun WordPopup(
                 )
             }
         }
+        val lingqFallback = meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text
         if (target != null) {
             Spacer(Modifier.height(LqSpace.sm))
-            val result = machine ?: meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text
             Column(
                 Modifier.fillMaxWidth().background(LqColors.surface, RoundedCornerShape(LqRadius.card))
                     .padding(LqSpace.md),
             ) {
-                RawText(languageBadge(target), color = LqColors.blue, fontSize = LqType.caption)
-                Spacer(Modifier.height(LqSpace.xs))
-                RawText(
-                    result ?: localized(if (machineLoading) "Looking up…" else "No translation available"),
-                    color = LqColors.textStrong, fontSize = LqType.body, fontWeight = FontWeight.Medium,
-                )
+                val translations = when {
+                    machine == null && lingqFallback != null -> listOf("LingQ" to lingqFallback)
+                    machine == null -> emptyList()
+                    !machine.hasSource -> listOf(localized("Cached translation") to machine.text)
+                    machine.youdao == machine.bing -> listOf(localized("Youdao") + " · Bing" to machine.text)
+                    else -> listOfNotNull(
+                        machine.youdao?.let { localized("Youdao") to it },
+                        machine.bing?.let { "Bing" to it },
+                    )
+                }
+                if (translations.isEmpty()) {
+                    Text(if (machineLoading) "Looking up…" else "No translation available", color = LqColors.muted)
+                }
+                translations.forEachIndexed { index, (provider, value) ->
+                    if (index > 0) Spacer(Modifier.height(LqSpace.md))
+                    RawText("$provider · ${languageBadge(target)}", color = LqColors.blue, fontSize = LqType.caption)
+                    Spacer(Modifier.height(LqSpace.xs))
+                    RawText(value, color = LqColors.textStrong, fontSize = LqType.body, fontWeight = FontWeight.Medium)
+                }
             }
         }
         LinkedWordDetails(note, links)
@@ -2326,7 +2340,7 @@ private fun WordPopup(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
             if (target != null) {
                 WordAction("Link meaning", LqIcons.Link, Modifier.weight(1f)) {
-                    val initial = machine ?: meanings.firstOrNull { it.locale?.substringBefore('-') == target }?.text
+                    val initial = machine?.youdao ?: machine?.bing ?: machine?.text ?: lingqFallback
                     onEdit(WordEdit(source, target, initial.orEmpty()))
                 }
             }
@@ -2572,11 +2586,35 @@ private fun MeaningList(meanings: List<Meaning>, loading: Boolean, inline: Strin
         addAll(meanings.take(room))
         if (extra != null && none { it.text == extra.text }) add(extra)
     }.take(4)
+    var expanded by remember { mutableStateOf(false) }
     when {
         loading && entries.isEmpty() -> MeaningBox(localized("Looking up…"))
         entries.isEmpty() -> MeaningBox(localized("No translation available"))
         else -> Column(verticalArrangement = Arrangement.spacedBy(LqSpace.sm)) {
-            entries.forEach { meaning ->
+            val canExpand = entries.size > 1
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(LqRadius.control))
+                    .clickable(enabled = canExpand) { expanded = !expanded }
+                    .padding(vertical = LqSpace.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RawText("LingQ", color = LqColors.blue, fontSize = LqType.caption, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                if (canExpand) {
+                    val action = if (expanded) localized("Collapse") else localized("Show all meanings")
+                    RawText("$action (${entries.size})", color = LqColors.muted, fontSize = LqType.caption)
+                    Spacer(Modifier.width(LqSpace.xs))
+                    Icon(
+                        if (expanded) LqIcons.ChevronUp else LqIcons.ChevronDown,
+                        contentDescription = null,
+                        tint = LqColors.muted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            val visible = if (expanded) entries else entries.take(1)
+            visible.forEach { meaning ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

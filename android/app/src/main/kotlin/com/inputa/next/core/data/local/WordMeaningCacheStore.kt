@@ -2,6 +2,7 @@ package com.inputa.next.core.data.local
 
 import android.content.Context
 import com.inputa.next.core.data.Meaning
+import com.inputa.next.core.data.WordTranslation
 import com.inputa.next.core.data.string
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -40,9 +41,11 @@ class WordMeaningCacheStore @Inject constructor(
     )
 
     data class TranslationHit(
-        val text: String,
+        val translation: WordTranslation,
         val fetchedAt: Long,
-    )
+    ) {
+        val text: String get() = translation.text
+    }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
@@ -93,12 +96,11 @@ class WordMeaningCacheStore @Inject constructor(
         learningLanguage: String,
         targetLanguage: String,
         term: String,
-        text: String,
+        value: WordTranslation,
     ) {
-        val value = text.trim()
-        if (value.isEmpty()) return
+        if (value.text.isBlank()) return
         val key = translationKey(learningLanguage, targetLanguage, term) ?: return
-        val hit = TranslationHit(text = value, fetchedAt = System.currentTimeMillis())
+        val hit = TranslationHit(translation = value, fetchedAt = System.currentTimeMillis())
         synchronized(lock) {
             translations[key] = hit
             persistTranslationsLocked()
@@ -114,7 +116,7 @@ class WordMeaningCacheStore @Inject constructor(
     fun putRawTranslation(cacheKey: String, text: String) {
         val value = text.trim()
         if (cacheKey.isBlank() || value.isEmpty()) return
-        val hit = TranslationHit(text = value, fetchedAt = System.currentTimeMillis())
+        val hit = TranslationHit(translation = WordTranslation(value), fetchedAt = System.currentTimeMillis())
         synchronized(lock) {
             translations[cacheKey] = hit
             persistTranslationsLocked()
@@ -192,6 +194,8 @@ class WordMeaningCacheStore @Inject constructor(
                     buildJsonObject {
                         put("key", key)
                         put("text", hit.text)
+                        hit.translation.youdao?.let { put("youdao", it) }
+                        hit.translation.bing?.let { put("bing", it) }
                         put("fetchedAt", hit.fetchedAt)
                     },
                 )
@@ -233,7 +237,8 @@ class WordMeaningCacheStore @Inject constructor(
                 val key = obj.string("key") ?: return@forEach
                 val text = obj.string("text")?.takeIf { it.isNotBlank() } ?: return@forEach
                 val fetchedAt = obj.longValue("fetchedAt")
-                translations[key] = TranslationHit(text = text, fetchedAt = fetchedAt)
+                val translation = WordTranslation(text, obj.string("youdao"), obj.string("bing"))
+                translations[key] = TranslationHit(translation, fetchedAt)
             }
         }
         while (translations.size > MAX_ENTRIES) {

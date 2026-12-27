@@ -1,8 +1,22 @@
 package com.inputa.next.feature.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import com.inputa.next.R
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,9 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +39,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.inputa.next.core.design.LqColors
-import com.inputa.next.core.design.LqIcons
 import com.inputa.next.core.design.LqRadius
 import com.inputa.next.core.design.LqSpace
 import com.inputa.next.core.design.PrimaryButton
@@ -53,124 +64,117 @@ fun LoginScreen(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 内容自带底部留白，这里只让 Scaffold 负责状态栏与导航栏，
-    // 避免和输入法 inset 叠两层。
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = LqColors.bg,
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = LqSpace.xxl),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Spacer(Modifier.height(56.dp))
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(LqColors.blueSoft),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.widthIn(max = 430.dp).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = LqSpace.xxl, vertical = LqSpace.xxxl),
+                verticalArrangement = Arrangement.Center,
             ) {
-                Icon(
-                    imageVector = LqIcons.Bot,
-                    contentDescription = null,
-                    tint = LqColors.green,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-            Spacer(Modifier.height(LqSpace.xl))
-            Text(
-                text = "InputA",
-                color = LqColors.textStrong,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(LqSpace.xs))
-            Text(
-                text = "Sign in to your LingQ account",
-                color = LqColors.muted,
-                fontSize = 14.sp,
-            )
-            Spacer(Modifier.height(LqSpace.xl))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                TabRow(
-                    tabs = listOf(localized("Password"), localized("Token")),
-                    selectedTabIndex = if (state.tokenMode) 1 else 0,
-                    onTabSelected = { onTokenMode(it == 1) },
-                    modifier = Modifier.width(224.dp),
-                    minWidth = 100.dp,
-                    maxWidth = 106.dp,
-                    cornerRadius = LqRadius.control,
-                )
-            }
-            Spacer(Modifier.height(LqSpace.xl))
-
-            if (state.tokenMode) {
-                LoginField(
-                    value = state.token,
-                    onValueChange = onToken,
-                    label = "LingQ Token",
-                    imeAction = ImeAction.Done,
-                )
-                Spacer(Modifier.height(LqSpace.md))
-                Text(
-                    text = "Open LingQ in a desktop browser → F12 → Network → any www.lingq.com/api request → " +
-                        "copy everything after \"Authorization: Token\" in the request headers.",
-                    color = LqColors.muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                LoginField(
-                    value = state.username,
-                    onValueChange = onUsername,
-                    label = "Username or email",
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        modifier = Modifier.size(58.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(colorResource(R.color.ic_launcher_background)),
+                    )
+                    Spacer(Modifier.width(LqSpace.md))
+                    Text("InputA", color = LqColors.textStrong, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(LqSpace.xxxl))
+                Text("Sign in to your LingQ account", color = LqColors.textStrong, fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(LqSpace.lg))
-                LoginField(
-                    value = state.password,
-                    onValueChange = onPassword,
-                    label = "Password",
-                    password = true,
-                    imeAction = ImeAction.Done,
-                )
-            }
-
-            state.error?.let {
-                Spacer(Modifier.height(LqSpace.md))
-                Text(
-                    text = it,
-                    color = LqColors.red,
-                    fontSize = 13.sp,
+                Card(
                     modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = LqRadius.card,
+                    colors = CardDefaults.defaultColors(color = LqColors.surface),
+                    insideMargin = PaddingValues(LqSpace.lg),
+                ) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TabRow(
+                            tabs = listOf(localized("Password"), localized("Token")),
+                            selectedTabIndex = if (state.tokenMode) 1 else 0,
+                            onTabSelected = { if (!state.loading) onTokenMode(it == 1) },
+                            modifier = Modifier.fillMaxWidth(),
+                            minWidth = 90.dp,
+                            maxWidth = 180.dp,
+                            cornerRadius = LqRadius.control,
+                        )
+                    }
+                    Spacer(Modifier.height(LqSpace.xl))
+                    if (state.tokenMode) {
+                        LoginField(
+                            value = state.token,
+                            onValueChange = onToken,
+                            label = "LingQ Token",
+                            password = true,
+                            imeAction = ImeAction.Done,
+                        )
+                        Spacer(Modifier.height(LqSpace.md))
+                        Text(
+                            text = "Open LingQ in a desktop browser → F12 → Network → any www.lingq.com/api request → " +
+                                "copy everything after \"Authorization: Token\" in the request headers.",
+                            color = LqColors.muted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LoginField(
+                            value = state.username,
+                            onValueChange = onUsername,
+                            label = "Username or email",
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next,
+                        )
+                        Spacer(Modifier.height(LqSpace.lg))
+                        LoginField(
+                            value = state.password,
+                            onValueChange = onPassword,
+                            label = "Password",
+                            password = true,
+                            imeAction = ImeAction.Done,
+                        )
+                    }
+
+                    state.error?.let {
+                        Spacer(Modifier.height(LqSpace.md))
+                        Text(
+                            text = it,
+                            color = LqColors.red,
+                            fontSize = 13.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    Spacer(Modifier.height(LqSpace.xxl))
+                    PrimaryButton(
+                        label = when {
+                            state.loading -> "Signing in…"
+                            state.tokenMode -> "Sign in with token"
+                            else -> "Sign in"
+                        },
+                        onClick = onSubmit,
+                        loading = state.loading,
+                    )
+                }
+                Spacer(Modifier.height(LqSpace.lg))
+                Text(
+                    text = "For personal testing only. Connects directly to LingQ; your password is never stored.",
+                    color = LqColors.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                 )
             }
-
-            Spacer(Modifier.height(LqSpace.xxl))
-            PrimaryButton(
-                label = when {
-                    state.loading -> "Signing in…"
-                    state.tokenMode -> "Sign in with token"
-                    else -> "Sign in"
-                },
-                onClick = onSubmit,
-                enabled = !state.loading,
-            )
-            Spacer(Modifier.height(LqSpace.lg))
-            Text(
-                text = "For personal testing only. Connects directly to LingQ; your password is never stored.",
-                color = LqColors.muted,
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -200,7 +204,7 @@ private fun LoginField(
             VisualTransformation.None
         },
         colors = TextFieldDefaults.textFieldColors(
-            backgroundColor = LqColors.surface,
+            backgroundColor = LqColors.surfaceHigh,
             labelColor = LqColors.muted,
             borderColor = LqColors.blue,
         ),
