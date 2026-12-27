@@ -920,13 +920,14 @@ private fun ReaderBody(
             )
             val widthPx = constraints.maxWidth - 2 * with(density) { LqSpace.xxl.roundToPx() }
             val heightPx = constraints.maxHeight
+            val adjacentGap = density.adjacentWordGap(fontSize, fullHeightGlyphs, wordSpacing)
             val gapPx = with(density) { sentenceGap.roundToPx() }
             val paragraphGapPx = with(density) { paragraphGap.roundToPx() }
             // 版面参数一变就重新量：分页结果必须和真实绘制高度一致。
             // 切页只跟排版有关；词状态只改颜色，不影响行高，别把它写进 key，
             // 否则每点一个新词都会整页重新量一遍，翻页器跟着闪。
             val breaks = remember(
-                sentences, textStyle, density, paragraphSpacing, wordSpacing, widthPx, heightPx,
+                sentences, textStyle, density, paragraphSpacing, wordSpacing, adjacentGap, widthPx, heightPx,
             ) {
                 measurePageBreaks(
                     sentences = sentences,
@@ -939,6 +940,7 @@ private fun ReaderBody(
                     gapPx = gapPx,
                     paragraphGapPx = paragraphGapPx,
                     wordSpacing = wordSpacing,
+                    adjacentGap = adjacentGap,
                 )
             }
             LaunchedEffect(breaks) {
@@ -1070,6 +1072,21 @@ private fun wordLevel(token: ReaderToken, wordStates: Map<String, WordState>): I
     return (local as? WordState.Lingq)?.level?.takeIf { it in 1..4 }
 }
 
+private const val CHIP_PADDING_EM = 0.09f
+private val WordOutlineGap = 2.dp
+private val WordOutlineWidth = 2.dp
+
+// 无空格的相邻词各留一侧底色内边距，再给选中框留位。测量和显示共用同一词距。
+private fun androidx.compose.ui.unit.Density.adjacentWordGap(
+    fontSize: Float,
+    fullHeightGlyphs: Boolean,
+    wordSpacing: Float,
+): Float {
+    if (!fullHeightGlyphs) return wordSpacing
+    val padding = fontSize.sp.toDp() * (2f * CHIP_PADDING_EM)
+    return (padding + WordOutlineGap + WordOutlineWidth + wordSpacing.sp.toDp()).toSp().value
+}
+
 /**
  * 正文渲染：逐词拼 AnnotatedString，词状态只影响颜色/圆角色块/虚线，
  * 不改变排版；tokenRanges 供点击命中与选中描边。
@@ -1078,6 +1095,7 @@ private fun renderSentence(
     sentence: ReaderSentence,
     wordStates: Map<String, WordState>,
     wordSpacing: Float,
+    adjacentGap: Float,
 ): RenderedSentence {
     val builder = AnnotatedString.Builder()
     val tokenRanges = MutableList(sentence.tokens.size) { IntRange.EMPTY }
@@ -1100,9 +1118,9 @@ private fun renderSentence(
         if (end <= start || start < cursor) return@forEachIndexed
         if (start > cursor) {
             appendGap(sentence.text.substring(cursor, start))
-        } else if (cursor > 0 && wordSpacing > 0f) {
+        } else if (cursor > 0 && adjacentGap > 0f) {
             // 无空格的相邻词用一个 em 宽的显示间隔；原文和查询始终使用原始偏移。
-            builder.pushStyle(SpanStyle(fontSize = wordSpacing.sp, letterSpacing = 0.sp))
+            builder.pushStyle(SpanStyle(fontSize = adjacentGap.sp, letterSpacing = 0.sp))
             builder.append('\u2003')
             builder.pop()
         }
@@ -1244,12 +1262,11 @@ private fun chipRectsOf(
     val advance = paint.measureText(text, start, end)
     if (ink.isEmpty || advance <= 0f) return@mapNotNull null
     val scale = (span.right - span.left) / advance
-    val padY = paint.textSize * 0.09f
     Rect(
         left = span.left + ink.left * scale - padPx,
-        top = baseline + ink.top - padY,
+        top = baseline + ink.top - padPx,
         right = span.left + ink.right * scale + padPx,
-        bottom = baseline + ink.bottom + padY,
+        bottom = baseline + ink.bottom + padPx,
     )
 }
 
@@ -1274,13 +1291,14 @@ private fun measurePageBreaks(
     gapPx: Int,
     paragraphGapPx: Int,
     wordSpacing: Float,
+    adjacentGap: Float,
 ): List<List<PageFragment>> {
     if (widthPx <= 0 || heightPx <= 0) return emptyList()
     val pages = mutableListOf<List<PageFragment>>()
     var fragments = mutableListOf<PageFragment>()
     var used = 0
     sentences.forEachIndexed { index, sentence ->
-        val rendered = renderSentence(sentence, wordStates, wordSpacing)
+        val rendered = renderSentence(sentence, wordStates, wordSpacing, adjacentGap)
         val measured = measurer.measure(
             text = rendered.text,
             style = if (sentence.readings.isEmpty()) style else style.copy(lineHeight = style.lineHeight * 1.4f),
@@ -1341,7 +1359,7 @@ private class GlyphBand(val ascentPx: Float, val descentPx: Float)
 /** 中日韩/泰文的字形几乎占满字身，需要用满格字来量色块高度。 */
 private fun usesFullHeightGlyphs(language: String): Boolean {
     val code = language.lowercase()
-    return code.startsWith("zh") || code.startsWith("ja") || code.startsWith("ko") || code.startsWith("th")
+    return code.startsWith("yue") || code.startsWith("zh") || code.startsWith("ja") || code.startsWith("ko") || code.startsWith("th")
 }
 
 /**
@@ -1391,11 +1409,12 @@ private fun SentenceText(
     // onTextLayout 才回来 —— 这就是点击时色块闪一下的原因。
     var layout by remember(sentence) { mutableStateOf<TextLayoutResult?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val rendered = remember(sentence, wordStates, wordSpacing) {
-        renderSentence(sentence, wordStates, wordSpacing)
+    val density = LocalDensity.current
+    val adjacentGap = density.adjacentWordGap(fontSize, fullHeightGlyphs, wordSpacing)
+    val rendered = remember(sentence, wordStates, wordSpacing, adjacentGap) {
+        renderSentence(sentence, wordStates, wordSpacing, adjacentGap)
     }
     // 色块高度跟着字形走，与行距、词距无关；圆角随色块大小一起缩放。
-    val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val fontSizePx = with(density) { fontSize.sp.toPx() }
     val band = remember(fullHeightGlyphs, fontSizePx) {
@@ -1414,12 +1433,10 @@ private fun SentenceText(
             with(density) { floatArrayOf(2.dp.toPx(), 2.dp.toPx()) },
         )
     }
-    // 横向留白：拉丁文外扩一点，字不会被色块边缘切到；中日韩的字身自带留白，
-    // 只留一点点把相邻词的色块分开。
-    val padX = fontSizePx * if (fullHeightGlyphs) 0.025f else 0.075f
-    // 选中词：LingQ 的金色实线框，色块外留 2dp 空隙，与色块明确分开。
-    val outlineGapPx = with(density) { 2.dp.toPx() }
-    val outlineWidthPx = with(density) { 2.dp.toPx() }
+    // 从字形实际墨迹向四边等量扩展，不把字身自带的留白算进内边距。
+    val chipPadding = fontSizePx * CHIP_PADDING_EM
+    val outlineGapPx = with(density) { WordOutlineGap.toPx() }
+    val outlineWidthPx = with(density) { WordOutlineWidth.toPx() }
     var draggingRange by remember(sentence) { mutableStateOf<IntRange?>(null) }
     val onHold by rememberUpdatedState(onSentenceLongPress)
     val onTap by rememberUpdatedState(onToken)
@@ -1434,20 +1451,20 @@ private fun SentenceText(
         }
     }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
-    val chipShapes = remember(layout, rendered, fragment, glyphPaint, padX) {
+    val chipShapes = remember(layout, rendered, fragment, glyphPaint, chipPadding) {
         val result = layout ?: return@remember emptyList<ChipShape>()
         rendered.highlights.mapNotNull { highlight ->
             val rects = chipRectsOf(
                 result = result,
                 range = highlight.range,
                 fragment = fragment,
-                padPx = padX,
+                padPx = chipPadding,
                 paint = glyphPaint,
             )
             if (rects.isEmpty()) null else ChipShape(highlight.color, highlight.dashed, rects)
         }
     }
-    val selectionRects = remember(layout, selectedRanges, fragment, glyphPaint, padX) {
+    val selectionRects = remember(layout, selectedRanges, fragment, glyphPaint, chipPadding) {
         val result = layout
         if (result == null) {
             emptyList()
@@ -1456,7 +1473,7 @@ private fun SentenceText(
                 result = result,
                 range = range,
                 fragment = fragment,
-                padPx = padX,
+                padPx = chipPadding,
                 paint = glyphPaint,
             ) }
         }
