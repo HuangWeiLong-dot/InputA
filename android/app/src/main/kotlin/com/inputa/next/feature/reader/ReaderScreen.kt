@@ -1255,18 +1255,62 @@ private fun lineSpansOf(result: TextLayoutResult, range: IntRange): List<LineSpa
     return spans
 }
 
+/**
+ * 每行按词的墨迹中心取中位数，避免个别下伸字母或标点带偏整行。
+ * 使用全部词（包括已掌握的词），切换熟练度、选词时色块不会跳动。
+ */
+private fun lineChipTops(
+    layout: TextLayoutResult,
+    ranges: List<IntRange>,
+    band: GlyphBand,
+    fragment: PageFragment?,
+): Map<Int, Float> {
+    val text = layout.layoutInput.text.text
+    val inkByLine = mutableMapOf<Int, MutableList<android.graphics.Rect>>()
+    val visible = fragment?.lines ?: (0 until layout.lineCount)
+    for (range in ranges) {
+        if (range.isEmpty() || range.last >= text.length) continue
+        val first = maxOf(visible.first, layout.getLineForOffset(range.first))
+        val last = minOf(visible.last, layout.getLineForOffset(range.last))
+        for (line in first..last) {
+            val start = maxOf(range.first, layout.getLineStart(line))
+            val end = minOf(range.last + 1, layout.getLineEnd(line, visibleEnd = true))
+            if (end <= start) continue
+            val ink = android.graphics.Rect()
+            band.paint.getTextBounds(text, start, end, ink)
+            if (!ink.isEmpty) inkByLine.getOrPut(line) { mutableListOf() }.add(ink)
+        }
+    }
+    return inkByLine.mapValues { (line, words) ->
+        words.sortBy { it.exactCenterY() }
+        val center = (words[words.lastIndex / 2].exactCenterY() + words[words.size / 2].exactCenterY()) / 2f
+        // 为重音、下伸部预留空间。字形过高时，按整行外沿居中。
+        val upper = words.minOf { it.top }.toFloat()
+        val lower = words.maxOf { it.bottom }.toFloat()
+        val margin = band.paint.textSize * 0.06f
+        val minTop = lower + margin - band.heightPx
+        val maxTop = upper - margin
+        val offset = if (minTop <= maxTop) {
+            (center - band.heightPx / 2f).coerceIn(minTop, maxTop)
+        } else {
+            (upper + lower - band.heightPx) / 2f
+        }
+        (layout.getLineBaseline(line) + offset).roundToInt().toFloat()
+    }
+}
+
 /** 宽度跟随排版，整行共用同一基线和高度，避免大小写和下伸字母改变色块边缘。 */
 private fun chipRectsOf(
     result: TextLayoutResult,
     range: IntRange,
     fragment: PageFragment?,
     band: GlyphBand,
+    tops: Map<Int, Float>,
 ): List<Rect> = lineSpansOf(result, range).mapNotNull { span ->
     if (fragment != null && span.line !in fragment.lines) return@mapNotNull null
     if (span.right <= span.left) return@mapNotNull null
-    val baseline = result.getLineBaseline(span.line) +
+    val top = (tops[span.line] ?: return@mapNotNull null) +
         (if (fragment == null) 0 else fragment.rubyPadding - fragment.top)
-    val top = (baseline - band.ascentPx).roundToInt().toFloat()
     val start = maxOf(range.first, result.getLineStart(span.line))
     val end = minOf(range.last + 1, result.getLineEnd(span.line, visibleEnd = true))
     if (end <= start) return@mapNotNull null
@@ -1371,7 +1415,6 @@ private fun measurePageBreaks(
 // 每个字号只计算一次。统一取整高度，避免不同行的基线小数造成一像素的高差。
 private class GlyphBand(fontSizePx: Float, fullHeight: Boolean) {
     val heightPx = (fontSizePx * 1.25f).roundToInt().toFloat()
-    val ascentPx = fontSizePx * 0.95f
     val padX = fontSizePx * if (fullHeight) WORD_GAP_PER_SIDE_EM else 0.065f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = fontSizePx
@@ -1440,8 +1483,11 @@ private fun SentenceText(
         ?.takeIf { it.sentenceIndex == sentence.index }
         ?.let { listOf(it.tokenIndex..it.tokenIndex) }
     val selectedRanges = selectedTokens.orEmpty().mapNotNull { rendered.characters(it) }
+    val tops = remember(layout, rendered.tokenRanges, band, fragment) {
+        layout?.let { lineChipTops(it, rendered.tokenRanges, band, fragment) }.orEmpty()
+    }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
-    val chipShapes = remember(layout, rendered, fragment, band) {
+    val chipShapes = remember(layout, rendered, fragment, band, tops) {
         val result = layout ?: return@remember emptyList<ChipShape>()
         rendered.highlights.mapNotNull { highlight ->
             val rects = chipRectsOf(
@@ -1449,11 +1495,12 @@ private fun SentenceText(
                 range = highlight.range,
                 fragment = fragment,
                 band = band,
+                tops = tops,
             )
             if (rects.isEmpty()) null else ChipShape(highlight.color, highlight.dashed, rects)
         }
     }
-    val selectionRects = remember(layout, selectedRanges, fragment, band) {
+    val selectionRects = remember(layout, selectedRanges, fragment, band, tops) {
         val result = layout
         if (result == null) {
             emptyList()
@@ -1463,6 +1510,7 @@ private fun SentenceText(
                 range = range,
                 fragment = fragment,
                 band = band,
+                tops = tops,
             ) }
         }
     }
@@ -1533,7 +1581,7 @@ private fun SentenceText(
                 val result = layout
                 if (result != null && sentence.readings.isNotEmpty()) {
                     drawIntoCanvas { canvas ->
-                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, band.ascentPx)
+                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, tops)
                     }
                 }
             }
@@ -2807,7 +2855,7 @@ private fun drawReadings(
     sentence: ReaderSentence,
     rendered: RenderedSentence,
     fontSize: Float,
-    ascent: Float,
+    tops: Map<Int, Float>,
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = LqColors.text.toArgb()
@@ -2838,7 +2886,8 @@ private fun drawReadings(
             paint.textSize = fontSize * 0.46f
             paint.textScaleX = 1f
             paint.textScaleX = minOf(1f, (right - left) / paint.measureText(kana))
-            val baseline = layout.getLineBaseline(line) - ascent - fontSize * 0.1f
+            val top = tops[line] ?: continue
+            val baseline = top - fontSize * 0.1f
             canvas.drawText(kana, (left + right) / 2, baseline, paint)
         }
     }
