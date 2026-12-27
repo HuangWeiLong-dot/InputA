@@ -264,16 +264,16 @@ fun SettingsScreen(
 
             SettingsGroup("ACCOUNT") {
                 SettingRow(
-                    label = "Signed in as",
+                    label = if (viewModel.isGuest) "Guest" else "Signed in as",
                     value = displayName,
                     icon = LqIcons.Check,
                     onClick = { sheet = SettingsSheet.Profile },
                 )
                 SettingRow(
-                    label = "Sign Out",
+                    label = if (viewModel.isGuest) "Sign in" else "Sign Out",
                     value = null,
                     icon = LqIcons.LogOut,
-                    danger = true,
+                    danger = !viewModel.isGuest,
                     onClick = {
                         viewModel.signOut()
                         onSignedOut()

@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,16 +75,23 @@ fun PlaylistScreen(
     onOpenCustom: (LessonSummary) -> Unit,
     onEditCustom: (Int) -> Unit,
     onCreateCustom: () -> Unit,
+    searchLocal: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarkedLessons.collectAsStateWithLifecycle()
     val custom by viewModel.customLessons.collectAsStateWithLifecycle()
+    var pendingDelete by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf<Int?>(null)
+    }
     val imported by viewModel.importedLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
     val counts by viewModel.counts.collectAsStateWithLifecycle()
-    val customSorted = remember(custom) { custom.sortedByDescending { it.updatedAt } }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val customSorted = remember(custom, query) {
+        custom.filter { it.title.contains(query.trim(), ignoreCase = true) }.sortedByDescending { it.updatedAt }
+    }
     val importedSorted = remember(imported) { imported.sortedByDescending { it.importedAt } }
     val nowPlaying = player.entry
     val clearQueue: (() -> Unit)? = if (items.isNotEmpty()) viewModel::clear else null
@@ -101,8 +109,8 @@ fun PlaylistScreen(
         containerColor = LqColors.bg,
         topBar = {
             PageHeader(
-                title = localized("Lessons"),
-                subtitle = localized(lessonsSummary(
+                title = localized(if (searchLocal) "Explore" else "Lessons"),
+                subtitle = if (viewModel.isGuest) null else localized(lessonsSummary(
                     saved = bookmarks.size,
                     queued = items.size,
                     custom = customSorted.size,
@@ -122,95 +130,108 @@ fun PlaylistScreen(
                 bottom = 120.dp,
             ),
         ) {
-            // 1. 书签（原 Saved 页）
-            item(key = "bookmarks-header") {
-                LqQuietSectionHeader(title = "Bookmarks", count = bookmarks.size)
-            }
-            if (bookmarks.isEmpty()) {
-                item(key = "bookmarks-empty") {
-                    LqEmptyState(
-                        title = "No saved lessons",
-                        message = "Open a lesson and tap Bookmark to keep it here.",
-                        icon = LqIcons.Bookmark,
+            if (searchLocal) {
+                item(key = "search-local") {
+                    com.inputa.next.core.design.LqSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = localized("Search local lessons"),
+                        onSubmit = {},
                     )
+                    Spacer(Modifier.height(LqSpace.md))
                 }
             }
-            items(bookmarks, key = { "bookmark-${it.displayKey}" }) { lesson ->
-                LessonRowCard(
-                    lesson = lesson,
-                    stats = counts[lesson.id].takeUnless { lesson.isCourse },
-                    onClick = { onOpenLesson(lesson) },
-                ) {
-                    RowAction(LqIcons.Bookmarked, "Remove bookmark", LqColors.blue) {
-                        viewModel.removeBookmark(lesson)
+            if (!viewModel.isGuest) {
+                // 1. 书签（原 Saved 页）
+                item(key = "bookmarks-header") {
+                    LqQuietSectionHeader(title = "Bookmarks", count = bookmarks.size)
+                }
+                if (bookmarks.isEmpty()) {
+                    item(key = "bookmarks-empty") {
+                        LqEmptyState(
+                            title = "No saved lessons",
+                            message = "Open a lesson and tap Bookmark to keep it here.",
+                            icon = LqIcons.Bookmark,
+                        )
                     }
                 }
-                Spacer(Modifier.height(LqSpace.xs))
-            }
-
-            // 2. 播放队列
-            item(key = "queue-header") {
-                LqQuietSectionHeader(
-                    title = "Playlist",
-                    count = items.size,
-                    actionLabel = if (clearQueue != null) "Clear" else null,
-                    onAction = clearQueue,
-                )
-            }
-            if (nowPlaying != null) {
-                item(key = "now-playing") {
-                    NowPlayingCard(
-                        entry = nowPlaying,
-                        stats = counts[nowPlaying.lessonId],
-                        playing = player.playing,
-                        loading = player.preparing,
-                        positionMs = player.positionMs,
-                        durationMs = player.durationMs,
-                        error = player.error,
-                        onToggle = viewModel::toggle,
-                        canSkip = player.playlistLanguage != null &&
-                            items.count { !it.audioUrl.isNullOrBlank() } > 1 &&
-                            items.any { it.lessonId == nowPlaying.lessonId },
-                        onPrevious = viewModel::playPrevious,
-                        onNext = { viewModel.playNext() },
-                        onStop = viewModel::stop,
-                        onDismissError = viewModel::clearError,
-                    )
-                    Spacer(Modifier.height(LqSpace.sm))
-                }
-            }
-            items(items, key = { it.lessonId }) { entry ->
-                PlaylistRow(
-                    stats = counts[entry.lessonId],
-                    entry = entry,
-                    current = nowPlaying?.lessonId == entry.lessonId,
-                    playing = player.playing && nowPlaying?.lessonId == entry.lessonId,
-                    loading = player.preparing && nowPlaying?.lessonId == entry.lessonId,
-                    onPlay = {
-                        if (player.preparing && nowPlaying?.lessonId == entry.lessonId) return@PlaylistRow
-                        if (nowPlaying?.lessonId == entry.lessonId && player.error == null && player.durationMs > 0) {
-                            viewModel.toggle()
-                        } else {
-                            viewModel.play(entry)
+                items(bookmarks, key = { "bookmark-${it.displayKey}" }) { lesson ->
+                    LessonRowCard(
+                        lesson = lesson,
+                        stats = counts[lesson.id].takeUnless { lesson.isCourse },
+                        onClick = { onOpenLesson(lesson) },
+                    ) {
+                        RowAction(LqIcons.Bookmarked, "Remove bookmark", LqColors.blue) {
+                            viewModel.removeBookmark(lesson)
                         }
-                    },
-                    onRemove = { viewModel.remove(entry.lessonId) },
-                )
-                Spacer(Modifier.height(LqSpace.xs))
-            }
-            if (items.isEmpty()) {
-                item(key = "queue-empty") {
-                    LqEmptyState(
-                        title = "Your playlist is empty",
-                        message = "Add lessons from a lesson preview. They stay on this device and play from LingQ's audio.",
-                        icon = LqIcons.Headphones,
-                        actionLabel = "Browse lessons",
-                        onAction = onExplore,
-                        actionHeight = 48.dp,
+                    }
+                    Spacer(Modifier.height(LqSpace.xs))
+                }
+
+                // 2. 播放队列
+                item(key = "queue-header") {
+                    LqQuietSectionHeader(
+                        title = "Playlist",
+                        count = items.size,
+                        actionLabel = if (clearQueue != null) "Clear" else null,
+                        onAction = clearQueue,
                     )
                 }
-            }
+                if (nowPlaying != null) {
+                    item(key = "now-playing") {
+                        NowPlayingCard(
+                            entry = nowPlaying,
+                            stats = counts[nowPlaying.lessonId],
+                            playing = player.playing,
+                            loading = player.preparing,
+                            positionMs = player.positionMs,
+                            durationMs = player.durationMs,
+                            error = player.error,
+                            onToggle = viewModel::toggle,
+                            canSkip = player.playlistLanguage != null &&
+                                items.count { !it.audioUrl.isNullOrBlank() } > 1 &&
+                                items.any { it.lessonId == nowPlaying.lessonId },
+                            onPrevious = viewModel::playPrevious,
+                            onNext = { viewModel.playNext() },
+                            onStop = viewModel::stop,
+                            onDismissError = viewModel::clearError,
+                        )
+                        Spacer(Modifier.height(LqSpace.sm))
+                    }
+                }
+                items(items, key = { it.lessonId }) { entry ->
+                    PlaylistRow(
+                        stats = counts[entry.lessonId],
+                        entry = entry,
+                        current = nowPlaying?.lessonId == entry.lessonId,
+                        playing = player.playing && nowPlaying?.lessonId == entry.lessonId,
+                        loading = player.preparing && nowPlaying?.lessonId == entry.lessonId,
+                        onPlay = {
+                            if (player.preparing && nowPlaying?.lessonId == entry.lessonId) return@PlaylistRow
+                            if (nowPlaying?.lessonId == entry.lessonId && player.error == null && player.durationMs > 0) {
+                                viewModel.toggle()
+                            } else {
+                                viewModel.play(entry)
+                            }
+                        },
+                        onRemove = { viewModel.remove(entry.lessonId) },
+                    )
+                    Spacer(Modifier.height(LqSpace.xs))
+                }
+                if (items.isEmpty()) {
+                    item(key = "queue-empty") {
+                        LqEmptyState(
+                            title = "Your playlist is empty",
+                            message = "Add lessons from a lesson preview. They stay on this device and play from LingQ's audio.",
+                            icon = LqIcons.Headphones,
+                            actionLabel = "Browse lessons",
+                            onAction = onExplore,
+                            actionHeight = 48.dp,
+                        )
+                    }
+                }
 
+            }
             // 3. 本机自定义课程
             item(key = "custom-header") {
                 LqQuietSectionHeader(
@@ -223,8 +244,8 @@ fun PlaylistScreen(
             if (customSorted.isEmpty()) {
                 item(key = "custom-empty") {
                     LqEmptyState(
-                        title = "No custom lessons yet",
-                        message = "Create a lesson from your own text and it will show up here.",
+                        title = if (query.isBlank()) "No custom lessons yet" else "No matching lessons",
+                        message = if (query.isBlank()) "Create a lesson from your own text and it will show up here." else "",
                         icon = LqIcons.BookOpen,
                     )
                 }
@@ -236,12 +257,15 @@ fun PlaylistScreen(
                     stats = counts[lesson.id],
                     date = formatDay(lesson.updatedAt),
                     onClick = { onOpenCustom(summary) },
+                    onRemove = { pendingDelete = lesson.id },
                 ) {
                     RowAction(LqIcons.Edit, "Edit lesson", LqColors.muted) { onEditCustom(lesson.id) }
+
                 }
                 Spacer(Modifier.height(LqSpace.xs))
             }
 
+            if (viewModel.isGuest) return@LazyColumn
             // 4. 导入历史（服务端课程，点行走课程预览）
             item(key = "imported-header") {
                 LqQuietSectionHeader(title = "Imported", count = importedSorted.size)
@@ -270,6 +294,16 @@ fun PlaylistScreen(
                 }
                 Spacer(Modifier.height(LqSpace.xs))
             }
+        }
+        custom.firstOrNull { it.id == pendingDelete }?.let { lesson ->
+            com.inputa.next.feature.lessons.DeleteLessonDialog(
+                title = lesson.title,
+                onDismiss = { pendingDelete = null },
+                onDelete = {
+                    viewModel.deleteCustom(lesson.id)
+                    pendingDelete = null
+                },
+            )
         }
     }
 }
@@ -482,12 +516,12 @@ private fun LessonRowContent(
             }
             if (onRemove != null) {
                 LqIconButton(
-                    icon = LqIcons.X,
-                    contentDescription = localized("Remove from playlist"),
+                    icon = if (lesson.id < 0) LqIcons.Trash else LqIcons.X,
+                    contentDescription = localized(if (lesson.id < 0) "Delete" else "Remove from playlist"),
                     onClick = onRemove,
                     size = 48.dp,
                     iconSize = 18.dp,
-                    tint = LqColors.muted,
+                    tint = if (lesson.id < 0) LqColors.red else LqColors.muted,
                     background = Color.Transparent,
                 )
             }

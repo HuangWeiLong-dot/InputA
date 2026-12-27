@@ -133,7 +133,13 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    val isGuest get() = session.isGuest
+
     fun onEnterHome() {
+        if (isGuest) {
+            load(refresh = true)
+            return
+        }
         val language = session.language()
         val current = _state.value
         if (loadJob == null || loadedUsername != session.username() ||
@@ -158,7 +164,7 @@ class HomeViewModel @Inject constructor(
         ignoredCount = words.values.count { it == -1 },
         learnedToday = localWords.todayLearned(language),
         advancedCount = words.values.count { it in 3..4 },
-        lastLesson = lastLessonStore.load(language)?.withLocalCounts(language, words),
+        lastLesson = if (isGuest) null else lastLessonStore.load(language)?.withLocalCounts(language, words),
     )
 
     private fun updateLocalState(local: State) {
@@ -218,6 +224,13 @@ class HomeViewModel @Inject constructor(
                 val words = localWords.load(language)
                 localState(language, words) to words
             }
+            if (isGuest) {
+                val languages = localLanguages(language, records, emptyList())
+                if (isGuest && language == session.language()) {
+                    _state.value = local.copy(loading = false, languages = languages)
+                }
+                return@launch
+            }
             updateLocalState(local)
 
             coroutineScope {
@@ -230,20 +243,7 @@ class HomeViewModel @Inject constructor(
                 }
                 val languageListDeferred = async {
                     val remote = languagesDeferred.await()
-                    withContext(Dispatchers.IO) {
-                        LanguageNames.map { (code, name) ->
-                            val entries = if (code == language) records.values else localWords.load(code).values
-                            LearningLanguage(
-                                code = code,
-                                name = name,
-                                knownWords = entries.count { it == 0 },
-                                lingqCount = entries.count { it in 1..4 },
-                                wordsRead = null,
-                                level = remote.firstOrNull { it.code == code }?.level,
-                                isActive = code == language,
-                            )
-                        }
-                    }
+                    localLanguages(language, records, remote)
                 }
                 val shelvesDeferred = async { request { api.homeShelves(language) } }
                 val levelDeferred = async {
@@ -327,6 +327,25 @@ class HomeViewModel @Inject constructor(
         currentCourse.clear()
         player.stop()
         load(refresh = true)
+    }
+
+    private suspend fun localLanguages(
+        language: String,
+        records: Map<String, Int>,
+        remote: List<LearningLanguage>,
+    ): List<LearningLanguage> = withContext(Dispatchers.IO) {
+        LanguageNames.map { (code, name) ->
+            val entries = if (code == language) records.values else localWords.load(code).values
+            LearningLanguage(
+                code = code,
+                name = name,
+                knownWords = entries.count { it == 0 },
+                lingqCount = entries.count { it in 1..4 },
+                wordsRead = null,
+                level = remote.firstOrNull { it.code == code }?.level,
+                isActive = code == language,
+            )
+        }
     }
 
     private suspend fun <T> request(block: suspend () -> T): Result<T> =

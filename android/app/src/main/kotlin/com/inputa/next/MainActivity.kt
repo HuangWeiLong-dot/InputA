@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             window.statusBarColor = android.graphics.Color.TRANSPARENT
         }
         super.onCreate(savedInstanceState)
-        val alreadyLoggedIn = session.isLoggedIn()
+        val alreadyLoggedIn = session.isLoggedIn() || session.isGuest
         // 每次启动恢复每日提醒（系统重启后 AlarmManager 会丢），并建好通知渠道。
         reminder.createChannel()
         reminder.scheduleNext()
@@ -163,9 +163,13 @@ class MainActivity : ComponentActivity() {
                             onToken = login::setToken,
                             onTokenMode = login::setTokenMode,
                             onSubmit = login::submit,
+                            onRecent = login::signInRecent,
+                            onForget = login::forgetAccount,
+                            onGuest = login::enterGuest,
                         )
                     } else {
                         Shell(
+                            guest = session.isGuest,
                             tab = tab,
                             screen = stack.last(),
                             depth = stack.size,
@@ -204,6 +208,7 @@ class MainActivity : ComponentActivity() {
                                 currentCourse.clear()
                                 tab = NextTab.Home
                                 navigate(Screen.Tab)
+                                login.reset()
                                 loggedIn = false
                             },
                         )
@@ -234,6 +239,7 @@ private sealed interface Screen {
 
 @Composable
 private fun Shell(
+    guest: Boolean,
     tab: NextTab,
     screen: Screen,
     depth: Int,
@@ -330,15 +336,16 @@ private fun Shell(
                                             onScreen(Screen.Stats)
                                         },
                                         onExplore = { onTab(NextTab.Explore) },
-                                        // #75：Saved 已并入底栏 Lessons；首页 View All 直接切到该页。
+                                        onImport = { onScreen(Screen.Import) },
+                                        onLibrary = { onTab(NextTab.Playlist) },
                                     )
 
-                                    NextTab.Explore -> ExploreScreen(
+                                    NextTab.Explore, NextTab.Playlist -> if (route.tab == NextTab.Explore && !guest) ExploreScreen(
                                         onOpenLesson = onOpenLesson,
                                         onOpenShelf = { onScreen(Screen.Shelf) },
                                         viewModel = explore,
-                                    )
-                                    NextTab.Playlist -> PlaylistScreen(
+                                    ) else PlaylistScreen(
+                                        searchLocal = route.tab == NextTab.Explore,
                                         onExplore = { onTab(NextTab.Explore) },
                                         onOpenLesson = onOpenLesson,
                                         onOpenCustom = { lesson ->
@@ -397,9 +404,11 @@ private fun Shell(
                             Screen.Languages -> LanguagePickerScreen(onChanged = { onTab(NextTab.Home) })
 
                             Screen.Import -> ImportScreen(
-                                onImported = { lesson -> onOpenLesson(lesson) },
+                                onImported = { lesson ->
+                                    if (lesson.id < 0) onOpenCustomLesson(lesson) else onOpenLesson(lesson)
+                                },
                                 // 导入成功即记入导入历史（页面负责调用一次），课程页的 Imported 区才有入口。
-                                onImportRecorded = onImportRecorded,
+                                onImportRecorded = { if (it.id > 0) onImportRecorded(it) },
                                 // 结果态的主操作：落到底栏 Lessons 的 Imported 区。
                                 onViewImported = { onTab(NextTab.Playlist) },
                                 onOpenAiSettings = {
@@ -420,7 +429,10 @@ private fun Shell(
                             )
 
                             Screen.Settings -> SettingsScreen(
-                                onSignedOut = onSignedOut,
+                                onSignedOut = {
+                                    importViewModel.importAnother()
+                                    onSignedOut()
+                                },
                                 onOpenChat = {
                                     chatOpenSetup = true
                                     onScreen(Screen.Chat)

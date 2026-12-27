@@ -31,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val _avatarPath = MutableStateFlow(session.avatarPath())
     val avatarPath: StateFlow<String?> = _avatarPath.asStateFlow()
 
+    val isGuest get() = session.isGuest
     val language: String get() = session.language()
     val learnedToday: Int get() = localWords.todayLearned(session.language())
 

@@ -115,6 +115,7 @@ object LqIcons {
     )
 
     val Check = line("Check", "M20 6 9 17l-5-5")
+    val Trash = line("Trash", "M3 6h18", "M9 6V3h6v3", "M5 6l1 15h12l1-15", "M10 10v7", "M14 10v7")
     val X = line("X", "M18 6 6 18", "m6 6 12 12")
 
     val EyeOff = line(

@@ -32,6 +32,7 @@ enum class VocabFilter(val label: String) {
  */
 @HiltViewModel
 class VocabularyViewModel @Inject constructor(
+    private val pronouncer: com.inputa.next.core.media.WordPronouncer,
     private val wordMeanings: WordMeanings,
     private val wordNotes: WordNotes,
     private val session: SessionStore,
@@ -61,6 +62,15 @@ class VocabularyViewModel @Inject constructor(
     val state: StateFlow<State> = _state.asStateFlow()
 
     val language: String get() = session.language()
+
+    fun pronounce(term: String) {
+        val source = language
+        pronouncer.speak(source, term) { success ->
+            if (!success && language == source) {
+                _state.update { it.copy(notice = "Could not play this audio.") }
+            }
+        }
+    }
 
     fun load() {
         _state.update { it.copy(loading = true, error = null) }

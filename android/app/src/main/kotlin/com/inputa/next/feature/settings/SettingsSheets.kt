@@ -209,7 +209,7 @@ fun WordPopupSheet(
         }
         Spacer(Modifier.height(LqSpace.md))
         Text(
-            text = "LingQ dictionary entries stay as they are; the last line of the popup is translated into this language.",
+            text = "LingQ meanings are shown separately. The translation section uses this language.",
             color = LqColors.muted,
             fontSize = 11.sp,
         )

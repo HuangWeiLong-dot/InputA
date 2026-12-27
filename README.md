@@ -22,17 +22,18 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 
 </div>
 
-> This is a personal-use client that talks directly to LingQ's internal API. It is not affiliated with LingQ, and the API may change without notice. You need your own LingQ account.
+> This is a personal-use client that talks directly to LingQ's internal API. It is not affiliated with LingQ, and the API may change without notice. A LingQ account is needed for online lessons. Android also supports guest reading.
 
 ## Features
 
-- **Sign in** with a LingQ username/email and password, or paste an existing API token.
+- **Sign in** with a LingQ username/email and password, paste an API token, or select the last account. The login screen offers Forget to remove the remembered account.
+- **Android guest mode** — continue without signing in, import text or files, and search local lessons. Guest lessons, word status and notes are kept apart from signed-in records.
 - **Home** — local word counts, the last lesson with audio controls, Continue Studying, LingQ Mini Stories and Guided Courses by level.
 - **Android navigation** — tap the avatar for profile details and the language below Home to switch languages. Use system Back to return. Explore and Vocabulary hide search and filters as you scroll down and restore them when you reverse direction. Pull down to refresh Home or Explore.
 - **Explore** — shelf browsing, search, level filtering, and provider filters (LingQ, Netflix, TED, …), all from LingQ's library. Tap See all to open a group. The All courses page loads more as you scroll.
 - **Lesson preview and course view** — cover, description, word totals, audio duration, lesson list, bookmark, playlist, and review entry points.
 - **Reader** — Page, Sentence, and Scroll modes; tap any word for dictionary meanings, pronunciation, status changes, and an AI explanation; real layout-based page breaks; adjustable font size, line height, word spacing, and paragraph spacing; lesson audio with seek and auto-TTS.
-  The word popup supports notes, selectable translation languages and linked meanings across languages. The reader offers a reversible completion action at the end of a lesson.
+  The word popup shows one LingQ meaning by default and labels translation sources. It supports notes, selectable translation languages and linked meanings across languages. The reader offers a reversible completion action at the end of a lesson.
 - **Vocabulary and review** — a local word list with search and All / Inputa / Known / Ignored filters, status editing, meanings on demand, and self-graded flashcard review.
 - **Stats** — known words, learning words, words read, daily goal progress, and words learned today, computed from your local records.
 - **Playlist** — a device-local audio queue with the built-in player.
@@ -60,7 +61,7 @@ There is intentionally no Room, Navigation-Compose, or Coil dependency; the app 
 ## Data and privacy
 
 - There is **no business backend or database**. Android talks directly to `https://www.lingq.com/`; Web uses a minimal same-origin forwarding proxy because LingQ does not allow browser CORS access.
-- Android keeps the LingQ token in `EncryptedSharedPreferences`. Web keeps it only in memory and requires signing in again after a reload. Neither client logs it.
+- Android keeps the LingQ token in `EncryptedSharedPreferences`. Signing out retains the last encrypted token for explicit sign-in until you choose Forget. Web keeps it only in memory and requires signing in again after a reload. Neither client logs it.
 - Vocabulary status, bookmarks, playlist, last lesson, reading settings, and the AI explanation cache stay on the device.
 - Passwords are only used to request a token and are not persisted.
 - AI requests go to the OpenAI-compatible endpoint **you** configure.

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -65,6 +67,8 @@ fun LessonEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(scrollState)
                 .padding(horizontal = LqSpace.xl),
         ) {
@@ -128,33 +132,43 @@ fun LessonEditorScreen(
             }
             Spacer(Modifier.height(LqSpace.xxxl))
         }
+        // Miuix 的弹窗必须位于当前页面 Scaffold 的内容中。
+        if (state.confirmDelete) {
+            DeleteLessonDialog(state.title, viewModel::cancelDelete, viewModel::delete)
+        }
     }
+}
 
-    if (state.confirmDelete) {
-        OverlayDialog(
-            show = true,
-            title = localized("Delete this lesson?"),
-            backgroundColor = LqColors.surface,
-            titleColor = LqColors.textStrong,
-            onDismissRequest = viewModel::cancelDelete,
+@Composable
+internal fun DeleteLessonDialog(title: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    OverlayDialog(
+        show = true,
+        title = localized("Delete this lesson?"),
+        backgroundColor = LqColors.surface,
+        titleColor = LqColors.textStrong,
+        onDismissRequest = onDismiss,
+    ) {
+        com.inputa.next.core.design.RawText(
+            title, color = LqColors.text, fontSize = 15.sp, maxLines = 3,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(LqSpace.md))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    text = localized("Cancel"),
-                    onClick = viewModel::cancelDelete,
-                )
-                Spacer(Modifier.size(LqSpace.sm))
-                TextButton(
-                    text = localized("Delete"),
-                    onClick = viewModel::delete,
-                    colors = ButtonDefaults.textButtonColors(
-                        textColor = LqColors.red,
-                    ),
-                )
-            }
+            TextButton(
+                text = localized("Cancel"),
+                onClick = onDismiss,
+            )
+            Spacer(Modifier.size(LqSpace.sm))
+            TextButton(
+                text = localized("Delete"),
+                onClick = onDelete,
+                colors = ButtonDefaults.textButtonColors(
+                    textColor = LqColors.red,
+                ),
+            )
         }
     }
 }

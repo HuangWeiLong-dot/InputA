@@ -44,6 +44,7 @@ class PlaylistViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val language: String get() = session.language()
+    val isGuest get() = session.isGuest
 
     /** 当前学习语言下的播放列表。 */
     val items: StateFlow<List<PlaylistEntry>> = combine(
@@ -56,9 +57,10 @@ class PlaylistViewModel @Inject constructor(
     val customLessons: StateFlow<List<LocalLesson>> = combine(
         session.languageChanges,
         localLessons.items,
-    ) { lang, all ->
+        session.guestChanges,
+    ) { lang, all, guest ->
         val code = normalizeLanguage(lang)
-        all.filter { normalizeLanguage(it.language) == code }
+        all.filter { it.guest == guest && normalizeLanguage(it.language) == code }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -115,6 +117,8 @@ class PlaylistViewModel @Inject constructor(
     }
 
     /** 移除导入记录（不动 LingQ 服务端课程）。 */
+    fun deleteCustom(lessonId: Int) = localLessons.remove(lessonId)
+
     fun removeImported(lessonId: Int) = importHistory.remove(language, lessonId)
     val playerState = player.state
 

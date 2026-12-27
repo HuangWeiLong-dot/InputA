@@ -75,6 +75,16 @@ private val ZH: Map<String, String> = mapOf(
     "Signing in…" to "正在登录…",
     "Sign in with token" to "用 Token 登录",
     "Sign in" to "登录",
+    "Last account" to "上次登录的账号",
+    "Forget" to "忘记账号",
+    "Continue without signing in" to "免登录进入",
+    "Guest" to "游客",
+    "Paste text or choose a file." to "请粘贴文本或选择文件。",
+    "Paste text or import a file. Your lesson is saved and split into words on this device." to
+        "粘贴文本或导入文件，课程将在本机保存和分词。",
+    "Saved on this device under Lessons → Custom lessons." to "已保存到本机的课程 → 自定义课程。",
+    "Search local lessons" to "搜索本机课程",
+    "No matching lessons" to "没有匹配的课程",
     "Token" to "令牌",
     "Send" to "发送",
     "For personal testing only. Connects directly to LingQ; your password is never stored." to
@@ -227,9 +237,13 @@ private val ZH: Map<String, String> = mapOf(
     "No translation available" to "暂无释义",
     "Sentence" to "句子",
     "Translating…" to "正在翻译…",
-    "LingQ dictionary entries stay as they are; the last line of the popup is translated into this language." to
-        "LingQ 的词典释义保持原样，只有弹窗最后一行会翻译成这种语言。",
+    "LingQ meanings are shown separately. The translation section uses this language." to
+        "LingQ 释义单独显示，弹窗的翻译区使用此语言。",
     "Translation" to "翻译",
+    "Youdao" to "有道",
+    "Cached translation" to "缓存译文",
+    "Show all meanings" to "展开全部释义",
+    "Collapse" to "收起",
     "Translate tapped words and long-pressed sentences into the language above." to
         "点选的单词和长按的句子都会翻译成上面选的语言。",
     "Automatic translation covers vocabulary and review cards too. Choosing a language in the word popup requests a translation even when automatic translation is off. Translation sends the selected text to Youdao (dict.youdao.com) or Bing (cn.bing.com). AI explanations send the word and sentence to your configured AI endpoint." to
@@ -588,6 +602,7 @@ private val ZH: Map<String, String> = mapOf(
     "Edit lesson" to "编辑课程",
     "Delete" to "删除",
     "Delete this lesson?" to "删除这门课程？",
+    "Could not delete this lesson." to "无法删除这门课程。",
     "Lesson text cannot be empty." to "课程正文不能为空。",
     "Lesson not found." to "课程不存在。",
     "No lessons returned" to "没有返回课程",

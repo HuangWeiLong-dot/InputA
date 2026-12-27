@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,6 +118,7 @@ fun ImportScreen(
                     lesson = imported,
                     onViewImported = onViewImported,
                     onOpenLesson = { onImported(imported) },
+                    onDelete = viewModel::deleteLocalImport,
                     onAnother = viewModel::importAnother,
                 )
 
@@ -142,6 +144,7 @@ private fun ImportSuccess(
     lesson: LessonSummary,
     onViewImported: () -> Unit,
     onOpenLesson: () -> Unit,
+    onDelete: () -> Unit,
     onAnother: () -> Unit,
 ) {
     Column(
@@ -170,7 +173,8 @@ private fun ImportSuccess(
         )
         Spacer(Modifier.height(LqSpace.md))
         Text(
-            text = "It now appears under Lessons → Imported.",
+            text = if (lesson.id < 0) "Saved on this device under Lessons → Custom lessons."
+                else "It now appears under Lessons → Imported.",
             color = LqColors.muted,
             fontSize = 13.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -192,6 +196,28 @@ private fun ImportSuccess(
         icon = LqIcons.Plus,
         modifier = Modifier.fillMaxWidth(),
     )
+    if (lesson.id < 0) {
+        var confirm by androidx.compose.runtime.saveable.rememberSaveable(lesson.id) {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        SecondaryButton(
+            label = "Delete",
+            onClick = { confirm = true },
+            icon = LqIcons.Trash,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (confirm) {
+            com.inputa.next.feature.lessons.DeleteLessonDialog(
+                title = lesson.title,
+                onDismiss = { confirm = false },
+                onDelete = {
+                    confirm = false
+                    onDelete()
+                },
+            )
+        }
+    }
 }
 
 /** LingQ 收下了导入但还没返回课程：给出等待索引的说明，而不是红色错误。 */
@@ -245,7 +271,8 @@ private fun ImportForm(
     onOpenAiSettings: () -> Unit,
 ) {
     Text(
-        text = "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account.",
+        text = if (viewModel.isGuest) "Paste text or import a file. Your lesson is saved and split into words on this device."
+            else "Paste a URL or text, or import a file (PDF, EPUB, DOCX, TXT, HTML). LingQ splits and stores the lesson on your account.",
         color = LqColors.muted,
         fontSize = 13.sp,
         lineHeight = 19.sp,
@@ -261,19 +288,21 @@ private fun ImportForm(
     )
     Spacer(Modifier.height(LqSpace.lg))
 
-    ImportLabel("Source URL (optional)")
-    ImportField(
-        value = state.url,
-        onValueChange = viewModel::setUrl,
-        placeholder = "https://example.com/article",
-        isError = state.urlError != null,
-    )
-    state.urlError?.let {
-        Spacer(Modifier.height(LqSpace.sm))
-        Text(it, color = LqColors.red, fontSize = 12.sp)
-    }
-    Spacer(Modifier.height(LqSpace.lg))
+    if (!viewModel.isGuest) {
+        ImportLabel("Source URL (optional)")
+        ImportField(
+            value = state.url,
+            onValueChange = viewModel::setUrl,
+            placeholder = "https://example.com/article",
+            isError = state.urlError != null,
+        )
+        state.urlError?.let {
+            Spacer(Modifier.height(LqSpace.sm))
+            Text(it, color = LqColors.red, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(LqSpace.lg))
 
+    }
     ImportLabel("Text")
     Box(
         modifier = Modifier
@@ -441,33 +470,35 @@ private fun ImportForm(
     }
     Spacer(Modifier.height(LqSpace.lg))
 
-    ImportLabel("Collection (optional)")
-    ImportField(
-        value = state.collection,
-        onValueChange = viewModel::setCollection,
-        placeholder = "Collection title",
-    )
-    Spacer(Modifier.height(LqSpace.lg))
+    if (!viewModel.isGuest) {
+        ImportLabel("Collection (optional)")
+        ImportField(
+            value = state.collection,
+            onValueChange = viewModel::setCollection,
+            placeholder = "Collection title",
+        )
+        Spacer(Modifier.height(LqSpace.lg))
 
-    ImportLabel("Level")
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
-        contentPadding = PaddingValues(vertical = LqSpace.xs),
-    ) {
-        items((1..6).toList()) { level ->
-            LqChip(
-                label = lessonLevelLabel(level),
-                selected = state.level == level,
-                onClick = { viewModel.setLevel(level) },
-            )
+        ImportLabel("Level")
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(LqSpace.sm),
+            contentPadding = PaddingValues(vertical = LqSpace.xs),
+        ) {
+            items((1..6).toList()) { level ->
+                LqChip(
+                    label = lessonLevelLabel(level),
+                    selected = state.level == level,
+                    onClick = { viewModel.setLevel(level) },
+                )
+            }
         }
-    }
 
+    }
     // 提交前把要发出去的东西摆出来：标题、字数、内容来源。
     val hasContent = state.title.isNotBlank() || state.effectiveText.isNotBlank() || state.url.isNotBlank()
     if (hasContent) {
         Spacer(Modifier.height(LqSpace.lg))
-        LqSectionHeader(title = "What will be sent")
+        LqSectionHeader(title = if (viewModel.isGuest) "Lesson preview" else "What will be sent")
         Spacer(Modifier.height(LqSpace.sm))
         ImportSummary(
             title = state.title,

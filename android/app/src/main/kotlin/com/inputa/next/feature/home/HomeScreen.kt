@@ -87,6 +87,8 @@ fun HomeScreen(
     onOpenLesson: (LessonSummary) -> Unit,
     onOpenStats: () -> Unit,
     onExplore: () -> Unit,
+    onImport: () -> Unit,
+    onLibrary: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -152,6 +154,18 @@ fun HomeScreen(
                         loading = state.loading,
                         onOpenStats = onOpenStats,
                     )
+                }
+
+                if (viewModel.isGuest) {
+                    item(key = "local-library") {
+                        Spacer(Modifier.height(LqSpace.xl))
+                        com.inputa.next.core.design.PrimaryButton(label = "Import Lesson", onClick = onImport)
+                        Spacer(Modifier.height(LqSpace.md))
+                        com.inputa.next.core.design.SecondaryButton(
+                            label = "Custom lessons", onClick = onLibrary, modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    return@LazyColumn
                 }
 
                 state.lastLesson?.let { lesson ->

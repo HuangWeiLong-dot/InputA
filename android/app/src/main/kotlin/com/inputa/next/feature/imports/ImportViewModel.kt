@@ -12,6 +12,8 @@ import com.inputa.next.core.data.SessionStore
 import com.inputa.next.core.data.SpeechEngine
 import com.inputa.next.core.data.SpeechSynthesizer
 import com.inputa.next.core.data.local.ImportHistoryStore
+import com.inputa.next.core.data.local.LocalLessonStore
+import com.inputa.next.core.data.local.toLessonSummary
 import com.inputa.next.core.data.local.SettingsStore
 import com.inputa.next.core.media.PreviewAudioPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,8 +52,11 @@ class ImportViewModel @Inject constructor(
     private val speech: SpeechSynthesizer,
     private val settings: SettingsStore,
     private val importHistory: ImportHistoryStore,
+    private val localLessons: LocalLessonStore,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    val isGuest get() = session.isGuest
 
     enum class Phase { Idle, ReadingFile, AiRunning, TtsGenerating, Importing }
 
@@ -197,8 +202,17 @@ class ImportViewModel @Inject constructor(
 
     fun consumeImported() = _state.update { it.copy(imported = null) }
 
+    fun deleteLocalImport() {
+        val lesson = _state.value.imported ?: return
+        if (lesson.id >= 0) return
+        localLessons.remove(lesson.id)
+        if (localLessons.get(lesson.id) == null) importAnother()
+    }
+
     /** 结果态里的「再导入一节」：清空正文与结果，保留等级/合集默认值。 */
     fun importAnother() {
+        operationId++
+        activeJob?.cancel()
         previewPlayer.stop()
         _state.update {
             State(
@@ -451,6 +465,24 @@ class ImportViewModel @Inject constructor(
         if (current.phase != Phase.Idle) return
         if (current.title.isBlank()) {
             _state.update { it.copy(error = "Give the lesson a title.", errorDetail = null) }
+            return
+        }
+        if (isGuest) {
+            val text = current.effectiveText
+            if (text.isBlank()) {
+                _state.update { it.copy(error = "Paste text or choose a file.", errorDetail = null) }
+                return
+            }
+            val existing = localLessons.forLanguage(session.language()).firstOrNull { it.text == text }
+            if (!force && existing != null) {
+                _state.update { it.copy(duplicateTitle = existing.title, error = null, errorDetail = null) }
+                return
+            }
+            previewPlayer.stop()
+            val lesson = localLessons.create(current.title.trim(), session.language(), text)
+            _state.update {
+                it.copy(imported = lesson.toLessonSummary(), error = null, errorDetail = null, duplicateTitle = null)
+            }
             return
         }
         current.urlError?.let { message ->
