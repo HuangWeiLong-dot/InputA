@@ -343,6 +343,7 @@ test('imports text without a LingQ write and looks up only the tapped word', asy
   await page.getByRole('link', { name: 'Back' }).click()
   await library.click()
   await expect(page.getByRole('link', { name: 'Private text' })).toHaveCount(2)
+  await expect(page.locator('.lessons-section').nth(2).getByText('English', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Remove from history' }).click()
   await expect(page.getByRole('link', { name: 'Private text' })).toHaveCount(1)
   expect(calls).toHaveLength(1)
@@ -380,3 +381,77 @@ test('previews safe article text and local files without loading embedded conten
   await expect(page.getByRole('button', { name: /^local$/i })).toBeVisible()
   expect(requests).toEqual(['https://example.org/article'])
 })
+
+
+async function signInLocalizedForLessons(page: Page, zh: boolean) {
+  await page.goto('/login')
+  await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
+  await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
+  await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: zh ? '继续学习' : 'Continue learning', exact: true })).toBeVisible()
+}
+
+for (const zh of [false, true]) {
+  test('refines Lessons cards, empty actions and mobile queue layout ' + (zh ? 'zh' : 'en'), async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: lang })), zh ? 'zh' : 'en')
+    await mockLingq(page)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await signInLocalizedForLessons(page, zh)
+    await page.getByRole('link', { name: zh ? '课程' : 'Lessons', exact: true }).click()
+
+    await expect(page.getByRole('link', { name: zh ? '去找课程' : 'Find lessons', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: zh ? '创建第一门本地课程' : 'Create your first lesson', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: zh ? '导入第一门课程' : 'Import your first lesson', exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: zh ? '新建本地课程' : 'New local lesson', exact: true }).click()
+    const editor = page.locator('form.local-lesson-editor')
+    await expect(editor).toBeVisible()
+    await expect(editor.getByRole('heading', { name: zh ? '新建本地课程' : 'New local lesson', exact: true })).toBeVisible()
+    await expect(editor.getByRole('textbox', { name: zh ? '正文' : 'Text', exact: true })).toBeVisible()
+    await editor.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click()
+    await expect(editor).toHaveCount(0)
+
+    const longTitle = 'A deliberately long lesson title that must wrap on a narrow screen '.repeat(4).trim()
+    await page.route('**/api/lingq/api/v3/en/lessons/1/', route => route.fulfill({ json: { ...lesson, title: longTitle, audio: 'https://example.org/audio.mp3' } }))
+    await page.route('https://example.org/**', route => route.abort())
+    await page.getByRole('link', { name: zh ? '首页' : 'Home', exact: true }).click()
+    await expect(page.getByRole('heading', { name: zh ? '继续学习' : 'Continue learning', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' }).click()
+    await expect(page.getByRole('heading', { name: longTitle, exact: true })).toBeVisible()
+    await page.getByRole('button', { name: zh ? '加入播放列表' : 'Add to playlist', exact: true }).click()
+    await page.getByRole('link', { name: zh ? '课程' : 'Lessons', exact: true }).click()
+
+    const playlist = page.locator('.lessons-section').first()
+    const row = playlist.locator('.lesson-row').first()
+    await expect(row).toContainText(longTitle)
+    await expect(page.getByRole('link', { name: zh ? '去找课程' : 'Find lessons', exact: true })).toHaveCount(0)
+
+    await page.setViewportSize({ width: 1280, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const desktop = await row.evaluate(el => {
+      const main = el.querySelector('.lesson-row-main')!.getBoundingClientRect()
+      const actions = el.querySelector('.lesson-row-actions')!.getBoundingClientRect()
+      return actions.top < main.bottom
+    })
+    expect(desktop).toBe(true)
+
+    await page.setViewportSize({ width: 360, height: 760 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const mobile = await row.evaluate(el => {
+      const main = el.querySelector('.lesson-row-main')!.getBoundingClientRect()
+      const actions = el.querySelector('.lesson-row-actions')!.getBoundingClientRect()
+      const heights = [...el.querySelectorAll('.lesson-row-actions .icon-button')].map(button => Math.round(button.getBoundingClientRect().height))
+      return { below: actions.top >= main.bottom - 1, heights, fits: el.scrollWidth <= el.clientWidth }
+    })
+    expect(mobile.below).toBe(true)
+    expect(Math.min(...mobile.heights)).toBeGreaterThanOrEqual(44)
+    expect(mobile.fits).toBe(true)
+
+    await row.getByRole('button', { name: zh ? '播放' : 'Play', exact: true }).click()
+    const notice = playlist.locator('.lessons-notice')
+    await expect(notice).toBeVisible()
+    await expect(notice).toContainText(zh ? '音频播放失败。' : 'Audio could not be played.')
+    await notice.getByRole('button', { name: zh ? '关闭' : 'Dismiss', exact: true }).click()
+    await expect(notice).toHaveCount(0)
+  })
+}
