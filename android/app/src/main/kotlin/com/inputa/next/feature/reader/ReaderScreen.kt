@@ -910,9 +910,7 @@ private fun ReaderBody(
 
         ReaderMode.Page -> BoxWithConstraints(
             modifier = Modifier.fillMaxSize()
-                .padding(horizontal = LqSpace.xxl)
-                .padding(top = LqSpace.lg, bottom = bottomPadding)
-                .clipToBounds(),
+                .padding(top = LqSpace.lg, bottom = bottomPadding),
         ) {
             val density = LocalDensity.current
             val measurer = rememberTextMeasurer()
@@ -920,7 +918,7 @@ private fun ReaderBody(
                 fontSize = fontSize.sp,
                 lineHeight = (fontSize * lineHeight).sp,
             )
-            val widthPx = constraints.maxWidth
+            val widthPx = constraints.maxWidth - 2 * with(density) { LqSpace.xxl.roundToPx() }
             val heightPx = constraints.maxHeight
             val gapPx = with(density) { sentenceGap.roundToPx() }
             val paragraphGapPx = with(density) { paragraphGap.roundToPx() }
@@ -965,6 +963,9 @@ private fun ReaderBody(
             }
             HorizontalPager(
                 state = pagerState,
+                // 把页边距留在翻页器的裁剪区内；相邻页之间保留两侧页边距。
+                contentPadding = PaddingValues(horizontal = LqSpace.xxl),
+                pageSpacing = LqSpace.xxl * 2,
                 modifier = Modifier.fillMaxSize(),
             ) { currentPage ->
                 Column(
@@ -1194,7 +1195,7 @@ private fun lineSpansOf(result: TextLayoutResult, range: IntRange): List<LineSpa
     val endLine = result.getLineForOffset(range.last)
     val spans = ArrayList<LineSpan>(endLine - startLine + 1)
     for (line in startLine..endLine) {
-        val rtl = result.getParagraphDirection(line) == ResolvedTextDirection.Rtl
+        val rtl = result.getParagraphDirection(result.getLineStart(line)) == ResolvedTextDirection.Rtl
         val left: Float
         val right: Float
         when {
@@ -1223,32 +1224,32 @@ private fun lineSpansOf(result: TextLayoutResult, range: IntRange): List<LineSpa
     return spans
 }
 
-/** 用排版盒确定每行宽度，用实际字形左右留白的差值校正视觉中心。 */
+/** 每行按可见字形收边，横向映射回 Compose 排版宽度，纵向以实际基线定位。 */
 private fun chipRectsOf(
     result: TextLayoutResult,
     range: IntRange,
-    ascentPx: Float,
-    descentPx: Float,
+    fragment: PageFragment?,
     padPx: Float,
     paint: Paint,
-): List<Rect> = lineSpansOf(result, range).map { span ->
-    val baseline = result.getLineBaseline(span.line)
+): List<Rect> = lineSpansOf(result, range).mapNotNull { span ->
+    if (fragment != null && span.line !in fragment.lines) return@mapNotNull null
+    val baseline = result.getLineBaseline(span.line) +
+        (if (fragment == null) 0 else fragment.rubyPadding - fragment.top)
     val start = maxOf(range.first, result.getLineStart(span.line))
     val end = minOf(range.last + 1, result.getLineEnd(span.line, visibleEnd = true))
-    val width = span.right - span.left
+    if (end <= start || span.right <= span.left) return@mapNotNull null
     val text = result.layoutInput.text.text
-    val advance = if (end > start) paint.measureText(text, start, end) else 0f
-    val shift = if (advance > 0f && width > 0f) {
-        val ink = android.graphics.Rect()
-        paint.getTextBounds(text, start, end, ink)
-        // 只按比例平移中心，使用 Compose 的字宽，避免系统字体回退改变色块大小。
-        if (ink.isEmpty) 0f else (ink.exactCenterX() / advance - 0.5f) * width
-    } else 0f
+    val ink = android.graphics.Rect()
+    paint.getTextBounds(text, start, end, ink)
+    val advance = paint.measureText(text, start, end)
+    if (ink.isEmpty || advance <= 0f) return@mapNotNull null
+    val scale = (span.right - span.left) / advance
+    val padY = paint.textSize * 0.09f
     Rect(
-        left = span.left + shift - padPx,
-        top = baseline - ascentPx,
-        right = span.right + shift + padPx,
-        bottom = baseline + descentPx,
+        left = span.left + ink.left * scale - padPx,
+        top = baseline + ink.top - padY,
+        right = span.left + ink.right * scale + padPx,
+        bottom = baseline + ink.bottom + padY,
     )
 }
 
@@ -1415,7 +1416,7 @@ private fun SentenceText(
     }
     // 横向留白：拉丁文外扩一点，字不会被色块边缘切到；中日韩的字身自带留白，
     // 只留一点点把相邻词的色块分开。
-    val padX = fontSizePx * if (fullHeightGlyphs) 0.02f else 0.05f
+    val padX = fontSizePx * if (fullHeightGlyphs) 0.025f else 0.075f
     // 选中词：LingQ 的金色实线框，色块外留 2dp 空隙，与色块明确分开。
     val outlineGapPx = with(density) { 2.dp.toPx() }
     val outlineWidthPx = with(density) { 2.dp.toPx() }
@@ -1433,21 +1434,20 @@ private fun SentenceText(
         }
     }
     // 色块几何只在排版/词库状态变化时算一次，绘制时直接画缓存。
-    val chipShapes = remember(layout, rendered, band, padX) {
+    val chipShapes = remember(layout, rendered, fragment, glyphPaint, padX) {
         val result = layout ?: return@remember emptyList<ChipShape>()
         rendered.highlights.mapNotNull { highlight ->
             val rects = chipRectsOf(
                 result = result,
                 range = highlight.range,
-                ascentPx = band.ascentPx,
-                descentPx = band.descentPx,
+                fragment = fragment,
                 padPx = padX,
                 paint = glyphPaint,
             )
             if (rects.isEmpty()) null else ChipShape(highlight.color, highlight.dashed, rects)
         }
     }
-    val selectionRects = remember(layout, selectedRanges, band, padX) {
+    val selectionRects = remember(layout, selectedRanges, fragment, glyphPaint, padX) {
         val result = layout
         if (result == null) {
             emptyList()
@@ -1455,17 +1455,17 @@ private fun SentenceText(
             selectedRanges.flatMap { range -> chipRectsOf(
                 result = result,
                 range = range,
-                ascentPx = band.ascentPx,
-                descentPx = band.descentPx,
+                fragment = fragment,
                 padPx = padX,
                 paint = glyphPaint,
             ) }
         }
     }
 
-    val viewport = if (fragment == null) {
-        Modifier.padding(top = if (sentence.readings.isEmpty()) 0.dp else with(density) { (fontSize.sp * 0.65f).toDp() })
-    } else {
+    val rubyTop = if (fragment == null && sentence.readings.isNotEmpty()) {
+        with(density) { (fontSize.sp * 0.65f).toDp() }
+    } else 0.dp
+    val viewport = if (fragment == null) Modifier else {
         // 完整句子只排版一次，视口只展示本页分配到的行。文字、底色、点击坐标使用同一偏移。
         Modifier.clipToBounds().layout { measurable, constraints ->
             val text = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
@@ -1482,15 +1482,9 @@ private fun SentenceText(
         lineHeight = (fontSize * lineHeight * if (sentence.readings.isEmpty()) 1f else 1.4f).sp,
         onTextLayout = { layout = it },
         modifier = modifier
-            .then(viewport)
-            .onGloballyPositioned { origin = it.positionInRoot() }
+            .padding(top = rubyTop)
+            // 仅裁剪正文和振假名，当前页的底色和外框可延伸到页边距。
             .drawBehind {
-                val result = layout
-                if (result != null && sentence.readings.isNotEmpty()) {
-                    drawIntoCanvas { canvas ->
-                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, band.ascentPx)
-                    }
-                }
                 val radius = CornerRadius(cornerPx)
                 chipShapes.forEach { chip ->
                     chip.rects.forEach { rect ->
@@ -1525,6 +1519,16 @@ private fun SentenceText(
                             cornerRadius = CornerRadius(cornerPx + inset),
                             style = Stroke(width = outlineWidthPx),
                         )
+                    }
+                }
+            }
+            .then(viewport)
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .drawBehind {
+                val result = layout
+                if (result != null && sentence.readings.isNotEmpty()) {
+                    drawIntoCanvas { canvas ->
+                        drawReadings(canvas.nativeCanvas, result, sentence, rendered, fontSizePx, band.ascentPx)
                     }
                 }
             }
