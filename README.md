@@ -7,7 +7,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
-![version](https://img.shields.io/badge/version-0.7.0-blue)
+![version](https://img.shields.io/badge/version-0.7.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
 Learn a language by reading what interests you. Import your own text or browse LingQ courses, tap words for meanings and pronunciation, and review saved words with flashcards.
