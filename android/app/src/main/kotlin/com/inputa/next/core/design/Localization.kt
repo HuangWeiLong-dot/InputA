@@ -602,6 +602,7 @@ private val ZH: Map<String, String> = mapOf(
     "Edit lesson" to "编辑课程",
     "Delete" to "删除",
     "Delete this lesson?" to "删除这门课程？",
+    "Could not delete this lesson." to "无法删除这门课程。",
     "Lesson text cannot be empty." to "课程正文不能为空。",
     "Lesson not found." to "课程不存在。",
     "No lessons returned" to "没有返回课程",

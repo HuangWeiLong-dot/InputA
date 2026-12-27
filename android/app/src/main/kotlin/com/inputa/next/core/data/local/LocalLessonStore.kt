@@ -59,6 +59,9 @@ class LocalLessonStore @Inject constructor(
     @ApplicationContext context: Context,
     private val json: Json,
     private val session: com.inputa.next.core.data.SessionStore,
+    private val current: com.inputa.next.core.data.CurrentLesson,
+    private val textCache: com.inputa.next.core.data.LessonTextCache,
+    private val completion: LessonCompletionStore,
 ) {
     private val prefs = context.getSharedPreferences("inputa_next_local_lessons", Context.MODE_PRIVATE)
 
@@ -97,8 +100,13 @@ class LocalLessonStore @Inject constructor(
     }
 
     fun remove(id: Int) {
+        val lesson = get(id) ?: return
+        if (normalizeLanguage(lesson.language) != session.language()) return
         _items.value = _items.value.filterNot { it.id == id }
         persist()
+        textCache.remove(lesson.language, id)
+        completion.remove(lesson.language, id)
+        if (current.lesson?.id == id) current.clear()
     }
 
     /** 负数 id 从 -1 起递减并持久化，删光课程也不会撞号。 */

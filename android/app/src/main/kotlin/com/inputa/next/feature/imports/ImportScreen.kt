@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,6 +118,7 @@ fun ImportScreen(
                     lesson = imported,
                     onViewImported = onViewImported,
                     onOpenLesson = { onImported(imported) },
+                    onDelete = viewModel::deleteLocalImport,
                     onAnother = viewModel::importAnother,
                 )
 
@@ -142,6 +144,7 @@ private fun ImportSuccess(
     lesson: LessonSummary,
     onViewImported: () -> Unit,
     onOpenLesson: () -> Unit,
+    onDelete: () -> Unit,
     onAnother: () -> Unit,
 ) {
     Column(
@@ -193,6 +196,28 @@ private fun ImportSuccess(
         icon = LqIcons.Plus,
         modifier = Modifier.fillMaxWidth(),
     )
+    if (lesson.id < 0) {
+        var confirm by androidx.compose.runtime.saveable.rememberSaveable(lesson.id) {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        Spacer(Modifier.height(LqSpace.sm))
+        SecondaryButton(
+            label = "Delete",
+            onClick = { confirm = true },
+            icon = LqIcons.Trash,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (confirm) {
+            com.inputa.next.feature.lessons.DeleteLessonDialog(
+                title = lesson.title,
+                onDismiss = { confirm = false },
+                onDelete = {
+                    confirm = false
+                    onDelete()
+                },
+            )
+        }
+    }
 }
 
 /** LingQ 收下了导入但还没返回课程：给出等待索引的说明，而不是红色错误。 */

@@ -74,9 +74,14 @@ class LessonEditorViewModel @Inject constructor(
     }
 
     fun delete() {
-        val id = _state.value.lessonId ?: return
+        val state = _state.value
+        if (state.done || state.deleting || !state.confirmDelete) return
+        val id = state.lessonId ?: return
         _state.update { it.copy(deleting = true, confirmDelete = false, error = null) }
         store.remove(id)
-        _state.update { it.copy(deleting = false, done = true) }
+        _state.update {
+            if (store.get(id) == null) State(done = true)
+            else it.copy(deleting = false, error = "Could not delete this lesson.")
+        }
     }
 }

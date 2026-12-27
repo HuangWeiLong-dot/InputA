@@ -202,6 +202,13 @@ class ImportViewModel @Inject constructor(
 
     fun consumeImported() = _state.update { it.copy(imported = null) }
 
+    fun deleteLocalImport() {
+        val lesson = _state.value.imported ?: return
+        if (lesson.id >= 0) return
+        localLessons.remove(lesson.id)
+        if (localLessons.get(lesson.id) == null) importAnother()
+    }
+
     /** 结果态里的「再导入一节」：清空正文与结果，保留等级/合集默认值。 */
     fun importAnother() {
         operationId++

@@ -23,6 +23,10 @@ class LessonTextCache @Inject constructor() {
 
     fun get(language: String, lessonId: Int): String? = texts[key(language, lessonId)]
 
+    fun remove(language: String, lessonId: Int) {
+        texts.remove(key(language, lessonId))
+    }
+
     private fun key(language: String, lessonId: Int): String =
         "${normalizeLanguage(language)}:$lessonId"
 }

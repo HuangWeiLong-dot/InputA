@@ -21,6 +21,11 @@ class LessonCompletionStore @Inject constructor(@ApplicationContext context: Con
     fun completed(language: String, lesson: LessonSummary): Boolean =
         prefs.getBoolean("$language:${lesson.id}", lesson.isCompleted)
 
+    fun remove(language: String, lessonId: Int) {
+        prefs.edit().remove("$language:$lessonId").apply()
+        changes.update { it + 1 }
+    }
+
     fun toggle(language: String, lesson: LessonSummary) {
         prefs.edit().putBoolean("$language:${lesson.id}", !completed(language, lesson)).apply()
         changes.update { it + 1 }

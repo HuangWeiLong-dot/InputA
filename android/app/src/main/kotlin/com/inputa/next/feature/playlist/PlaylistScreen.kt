@@ -82,6 +82,9 @@ fun PlaylistScreen(
     val items by viewModel.items.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarkedLessons.collectAsStateWithLifecycle()
     val custom by viewModel.customLessons.collectAsStateWithLifecycle()
+    var pendingDelete by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf<Int?>(null)
+    }
     val imported by viewModel.importedLessons.collectAsStateWithLifecycle()
     val player by viewModel.playerState.collectAsStateWithLifecycle()
     val counts by viewModel.counts.collectAsStateWithLifecycle()
@@ -254,8 +257,10 @@ fun PlaylistScreen(
                     stats = counts[lesson.id],
                     date = formatDay(lesson.updatedAt),
                     onClick = { onOpenCustom(summary) },
+                    onRemove = { pendingDelete = lesson.id },
                 ) {
                     RowAction(LqIcons.Edit, "Edit lesson", LqColors.muted) { onEditCustom(lesson.id) }
+
                 }
                 Spacer(Modifier.height(LqSpace.xs))
             }
@@ -289,6 +294,16 @@ fun PlaylistScreen(
                 }
                 Spacer(Modifier.height(LqSpace.xs))
             }
+        }
+        custom.firstOrNull { it.id == pendingDelete }?.let { lesson ->
+            com.inputa.next.feature.lessons.DeleteLessonDialog(
+                title = lesson.title,
+                onDismiss = { pendingDelete = null },
+                onDelete = {
+                    viewModel.deleteCustom(lesson.id)
+                    pendingDelete = null
+                },
+            )
         }
     }
 }
@@ -501,12 +516,12 @@ private fun LessonRowContent(
             }
             if (onRemove != null) {
                 LqIconButton(
-                    icon = LqIcons.X,
-                    contentDescription = localized("Remove from playlist"),
+                    icon = if (lesson.id < 0) LqIcons.Trash else LqIcons.X,
+                    contentDescription = localized(if (lesson.id < 0) "Delete" else "Remove from playlist"),
                     onClick = onRemove,
                     size = 48.dp,
                     iconSize = 18.dp,
-                    tint = LqColors.muted,
+                    tint = if (lesson.id < 0) LqColors.red else LqColors.muted,
                     background = Color.Transparent,
                 )
             }

@@ -117,6 +117,8 @@ class PlaylistViewModel @Inject constructor(
     }
 
     /** 移除导入记录（不动 LingQ 服务端课程）。 */
+    fun deleteCustom(lessonId: Int) = localLessons.remove(lessonId)
+
     fun removeImported(lessonId: Int) = importHistory.remove(language, lessonId)
     val playerState = player.state
 
