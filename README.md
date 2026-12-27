@@ -1,24 +1,22 @@
 <div align="center">
 
+<img src="docs/images/inputa.svg" width="96" alt="InputA" />
+
 # InputA
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
-![UI](https://img.shields.io/badge/UI-Miuix%200.9.4-FF6900?logo=jetpackcompose&logoColor=white)
-![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
-![OkHttp](https://img.shields.io/badge/HTTP-OkHttp-3E4348)
-![kotlinx.serialization](https://img.shields.io/badge/JSON-kotlinx.serialization-7F52FF)
-![MVVM](https://img.shields.io/badge/architecture-MVVM-6E4AFF)
-![Gradle](https://img.shields.io/badge/Gradle-9.6-02303A?logo=gradle&logoColor=white)
-![JDK](https://img.shields.io/badge/JDK-17-007396?logo=openjdk&logoColor=white)
-![SDK](https://img.shields.io/badge/compile%2Ftarget%20SDK-37-3DDC84)
-![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)
-![version](https://img.shields.io/badge/version-0.6.2-blue)
+![version](https://img.shields.io/badge/version-0.7.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
-An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android app provides the full feature set; the React web app focuses on the core learning loop: login, home, explore, lesson/course previews, reading, local vocabulary, and flashcard review.
+Learn a language by reading what interests you. Import your own text or browse LingQ courses, tap words for meanings and pronunciation, and review saved words with flashcards.
+
+<img src="docs/images/explore.jpg" alt="Explore" width="30%" />
+<img src="docs/images/course.jpg" alt="Course details" width="30%" />
+<img src="docs/images/reader.jpg" alt="Reader" width="30%" />
+
+Android · Explore · Course details · Reader
 
 </div>
 
@@ -27,7 +25,7 @@ An unofficial, local-first [LingQ](https://www.lingq.com/) reader. The Android a
 ## Features
 
 - **Sign in** with a LingQ username/email and password, paste an API token, or select the last account. The login screen offers Forget to remove the remembered account.
-- **Android guest mode** — continue without signing in, import text or files, and search local lessons. Guest lessons, word status and notes are kept apart from signed-in records.
+- **Android guest mode** — continue without signing in, import text or files, and search or delete local lessons. Guest lessons, word status and notes are kept apart from signed-in records.
 - **Home** — local word counts, the last lesson with audio controls, Continue Studying, LingQ Mini Stories and Guided Courses by level.
 - **Android navigation** — tap the avatar for profile details and the language below Home to switch languages. Use system Back to return. Explore and Vocabulary hide search and filters as you scroll down and restore them when you reverse direction. Pull down to refresh Home or Explore.
 - **Explore** — shelf browsing, search, level filtering, and provider filters (LingQ, Netflix, TED, …), all from LingQ's library. Tap See all to open a group. The All courses page loads more as you scroll.

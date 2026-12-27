@@ -1,24 +1,22 @@
 <div align="center">
 
+<img src="docs/images/inputa.svg" width="96" alt="InputA" />
+
 # InputA
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
-![UI](https://img.shields.io/badge/UI-Miuix%200.9.4-FF6900?logo=jetpackcompose&logoColor=white)
-![Hilt](https://img.shields.io/badge/DI-Hilt-2C4F7C)
-![OkHttp](https://img.shields.io/badge/HTTP-OkHttp-3E4348)
-![kotlinx.serialization](https://img.shields.io/badge/JSON-kotlinx.serialization-7F52FF)
-![MVVM](https://img.shields.io/badge/architecture-MVVM-6E4AFF)
-![Gradle](https://img.shields.io/badge/Gradle-9.6-02303A?logo=gradle&logoColor=white)
-![JDK](https://img.shields.io/badge/JDK-17-007396?logo=openjdk&logoColor=white)
-![SDK](https://img.shields.io/badge/compile%2Ftarget%20SDK-37-3DDC84)
-![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84)
-![version](https://img.shields.io/badge/version-0.6.2-blue)
+![version](https://img.shields.io/badge/version-0.7.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-3DA639)
 
-一个非官方、本地优先的 [LingQ](https://www.lingq.com/) 阅读器。Android 提供完整功能；React Web 首版聚焦核心学习闭环：登录、首页、发现、课程/合集预览、阅读、本地词库与闪卡复习。
+用自己感兴趣的文章学语言。导入文本或浏览 LingQ 课程，点词查义、听发音、记笔记，再用闪卡复习。
+
+<img src="docs/images/explore.jpg" alt="发现课程" width="30%" />
+<img src="docs/images/course.jpg" alt="课程详情" width="30%" />
+<img src="docs/images/reader.jpg" alt="阅读器" width="30%" />
+
+Android · 发现课程 · 课程详情 · 阅读器
 
 </div>
 
@@ -27,7 +25,7 @@
 ## 功能
 
 - **登录**：支持 LingQ 用户名/邮箱 + 密码、粘贴 API Token 或选择上次登录的账号。可在登录页点击「忘记账号」清除记录。
-- **Android 游客模式**：免登录导入文本或文件，搜索本机课程。游客的课程、词库和笔记与登录模式分开保存。
+- **Android 游客模式**：免登录导入文本或文件，搜索和删除本机课程。游客的课程、词库和笔记与登录模式分开保存。
 - **首页**：本地词汇统计、上次阅读与音频播放、继续学习、LingQ 迷你故事和按等级浏览的引导课程。
 - **Android 导航**：点击头像查看个人资料，点击首页标题下的语言切换学习语言，使用系统返回手势回到上一页。向下浏览发现页或词库时，搜索和筛选区一起收起，反向滑动时重新展开。首页和发现页支持下拉刷新。
 - **发现**：书架浏览、搜索、等级筛选、来源筛选（LingQ、Netflix、TED 等），内容来自 LingQ 资料库。点击「查看全部」进入分组页面，全部课程页会在滚动到底部时继续加载。
