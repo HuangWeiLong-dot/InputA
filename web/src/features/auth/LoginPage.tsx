@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, BookOpen, Database, Languages, LoaderCircle, LockKeyhole } from 'lucide-react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../app/AuthContext'
 import { useI18n } from '../../i18n/useI18n'
 
@@ -35,21 +35,9 @@ export function LoginPage() {
 
   return (
     <main className="login-page">
-      <section className="login-story">
-        <div className="brand login-brand"><span className="brand-mark">A</span><span>InputA</span></div>
-        <div className="login-hero-copy">
-          <span className="eyebrow"><BookOpen size={15} /> {t('loginEyebrow')}</span>
-          <h1>{t('tagline')}</h1>
-          <p>{t('loginStory')}</p>
-        </div>
-        <div className="login-features">
-          <div><Languages size={21} /><strong>{t('immersiveReading')}</strong><span>{t('immersiveReadingBody')}</span></div>
-          <div><Database size={21} /><strong>{t('localByDesign')}</strong><span>{t('localByDesignBody')}</span></div>
-        </div>
-      </section>
       <section className="login-panel">
         <div className="login-form-wrap">
-          <span className="login-lock"><LockKeyhole size={22} /></span>
+          <Link to="/" className="brand login-brand"><span className="brand-mark" />InputA</Link>
           <h2>{t('welcomeBack')}</h2>
           <p>{t('loginSubtitle')}</p>
           <form onSubmit={submit}>

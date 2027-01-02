@@ -1,0 +1,134 @@
+.showcase {
+  height: 3100vh;
+  background: #030303;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+}
+.stage header {
+  position: absolute;
+  top: 4%;
+  inset-inline: 5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  mix-blend-mode: difference;
+  z-index: 2;
+}
+.stage header button {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.stage header a {
+  padding-block: 12px;
+  font-size: 15px;
+}
+.stage section {
+  position: absolute;
+  left: 9%;
+  width: 39%;
+  top: 49%;
+  transform: translateY(-50%);
+  text-wrap: balance;
+  pointer-events: none;
+}
+.stage section:not(:first-of-type) {
+  visibility: hidden;
+}
+.stage section a {
+  pointer-events: auto;
+  margin-top: 24px;
+}
+.stage h1,
+.stage h2 {
+  font-size: min(5.4vw, 10vh);
+  line-height: 1;
+  letter-spacing: -0.065em;
+  margin: 0;
+}
+.stage .intro :is(h1, h2) {
+  font-size: min(12vw, 20vh);
+  margin-left: -0.05em;
+}
+.stage p {
+  max-width: 26ch;
+  margin: 1.15em 0 0;
+  font-size: clamp(18px, 1.8vw, 32px);
+  line-height: 1.35;
+  color: #bdbdbd;
+  letter-spacing: -0.025em;
+}
+.stage .opposite {
+  left: 57%;
+}
+.stage .middle {
+  left: 0;
+  width: 100%;
+  text-align: center;
+  top: 77%;
+}
+.stage .middle h2 {
+  font-size: min(4vw, 7vh);
+}
+.stage .middle p {
+  max-width: 44ch;
+  margin: 0.8em auto 0;
+  font-size: clamp(15px, 1.4vw, 23px);
+}
+.stage footer {
+  position: absolute;
+  bottom: 4%;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+  color: #aaa;
+  font-size: 12px;
+  letter-spacing: 0.07em;
+}
+.static-tour {
+  height: 100dvh;
+}
+.static-tour :is(footer, canvas) {
+  display: none;
+}
+.static-tour .intro:first-of-type {
+  top: 48%;
+}
+@media (max-aspect-ratio: 9/10) {
+  .stage section,
+  .stage .opposite {
+    top: 22%;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    padding: 0 5%;
+  }
+  .stage .intro :is(h1, h2) {
+    font-size: min(18vw, 10vh);
+  }
+  .stage p {
+    margin: 0.7em auto 0;
+    font-size: 16px;
+  }
+  .stage h2,
+  .stage .middle h2 {
+    font-size: 8vw;
+  }
+  .stage section a {
+    margin-top: 12px;
+  }
+  .stage footer {
+    bottom: 2%;
+  }
+}
