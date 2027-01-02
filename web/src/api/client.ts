@@ -1,3 +1,4 @@
+import { offline } from '../offline'
 import { z } from 'zod'
 import {
   extractText,
@@ -54,6 +55,7 @@ export class LingqClient {
     init: RequestInit = {},
     timeoutMs?: number,
   ): Promise<T> {
+    if (offline) throw new ApiError(0, 'Offline mode')
     const token = this.options.getToken()
     const headers = new Headers(init.headers)
     headers.set('Accept', 'application/json')

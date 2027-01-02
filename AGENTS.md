@@ -105,6 +105,8 @@ Use English headings and labels in PR reviews, with Chinese explanations and inl
 
 **Web client and proxy.** `web/` is a Vite/React SPA with React Query, React Router, IndexedDB, and Zod. `AuthContext` keeps the LingQ Token only in memory; reloading requires signing in again. `server/proxy.mjs` is shared by Vite and the production Node static server. It forwards a strict route/method/query allowlist to the fixed `https://www.lingq.com` origin, accepts only password-login POST bodies, strips cookies, disables redirects, and never exposes arbitrary upstream URLs. The Web proxy is an approved stateless transport exception, not permission to add a business backend or database.
 
+**Web offline sessions.** The signed-out tour and login page link to an offline document with its own router basename, guest IndexedDB database and preferences. Never send guest content to the account proxy or remote speech providers. Production caches only the build's static assets and HTML shell. Keep Android archive validation, language checks, preview and additive restore in sync with the mobile formats.
+
 **Web import.** Save imported text and history locally under the active language. Never send articles to LingQ or proxy arbitrary URLs. Browser URL reads use credential-free HTTPS.
 
 **Reader text pipeline.** Android uses `LingqApi.sentences()` and aligns server tokens before local tokenization. Web uses `parseSentences` for primitive/keyed/nested/token-only responses, then `domain/tokenize.ts` with `Intl.Segmenter` for dictionary languages (`zh`, `ja`, `th`, `ko`, `lo`, `km`, `my`, `yue`) and a Unicode word-boundary regex for spaced scripts. `ReaderPage` renumbers sentence indices, guards stale meaning requests, and measures real DOM layout for page breaks.

@@ -1,3 +1,5 @@
+import {offline} from '../../offline'
+import {Note} from '../reader/OfflineTools'
 import { useEffect, useRef, useState } from 'react'
 import { Bookmark, Check, Search, Trash2, X } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,7 +17,7 @@ export function VocabularyPage() {
   const { api, language, token } = useAuth()
   const { words, loading, setStatus, removeWord } = useWords()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'saved' ? 'saved' : 'words'
+  const tab = !offline && params.get('tab') === 'saved' ? 'saved' : 'words'
   const rawStatus = params.get('status')
   const statusParam = rawStatus === null ? Number.NaN : Number(rawStatus)
   const filter: WordStatus | 'all' = [-1, 0, 1, 2, 3, 4].includes(statusParam) ? statusParam as WordStatus : 'all'
@@ -26,7 +28,7 @@ export function VocabularyPage() {
   const bookmarks = useQuery({
     queryKey: ['bookmarks', language],
     queryFn: () => listBookmarks(language ?? ''),
-    enabled: Boolean(language && token),
+    enabled: Boolean(language),
   })
   const meanings = useQuery({
     queryKey: ['meanings', language, selected],
@@ -70,11 +72,19 @@ export function VocabularyPage() {
       <div className="page-heading"><div><span className="eyebrow">{t('localProgress')}</span><h1>{t('vocabularyTitle')}</h1><p>{t('vocabularySubtitle')}</p></div></div>
       <div className="segmented-control" role="tablist">
         <button role="tab" aria-selected={tab === 'words'} className={tab === 'words' ? 'active' : ''} onClick={() => selectTab('words')}>{t('navVocabulary')} <span>{words.length}</span></button>
-        <button role="tab" aria-selected={tab === 'saved'} className={tab === 'saved' ? 'active' : ''} onClick={() => selectTab('saved')}><Bookmark size={15} />{t('savedLessons')} <span>{bookmarks.data?.length ?? 0}</span></button>
+        {!offline && <button role="tab" aria-selected={tab === 'saved'} className={tab === 'saved' ? 'active' : ''} onClick={() => selectTab('saved')}><Bookmark size={15} />{t('savedLessons')} <span>{bookmarks.data?.length ?? 0}</span></button>}
       </div>
       {tab === 'words' ? (
         <>
           <div className="search-form compact-search"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('searchWords')} aria-label={t('searchWords')} />{query && <button className="icon-button" onClick={() => setQuery('')} aria-label={t('dismiss')}><X size={17} /></button>}</div>
+          {offline && query.trim() && !words.some(w=>w.term===query.trim().toLowerCase()) && <div className="button-row">
+            <button className="button secondary" onClick={async()=>{
+              const term=query.trim().toLowerCase()
+              await setStatus(term,1)
+              selectFilter('all')
+              setSelected(term)
+            }}>Add to vocabulary</button>
+          </div>}
           <div className="filter-chips">
             <button className={filter === 'all' ? 'chip active' : 'chip'} onClick={() => selectFilter('all')}>{t('all')} <span>{words.length}</span></button>
             <button className={filter !== 'all' && filter >= 1 ? 'chip active' : 'chip'} onClick={() => selectFilter(1)}>{t('learning')} <span>{words.filter((word) => word.status >= 1).length}</span></button>
@@ -109,7 +119,7 @@ export function VocabularyPage() {
               <button className="status-button ignored" onClick={() => void updateStatus(-1)}><X size={15} />{t('ignored')}</button>
             </div>
             <div className="level-buttons">{[1, 2, 3, 4].map((level) => <button key={level} className={selectedWord.status === level ? 'active' : ''} onClick={() => void updateStatus(level as WordStatus)}>{level}</button>)}</div>
-            <div className="word-panel-section"><h3>{t('meanings')}</h3>{meanings.isLoading ? <p className="muted">{t('loadingMeanings')}</p> : meanings.data?.length ? <ul className="meaning-list">{meanings.data.map((meaning, index) => <li key={`${meaning.text}-${index}`}>{meaning.text}</li>)}</ul> : <p className="muted">{meanings.isError ? meanings.error.message : t('noMeanings')}</p>}</div>
+            {offline?<Note language={language!} term={selectedWord.term}/>:<div className="word-panel-section"><h3>{t('meanings')}</h3>{meanings.isLoading ? <p className="muted">{t('loadingMeanings')}</p> : meanings.data?.length ? <ul className="meaning-list">{meanings.data.map((meaning, index) => <li key={`${meaning.text}-${index}`}>{meaning.text}</li>)}</ul> : <p className="muted">{meanings.isError ? meanings.error.message : t('noMeanings')}</p>}</div>}
             <div className="word-panel-footer"><button className="text-button danger" onClick={async () => { await removeWord(selected); setSelected(null) }}><Trash2 size={16} />{t('removeWord')}</button></div>
           </section>
         </div>

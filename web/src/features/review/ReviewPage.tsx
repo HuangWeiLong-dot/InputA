@@ -1,3 +1,5 @@
+import {offline} from '../../offline'
+import {localMeanings} from '../../storage/db'
 import { useState } from 'react'
 import { ArrowRight, RotateCcw, Volume2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -30,8 +32,8 @@ function ReviewSession({ words }: { words: ReturnType<typeof useWords>['words'] 
   const term = queue[index]
   const meanings = useQuery({
     queryKey: ['review-meanings', language, term],
-    queryFn: () => api.getMeanings(language ?? '', term),
-    enabled: Boolean(revealed && term && language && token),
+    queryFn: () => offline ? localMeanings(language!,term) : api.getMeanings(language ?? '', term),
+    enabled: Boolean(revealed && term && language && (token || offline)),
   })
 
   async function answer(remembered: boolean) {
@@ -78,7 +80,7 @@ function ReviewSession({ words }: { words: ReturnType<typeof useWords>['words'] 
         <span className="eyebrow">{t('learning')}</span>
         <h2>{term}</h2>
         <button className="icon-button pronounce-button" onClick={() => void audio.pronounce(term)} aria-label={t('play')}><Volume2 size={20} /></button>
-        <div className="flashcard-meaning">
+        {offline&&audio.notice&&<p role="status">{audio.notice}</p>}<div className="flashcard-meaning">
           {revealed ? (
             meanings.isLoading ? <p>{t('loadingMeanings')}</p> : meanings.data?.length ? (
               <ul>{meanings.data.map((meaning, meaningIndex) => <li key={`${meaning.text}-${meaningIndex}`}>{meaning.text}</li>)}</ul>

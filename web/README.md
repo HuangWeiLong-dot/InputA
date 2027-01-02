@@ -4,6 +4,14 @@ Signed-out visitors enter an English, scroll-driven Three.js tour at `/`. Use **
 
 React + TypeScript web client for the InputA core learning loop. It mirrors the Android app's local-first behavior while keeping the first release focused on login, home, library search, lesson/course previews, reading, vocabulary, and flashcard review.
 
+## Offline reading
+
+Choose **Read offline** from the tour or **Continue offline** from login. The root deployment exposes `/offline/`. Account and offline libraries use separate IndexedDB databases. Switch languages from the header. Import pasted text, TXT, Markdown or HTML, save notes, link words, review vocabulary and attach WAV audio. Speech requires an installed local voice. This mode makes no LingQ or translation API calls.
+
+Run a production build and open it once over HTTPS or localhost. After the service worker installs, revisit the offline URL without a network connection. Vite development mode does not install this cache. Clearing site storage deletes local data.
+
+In offline Settings, preview and import Android lesson ZIP v1 or library ZIP v2, and learning records JSON v1. Select the matching language first. Existing entries take precedence. Export each language separately. Limits are 16 MiB per manifest, 64 MiB per WAV and 128 MiB per archive including expanded data. Pronunciation clip files are preserved for export. Web speech uses installed voices. Reading positions and completion are not part of Android's backup format.
+
 ## Requirements
 
 - Node.js 24
@@ -17,6 +25,10 @@ npm run dev
 ```
 
 Open the local URL printed by Vite. The development server includes the same allowlisted LingQ proxy used by production.
+
+### LingQ connectivity
+
+Use `npm run dev` or `npm start` so Node loads the ignored `web/.env` and honors environment proxies. A desktop system proxy is not automatically inherited. If your network requires one, set `HTTPS_PROXY` to your trusted HTTP proxy URL and `NO_PROXY=localhost,127.0.0.1,::1` in that file and restart. Never put credentials in client-side variables. An unauthenticated GET to `/api/lingq/api/v3/profiles/` normally returns 401 JSON when the upstream is reachable. A 502 indicates a transport failure.
 
 ## Verification and build
 

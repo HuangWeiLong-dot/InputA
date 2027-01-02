@@ -96,7 +96,7 @@ cd android
 
 ### Web
 
-The English web app opens with a monochrome 3D tour. Choose **Sign in** to skip directly to login. Import pasted text, HTTPS articles, TXT, Markdown or HTML into this browser only. Manage playlists and offline local lessons under Lessons. Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
+The English web app opens with a monochrome 3D tour. Choose **Sign in** for LingQ or **Read offline** for a separate local library with Android backup import and export. Import pasted text, HTTPS articles, TXT, Markdown or HTML into this browser only. Manage playlists and offline local lessons under Lessons. Requires Node.js 24. Full Web setup, deployment, and test instructions are in [web/README.md](web/README.md).
 
 ```bash
 cd web

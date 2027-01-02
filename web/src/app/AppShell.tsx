@@ -1,3 +1,4 @@
+import { offline } from '../offline'
 import { BookOpen, Compass, House, LibraryBig, LogOut, Settings, Sparkles, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../app/AuthContext'
@@ -17,7 +18,7 @@ export function AppShell() {
   const { profile, languages, language, selectLanguage, signOut } = useAuth()
   const navigation = (
     <>
-      {items.map(({ to, label, icon: Icon, end }) => (
+      {items.filter(item => !offline || item.to !== '/explore').map(({ to, label, icon: Icon, end }) => (
         <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
           <Icon size={19} /><span>{t(label)}</span>
         </NavLink>
@@ -35,8 +36,8 @@ export function AppShell() {
           </NavLink>
           <div className="account-card">
             <div className="avatar">{profile?.displayName.slice(0, 1).toUpperCase() || 'A'}</div>
-            <div><strong>{profile?.displayName || profile?.username}</strong><span>LingQ</span></div>
-            <button className="icon-button" onClick={signOut} aria-label={t('signOut')} title={t('signOut')}><LogOut size={17} /></button>
+            <div><strong>{offline ? 'Offline library' : profile?.displayName || profile?.username}</strong><span>{offline ? 'On this device' : 'LingQ'}</span></div>
+            <button className="icon-button" onClick={signOut} aria-label={offline ? 'Exit offline mode' : t('signOut')} title={offline ? 'Exit offline mode' : t('signOut')}><LogOut size={17} /></button>
           </div>
         </div>
       </aside>
@@ -50,7 +51,7 @@ export function AppShell() {
           ) : <span className="language-label"><BookOpen size={16} />{languages[0]?.name ?? language}</span>}
           <NavLink className="icon-button mobile-settings" to="/settings" aria-label={t('navSettings')} title={t('navSettings')}><Settings size={19} /></NavLink>
         </header>
-        <main className="page-content"><Outlet /></main>
+        <main className="page-content"><Outlet key={language} /></main>
       </div>
       <nav className="bottom-nav" aria-label="Primary">{navigation}</nav>
     </div>

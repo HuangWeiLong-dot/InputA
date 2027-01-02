@@ -1,3 +1,4 @@
+import { offline } from './offline'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, HashRouter } from 'react-router-dom'
@@ -14,7 +15,7 @@ applyStoredCustomCss()
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 60_000 },
+    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: offline ? 0 : 60_000, networkMode: offline ? 'always' : 'online' },
     mutations: { retry: 0 },
   },
 })
@@ -32,7 +33,12 @@ const app = (
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      {import.meta.env.BASE_URL === '/' ? <BrowserRouter>{app}</BrowserRouter> : <HashRouter>{app}</HashRouter>}
+      {import.meta.env.BASE_URL === '/' ? <BrowserRouter basename={offline ? '/offline' : '/'}>{app}</BrowserRouter> : <HashRouter>{app}</HashRouter>}
     </ErrorBoundary>
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(import.meta.env.BASE_URL + 'offline-worker.js', {updateViaCache:'none'})
+    .catch(() => console.warn('Offline reload unavailable.'))
+}

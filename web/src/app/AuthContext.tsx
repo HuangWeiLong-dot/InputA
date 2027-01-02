@@ -1,6 +1,7 @@
+import { offline, localLanguage, loginUrl, offlineLanguages } from '../offline'
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LingqClient } from '../api/client'
+import { ApiError, LingqClient } from '../api/client'
 import type { LearningLanguage, Profile } from '../api/types'
 import { loadLearningLanguage, saveLearningLanguage } from '../storage/preferences'
 
@@ -23,12 +24,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [token, setToken] = useState<string | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [languages, setLanguages] = useState<LearningLanguage[]>([])
-  const [language, setLanguage] = useState<string | null>(null)
+  const [languages, setLanguages] = useState<LearningLanguage[]>(offline ? offlineLanguages : [])
+  const [language, setLanguage] = useState<string | null>(() => offline ? localLanguage() : null)
   const [accountLoading, setAccountLoading] = useState(false)
 
   const signOut = useCallback(() => {
     queryClient.clear()
+    if (offline) { window.location.assign(loginUrl); return }
     setToken(null)
     setProfile(null)
     setLanguages([])
@@ -44,11 +46,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const activate = useCallback(async (newToken: string) => {
     queryClient.clear()
     const authClient = new LingqClient({ getToken: () => newToken, onUnauthorized: signOut })
-    setToken(newToken)
     setAccountLoading(true)
     try {
       const nextProfile = await authClient.getProfile()
-      const nextLanguages = await authClient.getLanguages(nextProfile.username).catch(() => [])
+      const nextLanguages = await authClient.getLanguages(nextProfile.username).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) throw error
+        return []
+      })
       const saved = loadLearningLanguage()
       const profileLanguage = nextProfile.languageCode?.trim().toLowerCase().split(/[-_]/)[0]
       const preferred = nextLanguages.find((item) => item.isActive)?.code
@@ -59,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const resolved = nextLanguages.some((item) => item.code === preferred) || nextLanguages.length === 0
         ? preferred
         : nextLanguages[0]?.code ?? preferred
+      setToken(newToken)
       setProfile(nextProfile)
       setLanguages(nextLanguages)
       setLanguage(resolved)
@@ -83,7 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const selectLanguage = useCallback((next: string) => {
     queryClient.clear()
     setLanguage(next)
-    saveLearningLanguage(next)
+    if (offline) localStorage.setItem('inputa.offline.language', next)
+    else saveLearningLanguage(next)
   }, [queryClient])
 
   const value = useMemo<AuthValue>(() => ({

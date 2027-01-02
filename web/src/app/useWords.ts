@@ -5,14 +5,14 @@ import { listWords, deleteWord, putWord } from '../storage/db'
 import type { WordStatus } from '../api/types'
 
 export function useWords() {
-  const { language, token } = useAuth()
+  const { language } = useAuth()
   const queryClient = useQueryClient()
   const key = useMemo(() => ['words', language] as const, [language])
   const query = useQuery({
     networkMode: 'always',
     queryKey: key,
     queryFn: () => listWords(language ?? ''),
-    enabled: Boolean(language && token),
+    enabled: Boolean(language),
     staleTime: 30_000,
   })
   const mutation = useMutation({

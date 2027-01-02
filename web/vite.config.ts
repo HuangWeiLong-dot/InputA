@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { createLingqProxy, createTranslationProxy } from './server/proxy.mjs'
@@ -25,7 +27,16 @@ export default defineConfig(({ mode }) => {
     }
   }
   return {
-    plugins: [react(), lingqProxy()],
+    plugins: [react(), lingqProxy(), {
+      name: 'inputa-offline-shell',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        const files = ['index.html', 'favicon.svg', ...Object.keys(bundle).filter(name => name.startsWith('assets/'))]
+        const source = readFileSync(new URL('./server/offline-worker.js', import.meta.url), 'utf8')
+          .replace('__FILES__', JSON.stringify(files)).replace('__BUILD__', randomUUID())
+        this.emitFile({ type: 'asset', fileName: 'offline-worker.js', source })
+      },
+    }],
     server: { host: '127.0.0.1' },
   }
 })

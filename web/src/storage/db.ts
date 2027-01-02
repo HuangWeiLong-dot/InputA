@@ -1,3 +1,4 @@
+import { offline } from '../offline'
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { BookmarkRecord, LastLessonRecord, LessonDetail, LessonSummary, Meaning, WordRecord, WordStatus } from '../api/types'
 
@@ -17,7 +18,14 @@ export interface CachedMeanings {
 }
 
 /** 本地自定义课程。id 恒为负数，永不与 LingQ 的正整数 lesson id 冲突。 */
+export interface StudyNote { note: string; context: string }
+export interface LinkedWord { language:string; term:string }
 export interface LocalLessonRecord {
+  finished?:boolean
+  audio?:Blob
+  analyses?:Array<{word:string;context:string;definitionOnly:boolean;outputLanguage:string;text:string;model:string}>
+  clips?:Record<string,Blob>
+  words?:string[]
   id: number
   language: string
   title: string
@@ -48,6 +56,8 @@ export interface ImportHistoryRecord {
 }
 
 interface InputADatabase extends DBSchema {
+  notes: { key: [string,string]; value: StudyNote }
+  links: { key: string; value: LinkedWord[][] }
   words: {
     key: [string, string]
     value: WordRecord
@@ -95,10 +105,13 @@ export const MAX_MEANINGS_PER_LANGUAGE = 400
 
 let database: Promise<IDBPDatabase<InputADatabase>> | null = null
 
+const databaseName = offline ? 'inputa-guest' : 'inputa-web'
+
 function db() {
-  database ??= openDB<InputADatabase>('inputa-web', 3, {
+  database ??= openDB<InputADatabase>(databaseName, 3, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
+        if (offline) { database.createObjectStore('notes'); database.createObjectStore('links') }
         const words = database.createObjectStore('words', { keyPath: ['language', 'term'] })
         words.createIndex('language', 'language')
         const bookmarks = database.createObjectStore('bookmarks', { keyPath: ['language', 'lessonId'] })
@@ -126,7 +139,7 @@ function db() {
     const name = error && typeof error === 'object' && 'name' in error
       ? (error as { name?: string }).name
       : undefined
-    if (name === 'VersionError') return openDB<InputADatabase>('inputa-web')
+    if (name === 'VersionError') return openDB<InputADatabase>(databaseName)
     throw error
   })
   return database
@@ -312,6 +325,7 @@ export async function saveLocalLesson(
   }
   const id = input.id ?? ((await store.openKeyCursor())?.key ?? 0) - 1
   const record: LocalLessonRecord = {
+    ...(existing?.body === body ? existing : {}),
     id,
     language,
     title,
@@ -388,4 +402,34 @@ export async function listImportHistory(language: string): Promise<ImportHistory
 
 export async function removeImportHistory(id: string) {
   await (await db()).delete('importHistory', id)
+}
+
+export async function guestDB(){
+  if(!offline)throw new Error('Open the offline library first.')
+  return db()
+}
+
+export async function studyNote(language:string,term:string,context?:string) {
+  const tx=(await guestDB()).transaction('notes','readwrite')
+  const key:[string,string]=[language,term.trim().toLowerCase()]
+  const entry=await tx.store.get(key)??{note:'',context:''}
+  if(context && context!==entry.context){
+    entry.context=context
+    await tx.store.put(entry,key)
+  }
+  await tx.done
+  return entry
+}
+
+export async function localMeanings(language:string,term:string) {
+  const {note,context}=await studyNote(language,term)
+  return [note,context].filter(Boolean).map(text=>({text,locale:null}))
+}
+
+export async function changeLocalLesson(language:string,id:number,change:Partial<Pick<LocalLessonRecord,'audio'|'finished'>>) {
+ const tx=(await guestDB()).transaction('localLessons','readwrite')
+ const lesson=await tx.store.get(id)
+ if(!lesson||lesson.language!==language)throw new Error('Lesson not found.')
+ await tx.store.put({...lesson,...change})
+ await tx.done
 }

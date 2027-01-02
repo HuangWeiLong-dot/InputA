@@ -21,7 +21,7 @@ const mime = {
 
 function securityHeaders() {
   return {
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -35,7 +35,7 @@ async function sendFile(res, path, status = 200) {
   const headers = {
     ...securityHeaders(),
     'Content-Type': mime[extension] ?? 'application/octet-stream',
-    'Cache-Control': extension === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    'Cache-Control': extension === '.html' || path.endsWith('offline-worker.js') ? 'no-cache' : 'public, max-age=31536000, immutable',
   }
   if (status !== 200) headers['X-Robots-Tag'] = 'noindex'
   res.writeHead(status, headers)

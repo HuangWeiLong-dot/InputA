@@ -1,3 +1,6 @@
+import {offline} from '../../offline'
+import {Note,Narration} from './OfflineTools'
+import {changeLocalLesson} from '../../storage/db'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Pause, Play, Trash2, Volume2, X } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -57,10 +60,12 @@ export function ReaderPage() {
 
 function ReaderSession({ lessonId }: { lessonId: number }) {
   const { t } = useI18n()
-  const { api, language, token } = useAuth()
+  const { api, language } = useAuth()
   const { preferences, update } = usePreferences()
   const { wordMap, setStatus, removeWord } = useWords()
   const audio = useLessonAudio(api, language)
+  const [speechKey,setSpeechKey]=useState(0)
+  const [restored,setRestored]=useState(false)
   const [mode, setMode] = useState<ReaderModeName>(preferences.readerMode)
   const [page, setPage] = useState(0)
   const [sentenceIndex, setSentenceIndex] = useState(0)
@@ -82,6 +87,7 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
         const local = await getLocalLesson(language ?? '', lessonId)
         if (!local) throw new Error(t('emptyLesson'))
         return {
+          record: local,
           lesson: localLessonToDetail(local),
           sentences: splitLessonSentences(local.body, language ?? 'en'),
           cached: true,
@@ -103,7 +109,7 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
         throw error
       }
     },
-    enabled: Boolean(language && token && Number.isInteger(lessonId)),
+    enabled: Boolean(language && Number.isInteger(lessonId)),
   })
 
   const lesson = query.data?.lesson
@@ -120,17 +126,22 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
 
   useEffect(() => {
     if (!language || !Number.isInteger(lessonId)) return
+    let active = true
     void getLastLesson(language).then((last) => {
+      if (!active) return
       if (last?.lesson.id === lessonId) setSentenceIndex(last.sentenceIndex)
+      setRestored(true)
     })
+    return () => {active=false}
   }, [language, lessonId])
 
   useEffect(() => {
-    if (!lesson || !language) return
+    if (!restored || !lesson || !language || (mode === 'page' && !pageBreaks.length)) return
     const range = pageBreaks[page]
+    if (mode === 'page' && range && (sentenceIndex < range.first || sentenceIndex > range.last)) return
     const currentIndex = mode === 'page' ? range?.first ?? page * 8 : sentenceIndex
     void putLastLesson(language, lesson, currentIndex)
-  }, [language, lesson, mode, page, pageBreaks, sentenceIndex])
+  }, [language, lesson, mode, page, pageBreaks, sentenceIndex, restored])
 
   useLayoutEffect(() => {
     if (mode !== 'page' || !viewportRef.current || !measureRef.current || sentences.length === 0) return
@@ -207,7 +218,11 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
 
   function navigate(direction: number) {
     if (mode === 'scroll') return
-    if (mode === 'page') setPage((current) => Math.max(0, Math.min(pageCount - 1, current + direction)))
+    if (mode === 'page') {
+      const next = Math.max(0, Math.min(pageCount - 1, page + direction))
+      setPage(next)
+      setSentenceIndex(pageBreaks[next]?.first ?? next * 8)
+    }
     else setSentenceIndex((current) => Math.max(0, Math.min(sentences.length - 1, current + direction)))
     closePanel()
   }
@@ -229,8 +244,13 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
     const key = term.toLocaleLowerCase()
     const requestGeneration = ++generationRef.current
     if (preferences.autoCreateLingq && wordMap.get(key) === undefined) void setStatus(term, 1)
-    if (preferences.pronounceOnTap) void audio.pronounce(term)
+    if (preferences.pronounceOnTap) { if(offline)setSpeechKey(k=>k+1); void audio.pronounce(term) }
 
+    if (offline) {
+      const meanings=query.data?.record?.analyses?.filter(a=>a.word.trim().toLowerCase()===key && (!a.context || a.context===sentence.text)).map(a=>({text:a.text,locale:a.outputLanguage}))??[]
+      setPanel({ selection,term,context:sentence.text,meanings,loading:false,cachedAt:null,offline:true,translation:null,translationLoading:false })
+      return
+    }
     const target = effectiveTranslationLanguage(preferences)
     const sourceBase = activeLanguage.toLowerCase().split(/[-_]/)[0]
     // Old/HMR-hydrated preference objects may not have autoTranslate yet; default it to on.
@@ -379,7 +399,7 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
         </div>
       </header>
       <div className="reader-toolbar">
-        <div className="audio-controls">
+        {offline && query.data.record ? <Narration key={speechKey} record={query.data.record} language={language!}/> : <div className="audio-controls">
           <button
             className="icon-button"
             onClick={() => audio.toggle(
@@ -395,8 +415,11 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
           <span>{formatTime(audio.position)}</span>
           <input type="range" min="0" max="1" step="0.01" value={audio.duration ? audio.position / audio.duration : 0} onChange={(event) => audio.seek(Number(event.target.value))} aria-label={t('audio')} />
           <span>{formatTime(audio.duration)}</span>
-        </div>
-        <button className="button secondary small" onClick={() => setFinished(true)}><Check size={15} />{t('finishLesson')}</button>
+        </div>}
+        <button className="button secondary small" onClick={async () => {
+          if(offline)try{await changeLocalLesson(language!,lessonId,{finished:true})}catch{setNotice('Could not save completion.');return}
+          setFinished(true)
+        }}><Check size={15} />{t('finishLesson')}</button>
       </div>
       {notice && <div className="reader-notice" role="status">{notice}<button className="icon-button" onClick={() => setNotice(null)} aria-label={t('dismiss')}><X size={15} /></button></div>}
       <div className={`reader-body mode-${mode}`} ref={viewportRef}>
@@ -435,15 +458,16 @@ function ReaderSession({ lessonId }: { lessonId: number }) {
               {[1, 2, 3, 4].map((level) => <button key={level} className={wordMap.get(panel.term.toLocaleLowerCase()) === level ? 'active' : ''} onClick={() => void updateStatus(level as WordStatus)}>{level}</button>)}
             </div>
             <div className="word-panel-section">
-              <h3>{t('meanings')}</h3>
+              {offline && <Note key={panel.term} term={panel.term} language={language!} context={panel.context}/>}
+              {(!offline||panel.meanings.length>0)&&<h3>{t('meanings')}</h3>}
               {panel.loading ? <p className="muted">{t('loadingMeanings')}</p> : panel.meanings.length ? (
                 <ul className="meaning-list">{panel.meanings.map((meaning, index) => <li key={`${meaning.text}-${index}`}>{meaning.text}{meaning.locale && <span>{meaning.locale}</span>}</li>)}</ul>
-              ) : <p className="muted">{t('noMeanings')}</p>}
+              ) : !offline && <p className="muted">{t('noMeanings')}</p>}
               {panel.translation && <p className="word-translation">{panel.translation}</p>}
               {panel.offline && panel.cachedAt && <p className="muted cached-age">{cachedAgeText(t, panel.cachedAt)}</p>}
             </div>
-            <div className="word-panel-footer">
-              <button className="text-button" onClick={() => void audio.pronounce(panel.term)}><Volume2 size={16} />{t('play')}</button>
+            {offline&&audio.notice&&<p role="status">{audio.notice}</p>}<div className="word-panel-footer">
+              <button className="text-button" onClick={() => {if(offline)setSpeechKey(k=>k+1);void audio.pronounce(panel.term)}}><Volume2 size={16} />{t('play')}</button>
               <button className="text-button danger" onClick={() => { void removeWord(panel.term); closePanel() }}><Trash2 size={16} />{t('removeWord')}</button>
             </div>
           </section>

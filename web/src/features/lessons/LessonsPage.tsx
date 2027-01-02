@@ -1,3 +1,4 @@
+import { offline } from '../../offline'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -33,7 +34,7 @@ export function LessonsPage() {
 
 function LessonLibrary({ language }: { language: string }) {
   const { t } = useI18n()
-  const { api, token } = useAuth()
+  const { api } = useAuth()
   const queryClient = useQueryClient()
   const audio = useLessonAudio(api, language)
 
@@ -42,7 +43,7 @@ function LessonLibrary({ language }: { language: string }) {
     networkMode: 'always',
     queryKey: ['localLessons', language],
     queryFn: () => listLocalLessons(language ?? ''),
-    enabled: Boolean(language && token),
+    enabled: Boolean(language),
   })
   const history = useQuery({ networkMode: 'always', queryKey: ['importHistory', language], queryFn: () => listImportHistory(language) })
 
@@ -106,6 +107,9 @@ function LessonLibrary({ language }: { language: string }) {
   async function submitLesson(event: FormEvent) {
     event.preventDefault()
     if (!language) return
+    const original = localLessons.data?.find(item => item.id === editingId)
+    if (original && original.body !== lessonBody.trim() && (original.audio || original.analyses?.length || original.words?.length || original.finished || Object.keys(original.clips ?? {}).length)
+      && !window.confirm('Changing this text removes its recordings, saved analyses, segmentation and completion. Continue?')) return
     const record = await saveLocalLesson(language, {
       id: editingId ?? undefined,
       title: lessonTitle,
@@ -156,7 +160,7 @@ function LessonLibrary({ language }: { language: string }) {
         <Link className="button primary" to="/import">{t('importLesson')}</Link>
       </div>
 
-      <section>
+      {!offline && <section>
         <div className="section-heading"><h2>{t('playlistTitle')}</h2><span className="muted">{items.length}</span></div>
         {nowPlaying && (
           <div className="now-playing-card">
@@ -204,7 +208,7 @@ function LessonLibrary({ language }: { language: string }) {
             ))}
           </ul>
         ) : <EmptyState title={t('playlistEmpty')} />}
-      </section>
+      </section>}
 
       <section>
         <div className="section-heading"><h2>{t('localLessonsTitle')}</h2></div>
@@ -233,7 +237,7 @@ function LessonLibrary({ language }: { language: string }) {
             {localLessons.data.map((record) => (
               <li className="word-row lesson-row" key={record.id}>
                 <div className="lesson-row-main">
-                  <Link to={`/lesson/${record.id}`}><strong>{record.title}</strong></Link>
+                  <Link to={`/lesson/${record.id}`}><strong>{record.title}</strong>{record.finished&&' · Completed'}</Link>
                 </div>
                 <div className="lesson-row-actions">
                   <button className="text-button" onClick={() => startEditLesson(record)}>{t('edit')}</button>

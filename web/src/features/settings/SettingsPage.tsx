@@ -1,3 +1,5 @@
+import {offline} from '../../offline'
+import {lazy,Suspense} from 'react'
 import { useState, type ChangeEvent } from 'react'
 import { Code2, Database, Globe2, LogOut, RotateCcw, Type } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
@@ -21,10 +23,12 @@ const ERROR_KEYS: Record<CustomCssError, 'customCssTooLarge' | 'customCssScript'
   invalid: 'customCssInvalid',
 }
 
+const OfflineData=lazy(async()=>({default:(await import('./OfflineData')).OfflineData}))
+
 export function SettingsPage() {
   const { t } = useI18n()
   const { preferences, update } = usePreferences()
-  const { profile, signOut } = useAuth()
+  const { profile, signOut, language } = useAuth()
   const [stored] = useState(loadCustomCss)
   const [css, setCss] = useState(stored.css)
   const [cssEnabled, setCssEnabled] = useState(stored.enabled)
@@ -124,7 +128,7 @@ export function SettingsPage() {
         <Toggle label={t('pronounceOnTap')} checked={preferences.pronounceOnTap} onChange={(checked) => update({ pronounceOnTap: checked })} />
         <button className="button secondary" onClick={() => update({ readerMode: 'page', fontScale: 1, autoCreateLingq: true, pronounceOnTap: false, translationLanguage: '', autoTranslate: true })}><RotateCcw size={16} />{t('resetSettings')}</button>
       </section>
-      <section className="settings-section">
+      {offline ? <Suspense fallback={<p>Loading backups…</p>}><OfflineData language={language!}/></Suspense> : <section className="settings-section">
         <div className="settings-section-title"><Globe2 size={19} /><h2>{t('wordPopup')}</h2></div>
         <div className="setting-row">
           <label><strong>{t('translationLanguage')}</strong></label>
@@ -143,7 +147,7 @@ export function SettingsPage() {
         </div>
         <Toggle label={t('translateWord')} checked={preferences.autoTranslate !== false} onChange={(checked) => update({ autoTranslate: checked })} />
         <p className="settings-hint">{t('translationHint')}</p>
-      </section>
+      </section>}
       <section className="settings-section">
         <div className="settings-section-title"><Code2 size={19} /><h2>{t('customCssTitle')}</h2></div>
         <p className="settings-hint">{t('customCssHint')}</p>
@@ -180,8 +184,8 @@ export function SettingsPage() {
       </section>
       <section className="settings-section privacy-section">
         <div className="settings-section-title"><Database size={19} /><h2>{t('privacyTitle')}</h2></div>
-        <p>{t('privacyBody')}</p>
-        <div className="account-settings"><div className="avatar">{profile?.displayName.slice(0, 1).toUpperCase() || 'A'}</div><div><strong>{profile?.displayName || profile?.username}</strong><span>LingQ</span></div><button className="button secondary" onClick={signOut}><LogOut size={16} />{t('signOut')}</button></div>
+        <p>{offline ? 'Offline lessons, vocabulary and notes are separate from account data. Clearing browser storage removes them. Back up your library before clearing data.' : t('privacyBody')}</p>
+        <div className="account-settings"><div className="avatar">{profile?.displayName.slice(0, 1).toUpperCase() || 'A'}</div><div><strong>{offline?'Offline library':profile?.displayName || profile?.username}</strong>{!offline&&<span>LingQ</span>}</div><button className="button secondary" onClick={signOut}><LogOut size={16} />{offline?'Exit offline mode':t('signOut')}</button></div>
       </section>
     </div>
   )

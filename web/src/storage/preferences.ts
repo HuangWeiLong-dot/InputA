@@ -1,3 +1,4 @@
+import { offline } from '../offline'
 import { z } from 'zod'
 
 export const preferenceSchema = z.object({
@@ -31,9 +32,11 @@ export function effectiveTranslationLanguage(preferences: Preferences): 'zh' | '
   return 'en'
 }
 
+const preferencesKey = offline ? 'inputa.offline.preferences' : 'inputa.preferences'
+
 export function loadPreferences(): Preferences {
   try {
-    const raw = localStorage.getItem('inputa.preferences')
+    const raw = localStorage.getItem(preferencesKey)
     if (!raw) return defaultPreferences
     const saved = JSON.parse(raw)
     // 英文界面迁移时保留原先跟随中文界面的翻译目标。
@@ -46,7 +49,7 @@ export function loadPreferences(): Preferences {
 }
 
 export function savePreferences(preferences: Preferences) {
-  localStorage.setItem('inputa.preferences', JSON.stringify(preferences))
+  localStorage.setItem(preferencesKey, JSON.stringify(preferences))
 }
 
 export function loadLearningLanguage(): string | null {
