@@ -132,3 +132,5 @@
     bottom: 2%;
   }
 }
+
+.stage header nav { display: flex; gap: clamp(18px, 3vw, 44px); }

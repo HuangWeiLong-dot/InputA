@@ -1,3 +1,4 @@
+import { offline } from '../offline'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LingqClient } from '../api/client'
 import type { TtsVoice } from '../api/types'
@@ -177,6 +178,16 @@ export function useLessonAudio(api: LingqClient, language: string | null) {
 
   const pronounce = useCallback(async (text: string) => {
     if (!language || !text.trim()) return
+    if(offline){
+      const voice=window.speechSynthesis?.getVoices().find(v=>v.localService && v.lang.toLowerCase().split(/[-_]/)[0]===language)
+      if(!voice){setNotice('Install an offline voice for this language to hear pronunciation.');return}
+      speechSynthesis.cancel()
+      const phrase=new SpeechSynthesisUtterance(text)
+      phrase.voice=voice
+      phrase.lang=voice.lang
+      speechSynthesis.speak(phrase)
+      return
+    }
     let voices = voicesRef.current.get(language)
     if (!voices) {
       voices = await api.getTtsVoices(language)

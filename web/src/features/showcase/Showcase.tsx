@@ -1,3 +1,4 @@
+import { offlineUrl } from '../../offline'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './showcase.css'
@@ -39,7 +40,7 @@ export function Showcase() {
           <button type="button" aria-label="Back to the beginning" onClick={() => window.scrollTo(0, 0)}>
             <span className="brand-mark" />
           </button>
-          <Link to="/login">Sign in</Link>
+          <nav><a href={offlineUrl}>Read offline</a><Link to="/login">Sign in</Link></nav>
         </header>
         {chapters.map(([title, description], index) => (
           <section

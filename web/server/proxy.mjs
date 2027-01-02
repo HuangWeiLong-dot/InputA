@@ -106,7 +106,7 @@ export function createLingqProxy() {
       res.writeHead(upstream.status, responseHeaders)
       res.end(responseBody)
     } catch (error) {
-      console.error('LingQ proxy request failed', error)
+      console.error('LingQ proxy request failed', error.cause?.code ?? error.name)
       json(res, 502, 'LingQ request failed')
     }
   }

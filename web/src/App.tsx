@@ -1,3 +1,4 @@
+import { offline } from './offline'
 import { Showcase } from './features/showcase/Showcase'
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './app/AuthContext'
@@ -20,8 +21,12 @@ import { useI18n } from './i18n/useI18n'
 function ProtectedRoute() {
   const { token, language, accountLoading } = useAuth()
   const location = useLocation()
-  if (!token && location.pathname === '/') return <Showcase />
-  if (!token) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (offline && (/^\/(explore|course)(\/|$)/.test(location.pathname)
+    || (/^\/(reader|lesson)\//.test(location.pathname) && !/^\/(reader|lesson)\/-[1-9]\d*\/?$/.test(location.pathname)))) {
+    return <Navigate to="/lessons" replace />
+  }
+  if (!offline && !token && location.pathname === '/') return <Showcase />
+  if (!offline && !token) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (accountLoading || !language) return <LoadingState />
   return <Outlet />
 }
@@ -34,7 +39,7 @@ function NotFoundPage() {
 export function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login" element={offline ? <Navigate to="/" replace /> : <LoginPage /> } />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/import" element={<ImportPage />} />

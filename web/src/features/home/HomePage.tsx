@@ -1,3 +1,4 @@
+import { offline } from '../../offline'
 import { ArrowRight, Bookmark, BookOpen, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -24,7 +25,7 @@ export function HomePage() {
       const [bookmarks, last] = await Promise.all([listBookmarks(language ?? ''), getLastLesson(language ?? '')])
       return { bookmarks, last }
     },
-    enabled: Boolean(language && token),
+    enabled: Boolean(language),
   })
   const sections = shelfQuery.data ?? []
   const recent = sections[0]?.lessons[0]
@@ -38,7 +39,7 @@ export function HomePage() {
   return (
     <div className="home-page page-stack">
       <div className="page-heading">
-        <div><span className="eyebrow">{t('appName')}</span><h1>{t('continueLearning')}</h1></div>
+        <div><span className="eyebrow">{offline ? 'Offline library' : t('appName')}</span><h1>{t('continueLearning')}</h1></div>
         <Link className="button secondary" to="/review"><Sparkles size={17} />{learning} {t('todayReview')}</Link>
       </div>
       {shelfQuery.isError && <ErrorState onRetry={() => shelfQuery.refetch()} />}
@@ -56,7 +57,7 @@ export function HomePage() {
           </div>
         </section>
       ) : shelfQuery.isError || localQuery.isLoading ? null : (
-        <EmptyState title={t('noRecentLesson')} action={<Link className="button primary" to="/explore">{t('browseLessons')}</Link>} />
+        offline ? <section className="offline-welcome"><h2>Your library, on this device.</h2><p>Choose a learning language above, then paste a story or open a local file. No account needed.</p><div className="button-row"><Link className="button primary" to="/import">Import lesson</Link><Link className="button secondary" to="/lessons">My lessons</Link></div></section> : <EmptyState title={t('noRecentLesson')} action={<Link className="button primary" to="/explore">{t('browseLessons')}</Link>} />
       )}
 
       <section>

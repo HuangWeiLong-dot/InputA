@@ -1,3 +1,6 @@
+import { offline } from '../../offline'
+import { changeLocalLesson } from '../../storage/db'
+import { useState } from 'react'
 import { ArrowLeft, Bookmark, BookmarkCheck, Clock, Play } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,7 +17,8 @@ import { useI18n } from '../../i18n/useI18n'
 export function LessonPage() {
   const { id = '' } = useParams()
   const { t } = useI18n()
-  const { api, language, token } = useAuth()
+  const [message,setMessage]=useState('')
+  const { api, language } = useAuth()
   const { wordMap } = useWords()
   const queryClient = useQueryClient()
   const lessonId = Number(id)
@@ -25,7 +29,7 @@ export function LessonPage() {
       if (lessonId < 0) {
         const local = await getLocalLesson(language ?? '', lessonId)
         if (!local) throw new Error(t('emptyLesson'))
-        return { lesson: localLessonToDetail(local), cached: true }
+        return { lesson: localLessonToDetail(local), cached: true, local }
       }
       const cached = await getCachedLesson(language ?? '', lessonId).catch(() => null)
       try {
@@ -37,17 +41,17 @@ export function LessonPage() {
         throw error
       }
     },
-    enabled: Boolean(language && token && Number.isInteger(lessonId)),
+    enabled: Boolean(language && Number.isInteger(lessonId)),
   })
   const bookmarks = useQuery({
     queryKey: ['bookmarks', language],
     queryFn: () => listBookmarks(language ?? ''),
-    enabled: Boolean(language && token),
+    enabled: Boolean(language),
   })
   const playlist = useQuery({
     queryKey: ['playlist', language],
     queryFn: () => getPlaylistItems(language ?? ''),
-    enabled: Boolean(language && token),
+    enabled: Boolean(language),
   })
   if (query.isLoading) return <LoadingState />
   if (query.isError || !query.data) return <ErrorState message={query.error?.message} onRetry={() => query.refetch()} />
@@ -101,6 +105,24 @@ export function LessonPage() {
           </div>
         </div>
       </section>
+      {offline && query.data.local && <section className="offline-files">
+        <h2>On this device</h2>
+        <label>Attach WAV recording <input type="file" accept=".wav,audio/wav" onChange={async e=>{
+          const file=e.target.files?.[0];e.target.value=''
+          if(!file)return
+          try {
+            if(file.size<45||file.size>64*1024*1024||!/^RIFF[\s\S]{4}WAVE/.test(new TextDecoder('latin1').decode(await file.slice(0,12).arrayBuffer())))throw new Error()
+            await changeLocalLesson(language!,lessonId,{audio:file})
+            await query.refetch()
+            setMessage('Recording saved.')
+          }catch{setMessage('Choose a valid WAV file up to 64 MiB.')}
+        }}/></label>
+        {query.data.local.audio && <span>Recording available in the reader</span>}
+        <button className="text-button" onClick={async()=>{
+          try{await changeLocalLesson(language!,lessonId,{finished:!query.data?.local?.finished});await query.refetch()}catch{setMessage('Unable to change completion.')}
+        }}>{query.data.local.finished?'Mark unfinished':'Mark complete'}</button>
+        <span role="status">{message}</span>
+      </section>}
       <section className="detail-stats">
         <div><strong>{stats ? <CountUp value={stats.total} /> : '—'}</strong><span>{t('totalWords')}</span></div>
         <div><strong>{stats ? <CountUp value={stats.unique} /> : '—'}</strong><span>{t('uniqueWords')}</span></div>

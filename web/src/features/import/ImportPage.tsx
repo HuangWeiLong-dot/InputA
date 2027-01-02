@@ -1,3 +1,4 @@
+import { offline } from '../../offline'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -61,13 +62,13 @@ function ImportForm({ language }: { language: string }) {
 
   return (
     <section className="import-page page-stack">
-      <div className="page-heading"><div><h1>{t('importLesson')}</h1><p>{t('importPrivacy')}</p></div></div>
+      <div className="page-heading"><div><h1>{t('importLesson')}</h1><p>{offline ? 'Text and files stay in your offline library on this device.' : t('importPrivacy')}</p></div></div>
       <fieldset disabled={busy || Boolean(body.trim())}>
         <legend>{t('importHint')}</legend>
-        <div className="button-row">
+        {!offline && <div className="button-row">
           <label className="field">{t('importUrl')}<input value={url} onChange={e => setUrl(e.target.value)} type="url" placeholder="https://" /></label>
           <button className="button secondary" disabled={!url.trim()} onClick={() => void load(url)}>{t('importFetch')}</button>
-        </div>
+        </div>}
         <label className="field">{t('importFile')}
           <input type="file" accept=".txt,.md,.markdown,.html,.htm" onChange={e => {
             const file = e.target.files?.[0]

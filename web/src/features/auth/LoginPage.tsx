@@ -1,3 +1,5 @@
+import { offlineUrl } from '../../offline'
+import { ApiError } from '../../api/client'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, LoaderCircle } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -12,21 +14,22 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [pastedToken, setPastedToken] = useState('')
   const [tokenMode, setTokenMode] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   if (token) return <Navigate to="/" replace />
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setError(false)
+    setError('')
     setSubmitting(true)
     try {
       if (tokenMode) await signInWithToken(pastedToken)
       else await signIn(username, password)
       navigate('/', { replace: true })
-    } catch {
-      setError(true)
+    } catch (cause) {
+      setError(cause instanceof ApiError && (cause.status === 0 || cause.status >= 500 || cause.status === 200)
+        ? t('serverUnavailable') : t('loginError'))
       setPassword('')
     } finally {
       setSubmitting(false)
@@ -67,15 +70,16 @@ export function LoginPage() {
                 </label>
               </>
             )}
-            {error && <p className="form-error" role="alert">{t('loginError')}</p>}
+            {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button primary login-submit" type="submit" disabled={submitting || accountLoading}>
               {submitting || accountLoading ? <LoaderCircle size={18} className="spin" /> : <ArrowRight size={18} />}
               {submitting || accountLoading ? t('signingIn') : t('signIn')}
             </button>
           </form>
-          <button className="text-button token-toggle" type="button" onClick={() => { setTokenMode((value) => !value); setError(false) }}>
+          <button className="text-button token-toggle" type="button" onClick={() => { setTokenMode((value) => !value); setError('') }}>
             {tokenMode ? t('username') + ' + ' + t('password') : t('orToken')}
           </button>
+          <a className="button secondary login-submit" href={offlineUrl}>Continue offline</a>
         </div>
       </section>
     </main>
