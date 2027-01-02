@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 export const preferenceSchema = z.object({
-  appLanguage: z.enum(['en', 'zh']),
   autoCreateLingq: z.boolean(),
   pronounceOnTap: z.boolean(),
   readerMode: z.enum(['page', 'sentence', 'scroll']),
@@ -17,7 +16,6 @@ export const preferenceSchema = z.object({
 export type Preferences = z.infer<typeof preferenceSchema>
 
 export const defaultPreferences: Preferences = {
-  appLanguage: 'en',
   autoCreateLingq: true,
   pronounceOnTap: false,
   readerMode: 'page',
@@ -30,14 +28,17 @@ export const defaultPreferences: Preferences = {
 /** 与 Android 的 effectiveTranslationLanguage() 一致：未选时跟随界面语言。 */
 export function effectiveTranslationLanguage(preferences: Preferences): 'zh' | 'en' | 'ja' | 'ko' {
   if (preferences.translationLanguage) return preferences.translationLanguage
-  return preferences.appLanguage === 'zh' ? 'zh' : 'en'
+  return 'en'
 }
 
 export function loadPreferences(): Preferences {
   try {
     const raw = localStorage.getItem('inputa.preferences')
     if (!raw) return defaultPreferences
-    const parsed = preferenceSchema.partial().safeParse(JSON.parse(raw))
+    const saved = JSON.parse(raw)
+    // 英文界面迁移时保留原先跟随中文界面的翻译目标。
+    if (saved?.appLanguage === 'zh' && !saved.translationLanguage) saved.translationLanguage = 'zh'
+    const parsed = preferenceSchema.partial().safeParse(saved)
     return parsed.success ? { ...defaultPreferences, ...parsed.data } : defaultPreferences
   } catch {
     return defaultPreferences

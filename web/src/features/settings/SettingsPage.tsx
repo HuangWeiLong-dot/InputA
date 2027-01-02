@@ -129,7 +129,7 @@ export function SettingsPage() {
         <div className="setting-row">
           <label><strong>{t('translationLanguage')}</strong></label>
           <div className="segmented-control translation-targets" role="group" aria-label={t('translationLanguage')}>
-            {([['', 'translationAuto'], ['zh', '中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어']] as const).map(([value, label]) => (
+            {([['', 'translationAuto'], ['zh', 'Chinese'], ['en', 'English'], ['ja', 'Japanese'], ['ko', 'Korean']] as const).map(([value, label]) => (
               <button
                 key={value || 'auto'}
                 className={preferences.translationLanguage === value ? 'active' : ''}
@@ -177,13 +177,6 @@ export function SettingsPage() {
         {!cssError && cssStatus && (
           <p className="muted">{cssStatus === 'copied' ? t('customCssCopied') : t('customCssApplied')}</p>
         )}
-      </section>
-      <section className="settings-section">
-        <div className="settings-section-title"><Globe2 size={19} /><h2>{t('appLanguage')}</h2></div>
-        <div className="segmented-control language-switch">
-          <button className={preferences.appLanguage === 'en' ? 'active' : ''} onClick={() => update({ appLanguage: 'en' })}>English</button>
-          <button className={preferences.appLanguage === 'zh' ? 'active' : ''} onClick={() => update({ appLanguage: 'zh' })}>中文</button>
-        </div>
       </section>
       <section className="settings-section privacy-section">
         <div className="settings-section-title"><Database size={19} /><h2>{t('privacyTitle')}</h2></div>

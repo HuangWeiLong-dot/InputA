@@ -27,7 +27,7 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <NavLink to="/" className="brand"><span className="brand-mark">A</span><span>InputA</span></NavLink>
+        <NavLink to="/" className="brand"><span className="brand-mark" /><span>InputA</span></NavLink>
         <nav className="side-nav" aria-label="Primary">{navigation}</nav>
         <div className="sidebar-bottom">
           <NavLink to="/settings" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
@@ -42,7 +42,7 @@ export function AppShell() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <NavLink to="/" className="brand mobile-brand"><span className="brand-mark">A</span><span>InputA</span></NavLink>
+          <NavLink to="/" className="brand mobile-brand"><span className="brand-mark" /><span>InputA</span></NavLink>
           {languages.length > 1 ? (
             <select className="language-select" value={language ?? ''} onChange={(event) => selectLanguage(event.target.value)} aria-label={t('language')}>
               {languages.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}

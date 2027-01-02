@@ -96,7 +96,7 @@ cd android
 
 ### Web
 
-粘贴正文、HTTPS 网页和 TXT、Markdown、HTML 文件仅导入到本浏览器。在课程页管理播放列表与离线本地课程。需要 Node.js 24。完整的 Web 开发、部署与测试说明见 [web/README.md](web/README.md)。
+Web 使用英文界面，未登录时展示黑白 3D 导览，点击 **Sign in** 可直接登录。粘贴正文、HTTPS 网页和 TXT、Markdown、HTML 文件仅导入到本浏览器。在课程页管理播放列表与离线本地课程。需要 Node.js 24。完整的 Web 开发、部署与测试说明见 [web/README.md](web/README.md)。
 
 ```bash
 cd web

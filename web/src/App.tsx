@@ -1,3 +1,4 @@
+import { Showcase } from './features/showcase/Showcase'
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './app/AuthContext'
 import { AppShell } from './app/AppShell'
@@ -19,6 +20,7 @@ import { useI18n } from './i18n/useI18n'
 function ProtectedRoute() {
   const { token, language, accountLoading } = useAuth()
   const location = useLocation()
+  if (!token && location.pathname === '/') return <Showcase />
   if (!token) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (accountLoading || !language) return <LoadingState />
   return <Outlet />

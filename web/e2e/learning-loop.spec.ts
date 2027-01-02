@@ -69,11 +69,11 @@ for (const zh of [false, true]) {
     const long = 'Hello ' + 'hello '.repeat(90) + 'x'.repeat(120) + '.'
     await page.route('**/lessons/1/sentences/', route => route.fulfill({ json: [{ text: long }, { text: 'Next.' }] }))
     await page.goto('/login')
-    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
-    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
-    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
-    await page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' }).click()
-    await page.getByRole('link', { name: zh ? '开始阅读' : 'Start reading' }).click()
+    await page.getByLabel('Username').fill('reader')
+    await page.getByLabel('Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('link', { name: 'Open lesson' }).click()
+    await page.getByRole('link', { name: 'Start reading' }).click()
     const body = page.locator('.reader-body')
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 640 })
@@ -136,17 +136,17 @@ for (const zh of [false, true]) {
       ? route.fulfill({ status: 503, json: {} })
       : route.fulfill({ json: { sections: [{ title: 'Recent', lessons: [{ ...lesson, title }] }] } }))
     await page.goto('/login')
-    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
-    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
-    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
+    await page.getByLabel('Username').fill('reader')
+    await page.getByLabel('Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page.locator('.empty-state')).toHaveCount(0)
     failed = false
-    await page.getByRole('button', { name: zh ? '重试' : 'Try again' }).click()
+    await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.locator('.continue-content h2')).toHaveText(title)
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 700 })
-      await expect(page.getByRole('link', { name: zh ? '打开课程' : 'Open lesson' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Open lesson' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     }
   })
@@ -177,14 +177,14 @@ for (const zh of [false, true]) {
       ? route.fulfill({ status: 503, json: {} })
       : route.fulfill({ json: [lesson] }))
     await page.goto('/login')
-    await page.getByLabel(zh ? '用户名' : 'Username').fill('reader')
-    await page.getByLabel(zh ? '密码' : 'Password').fill('not-a-real-password')
-    await page.getByRole('button', { name: zh ? '登录' : 'Sign in', exact: true }).click()
-    await page.getByRole('link', { name: zh ? '发现' : 'Explore', exact: true }).click()
+    await page.getByLabel('Username').fill('reader')
+    await page.getByLabel('Password').fill('not-a-real-password')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('link', { name: 'Explore', exact: true }).click()
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page.locator('.empty-state')).toHaveCount(0)
     failed = false
-    await page.getByRole('button', { name: zh ? '重试' : 'Try again' }).click()
+    await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByText(lesson.title)).toBeVisible()
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 700 })
@@ -271,23 +271,23 @@ test('resets Explore filters when the learning language changes', async ({ page 
   expect(searches.some((url) => url.pathname.includes('/es/'))).toBe(false)
 })
 
-test('localizes Explore empty states in Chinese', async ({ page }) => {
+test('keeps Explore in English after migrating Chinese preferences', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('inputa.preferences', JSON.stringify({ appLanguage: 'zh' })))
   await mockLingq(page)
   await page.goto('/login')
-  await page.getByLabel('用户名').fill('reader')
-  await page.getByLabel('密码').fill('not-a-real-password')
-  await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '继续学习', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: '发现', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '浏览课程', exact: true })).toBeVisible()
+  await page.getByLabel('Username').fill('reader')
+  await page.getByLabel('Password').fill('not-a-real-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Continue learning', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Browse lessons', exact: true })).toBeVisible()
   await page.route('**/api/lingq/api/v3/en/search/**', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ results: [] }),
   }))
   await page.getByRole('button', { name: 'LingQ', exact: true }).click()
-  await expect(page.getByText('该来源暂无课程，试试其他来源。')).toBeVisible()
+  await expect(page.getByText('No lessons from this provider yet. Try another provider.')).toBeVisible()
 })
 
 test('isolates playlists and local lessons and reads negative IDs offline', async ({ page, context }) => {

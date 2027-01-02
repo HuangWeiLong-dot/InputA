@@ -1,5 +1,7 @@
 # InputA Web
 
+Signed-out visitors enter an English, scroll-driven Three.js tour at `/`. Use **Sign in** to skip the tour or visit `/login` directly. Without WebGL the introduction stays static and sign-in remains available. Signed-in visitors go straight to their learning home.
+
 React + TypeScript web client for the InputA core learning loop. It mirrors the Android app's local-first behavior while keeping the first release focused on login, home, library search, lesson/course previews, reading, vocabulary, and flashcard review.
 
 ## Requirements
@@ -56,13 +58,13 @@ web/
     app/          auth, preferences, shell, local word and audio hooks
     domain/       tokenization, lesson statistics, review transitions
     features/     login, home, explore, lesson, course, reader, vocabulary, review, stats
-    i18n/         English keys and Chinese translations
+    i18n/         English interface strings
     storage/      IndexedDB records and localStorage preferences
   server/         allowlisted LingQ proxy and production static server
   e2e/            Playwright learning-loop tests
 ```
 
-React Query owns remote/server cache state. Word records, bookmarks, cached lesson text, dictionary meanings, and the last lesson live in IndexedDB. App language, reader preferences, and the selected learning language live in localStorage.
+React Query owns remote/server cache state. Word records, bookmarks, cached lesson text, dictionary meanings, and the last lesson live in IndexedDB. Reader preferences, and the selected learning language live in localStorage.
 
 ### Dictionary meaning cache
 
@@ -74,7 +76,7 @@ Tapping a word renders its dictionary meaning from IndexedDB before any network 
 
 ### Word popup translation line
 
-Settings → Word Popup chooses a translation language (Auto follows the interface language: Chinese for 中文, English otherwise) and toggles the line (on by default). The same screen states that the word is sent to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`); turning the switch off keeps text on the device.
+Settings → Word Popup chooses a translation language (Auto uses English. Existing Chinese interface users keep Chinese as their translation target) and toggles the line (on by default). The same screen states that the word is sent to Youdao (`dict.youdao.com`) or Bing (`cn.bing.com`); turning the switch off keeps text on the device.
 
 - Requests go to the same-origin `/api/translate` endpoint. It accepts a word (up to 200 characters), a source language and one of `zh` / `en` / `ja` / `ko`; it never accepts a provider URL.
 - The server uses Youdao dictionaries (`dict.youdao.com/jsonapi`) only when the target is Chinese, and Bing's translator session (`cn.bing.com` / `www.bing.com`, cookies kept per host) as the fallback. When both return text they are merged the same way Android does.
